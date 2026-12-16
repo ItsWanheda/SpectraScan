@@ -13,7 +13,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > - `Security` for vulnerability fixes or hardening
 > - `Known` for known issues / caveats
 
----
+------
+
+## [2.4.0] — Reliability and feature-completion release (2026-12-15)
+
+> **Release status:** Prepared on `release/2.4.0`; publish the tag and GitHub Release after review and merge.
+
+### Added
+
+- Add bounded recursive web enumeration with configurable depth, request rate, thread count, status-code filters, and a hard total path limit.
+- Connect optional HTTP and TLS inspection to open-port scan results through `--http-enum` and `--tls-scan`.
+- Expose ping sweep, ARP-cache inspection, traceroute, and firewall-reachability evidence through one-shot CLI options.
+- Add regression tests for protocol framing, protocol dispatch, network discovery, HTTP/TLS integration, phone-provider failures, and Tor verification.
+- Expand CI to macOS while retaining Ubuntu and Windows coverage across Python 3.10–3.12.
+
+### Changed
+
+- Consolidate Dark Web intelligence in `modules/darkweb.py`; remove the duplicated embedded implementation from `SpectraScan.py`.
+- Use verified TLS connections for certificate inspection and Tor connectivity checks; require the Tor Project endpoint to confirm `IsTor: true`.
+- Make UDP scans protocol-aware for DNS, SNMPv2c, NTP, and SIP; unconfigured services are left as `open|filtered` without sending generic payloads.
+- Make OS fingerprint results conservative and explicitly heuristic.
+- Use PATH-based executable discovery for image metadata and platform-sensitive helper commands.
+- Propagate phone provider failure status through the phone CLI wrapper.
+- Update the canonical project version to `2.4.0`.
+
+### Fixed
+
+- Correct VNC/RFB security-type parsing for RFB 3.3, 3.7, and 3.8, including exact reads and bounded ServerInit parsing.
+- Correct SIP response header parsing and populate advertised methods without treating ordinary SIP methods as vulnerabilities.
+- Correct LDAP BER bind framing, separate bind DN/password fields, parse Root DSE responses, and pass a scalar base DN into user/group enumeration.
+- Correct DNS AXFR TCP length framing, exact reads, response correlation, answer parsing, and complete-transfer detection using opening/closing SOA records.
+- Separate SMB dialect negotiation from anonymous authentication so failed anonymous login no longer suppresses version detection; fix SMB2 negotiation framing and share parsing.
+- Implement MSSQL TDS PRELOGIN response parsing and SQL Server version extraction.
+- Normalize traceroute socket peer tuples to IP strings and support IPv4/IPv6 raw ICMP hop checks.
+- Bound network-discovery work and response sizes, add finite-value validation to new configuration paths, and close streamed HTTP responses.
+
+### Security and compatibility
+
+- Keep `modules/brute_forcer.py` unchanged in this release scope.
+- Do not interpret SMB1 availability alone as proof of MS17-010/EternalBlue exposure.
+- Do not interpret TTL heuristics, firewall-reachability checks, or UDP silence as definitive security conclusions.
+- Keep TLS certificate verification enabled by default. A failed certificate check is reported as a failure rather than silently trusted.
+
+### Validation
+
+- Compile all Python sources and run the complete unittest discovery suite.
+- Run the GitHub Actions matrix on Ubuntu, Windows, and macOS with Python 3.10, 3.11, and 3.12.
+- Run Bandit and pip-audit in Linux CI jobs.
+
+
 
 ## [2.2.4] — Stable release preparation (2026-11-07)
 

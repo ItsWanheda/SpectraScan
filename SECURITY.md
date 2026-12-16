@@ -4,16 +4,16 @@ SpectraScan is a network reconnaissance and security-assessment toolkit. Its act
 
 ## Supported versions
 
-This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The current release line is **2.2.4 (stable)**. A supported version does not mean every optional module is free of defects; apply updates and validate findings before acting on them.
+This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The current release target is **2.4.0**; it remains a release candidate until its changes are merged and a GitHub Release is published. A supported version does not mean every optional module is free of defects; apply updates and validate findings before acting on them.
 
 | Version line | Security support | Notes |
 |---|---|---|
-| **2.2.4 (stable)** | ✅ Current | Current stable release line |
-| **2.2.x** | ⚠️ Best effort | Upgrade to the latest 2.2.x release for current fixes |
-| **2.1.x** | ⚠️ Best effort | Upgrade to 2.2.4 where possible |
+| **2.4.0** | 🧪 Release candidate | Validate the release branch; publish after review and merge |
+| **2.2.x** | ⚠️ Best effort | Upgrade to 2.4.0 when it is published |
+| **2.1.x** | ⚠️ Best effort | Upgrade to the latest published release where possible |
 | **2.0.x and earlier** | ❌ Unsupported | Upgrade before relying on security fixes |
 
-Only versions explicitly published as GitHub Releases should be treated as official release artifacts. This branch prepares version 2.2.4; the release becomes published when the release PR is merged and its GitHub tag/release is created.
+Only versions explicitly published as GitHub Releases should be treated as official release artifacts. The 2.4.0 branch prepares the next release; the release becomes published only when its PR is merged and its GitHub tag/release is created.
 
 ## Reporting a vulnerability
 

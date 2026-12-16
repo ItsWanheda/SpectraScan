@@ -33,36 +33,37 @@
 
 ---
 
-## 📦 Current stable release: 2.2.4
+## 📦 Current release target: 2.4.0
 
-**Version:** `2.2.4` · **Release line:** Stable · **Python:** 3.10–3.12 CI target
+**Version:** `2.4.0` · **Release line:** Major reliability and feature-completion update · **Python:** 3.10–3.12
 
-SpectraScan 2.2.4 consolidates the 2.2.4b protocol-stabilization work and adds strict response validation for SNMP, RDP, MongoDB, RTSP, and SMTP. This release hardens packet correlation and framing, rejects malformed protocol responses, and keeps configuration observations separate from confirmed vulnerabilities.
+SpectraScan 2.4.0 focuses on protocol correctness, reliable network framing, feature wiring, cross-platform behavior, and expanded regression coverage. The release work is isolated on `release/2.4.0`; publish the GitHub Release and version tag after review and merge.
 
-> **Release publication:** This branch prepares the 2.2.4 stable release. The official release artifact and version tag should be considered published only after the release PR is merged and the GitHub Release is created.
+### 2.4.0 reliability and protocol work
 
-### 🔒 2.2.4 security and protocol hardening
-
-- **SNMP:** validate SNMPv2c version, response request ID, community string, PDU framing, and the requested OID before accepting a response.
-- **RDP:** validate TPKT declared length, X.224 Connection Confirm framing, and the exact negotiation structure before deriving NLA status.
-- **MongoDB:** require the server's `responseTo` field to match the outstanding request ID; zero is no longer accepted as a wildcard.
-- **RDP findings:** report disabled NLA as a configuration observation, not as a medium-severity vulnerability by itself. BlueKeep remains unassessed without OS and patch-level evidence.
-- **RTSP:** reject malformed status/header framing, duplicate headers, invalid or oversized Content-Length values, and bodies whose received length does not match the declaration.
-- **SMTP:** reject malformed multiline replies, inconsistent status codes, and replies that end before a valid terminating line.
+- **Protocol repairs:** strict RFB/VNC security negotiation, SIP OPTIONS parsing, LDAP BER bind/search handling, DNS AXFR TCP framing, SMB dialect negotiation independent of anonymous login, and MSSQL TDS PRELOGIN version extraction.
+- **Network reliability:** exact reads, bounded protocol messages, response validation, timeouts, explicit IPv6 support where the underlying scanner supports it, and portable executable discovery.
+- **HTTP/TLS:** optional `--http-enum` and `--tls-scan` integration for open TCP ports. HTTP probing uses GET, HEAD, and OPTIONS; TLS certificate verification remains enabled.
+- **Web discovery:** bounded recursive enumeration with configurable depth, worker count, request rate, path cap, and response-code filtering.
+- **Network discovery:** `--ping-sweep`, `--arp-scan`, `--traceroute`, and `--firewall-check` one-shot operations.
+- **OS fingerprinting:** TTL evidence is reported with conservative confidence; it is not presented as definitive OS identification.
+- **Dark Web intelligence:** `modules/darkweb.py` is the canonical implementation. Tor status is accepted only when the Tor Project endpoint returns `IsTor: true`, and TLS verification is enabled.
+- **Phone and image utilities:** external-tool discovery uses PATH and provider failures are propagated as non-zero CLI outcomes.
 
 ### 🧪 Validation and regression coverage
-
-The release adds regression cases for mismatched SNMP request IDs and communities, malformed RDP TPKT/X.224 lengths, MongoDB response correlation, RTSP Content-Length and status handling, and malformed or unterminated SMTP multiline replies.
 
 Run the complete local suite with:
 
 ```bash
+python -m compileall -q SpectraScan.py modules tests
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-CI results and any remaining limitations are recorded in the pull request. Automated tests do not replace live interoperability checks against every implementation of these protocols.
+GitHub Actions validates Python 3.10, 3.11, and 3.12 on Ubuntu, Windows, and macOS. Linux jobs additionally run Bandit and the dependency audit. Automated tests complement, but do not replace, authorized live interoperability tests against real services.
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete 2.2.4 notes and [SECURITY.md](SECURITY.md) for supported-version and reporting guidance.
+See [CHANGELOG.md](CHANGELOG.md) for the complete 2.4.0 notes and [SECURITY.md](SECURITY.md) for supported-version and reporting guidance.
+
+---
 
 ## 📑 Table of Contents
 
@@ -227,7 +228,7 @@ Protocol-aware service inspection implemented primarily in Python.
 
 | Protocol | Module | Detection / Heuristics |
 |---|---|---|
-| SMB/CIFS | `smb_enum` | SMBv1/v2/v3 negotiation, shares, anonymous auth, OS fingerprinting, EternalBlue heuristic |
+| SMB/CIFS | `smb_enum` | SMBv1/v2/v3 dialect negotiation, anonymous-login status, optional share discovery, evidence-based observations |
 | SNMP | `snmp_enum` | BER encoding, community checks, system information, `snmpwalk` fallback |
 | LDAP/LDAPS | `ldap_enum` | Anonymous bind, Root DSE, user/group enumeration |
 | RDP | `rdp_enum` | X.224 / TPKT handshake, NLA, BlueKeep heuristic |
@@ -239,7 +240,7 @@ Protocol-aware service inspection implemented primarily in Python.
 | MongoDB | `mongodb_enum` | OP_MSG, BSON parsing, unauthenticated-access detection |
 | SIP | `sip_enum` | UDP OPTIONS probing |
 | RTSP | `rtsp_enum` | DESCRIBE requests, SDP capture, auth checks |
-| Databases | `database_enum` | MySQL / PostgreSQL / MSSQL version detection |
+| Databases | `database_enum` | MySQL / PostgreSQL handshakes and MSSQL TDS PRELOGIN version detection |
 
 ---
 
@@ -504,6 +505,25 @@ python SpectraScan.py -t 10.0.0.5 --ldap -o ldap.json
 ```
 
 Credential-validation mode requires an explicit target, service, port, bounded password limit and `--yes` acknowledgement. SSH checks require trusted host keys or an optional SHA256 fingerprint pin. FTPS is the default for FTP service checks; plaintext FTP is available only with explicit `--allow-insecure-ftp`. Configure `NUMVERIFY_KEY` and `SHODAN_API_KEY` (or `SHODAN_KEY`) through environment variables. Never commit API keys to the repository.
+
+### Network discovery commands
+
+```bash
+python SpectraScan.py -t 192.168.1.0/24 --ping-sweep --max-targets 1024
+python SpectraScan.py -t 192.168.1.0/24 --arp-scan
+python SpectraScan.py -t example.com --traceroute
+python SpectraScan.py -t example.com --firewall-check
+```
+
+### HTTP and TLS enrichment
+
+```bash
+python SpectraScan.py -t https://example.com -p 80,443,8443 --http-enum
+python SpectraScan.py -t example.com -p 443,8443 --tls-scan
+python SpectraScan.py -t example.com --web-enum --wordlist ./dirs.txt --web-recursive-depth 2 --web-request-rate 5 --web-max-paths 1500
+```
+
+The HTTP method check only sends GET, HEAD, and OPTIONS. TLS scanning verifies certificates by default. Some TLS metadata, including full certificate-chain retrieval, depends on the Python/OpenSSL runtime. TTL-based OS output is a heuristic and must not be treated as a definitive fingerprint.
 
 ### 🔍 Basic Reconnaissance
 
@@ -842,7 +862,7 @@ The items below are planned work, not claims of already-shipped functionality. P
 - [ ] WebSocket / GraphQL introspection
 - [ ] Multi-user collaboration and scan sharing
 - [ ] Machine-learning anomaly detection, if validated against a useful baseline
-- [ ] CI coverage for supported operating systems and Python versions
+- [x] CI coverage for Python 3.10–3.12 on Linux, Windows, and macOS
 ---
 
 ## 🛡️ Security Notes
