@@ -1,8 +1,8 @@
 <div align="center">
 
-# SpectraScan
+# 🕵️ SpectraScan
 
-### Modular Network Reconnaissance, Service Enumeration & OSINT
+### ⚡ Network Reconnaissance · Protocol Enumeration · OSINT
 
 <p>
   <a href="https://github.com/ItsWanheda/SpectraScan/blob/main/LICENSE">
@@ -11,50 +11,48 @@
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
   <img src="https://img.shields.io/badge/Release-2.4.0-2ea44f.svg" alt="Release 2.4.0">
+  <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
-**One Python CLI for network scanning, protocol-aware enumeration, OSINT, web discovery, vulnerability correlation, and passive dark-web research.**
+**A modular Python framework that brings network scanning, service enumeration, OSINT, web discovery, and security research together in one CLI.**
 
-[Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [CLI examples](#cli-usage) · [Architecture](#project-structure) · [Security](#security-and-responsible-use)
+<p>
+  <a href="#-features">✨ Features</a> ·
+  <a href="#-installation">📦 Installation</a> ·
+  <a href="#-quick-start">🚀 Quick Start</a> ·
+  <a href="#-cli-usage">⌨️ CLI Usage</a> ·
+  <a href="#-testing">🧪 Testing</a> ·
+  <a href="#-security--responsible-use">🛡️ Security</a>
+</p>
 
 </div>
 
 ---
 
-## About
+## 📖 About SpectraScan
 
-SpectraScan is a modular reconnaissance and network-enumeration framework. It brings common discovery and intelligence workflows together behind an interactive terminal interface and a one-shot CLI.
+SpectraScan is a modular reconnaissance and network-enumeration framework designed to make common security assessment workflows easier to run, inspect, and extend.
 
-The project emphasizes:
+It combines an interactive terminal interface with one-shot CLI commands, protocol-aware modules, and reusable scan reports.
 
-- Protocol-aware parsing instead of relying exclusively on service banners.
-- Explicit limits, timeouts, and opt-in behavior for active operations.
-- Reusable JSON, CSV, and HTML reports.
-- Cross-platform compatibility across Linux, Windows, and macOS.
-- Regression tests for protocol handling and CLI behavior.
+### 🎯 Project principles
 
-**Current version:** `2.4.0`  
-**Python:** `3.10+`  
-**Primary entry point:** `SpectraScan.py`
+- 🧩 **Modular by design** — focused modules for scanning, protocols, and intelligence gathering.
+- 🔍 **Evidence-driven** — distinguish observed behavior from assumptions and heuristics.
+- ⚙️ **Controlled execution** — explicit limits, timeouts, and opt-in active operations.
+- 📊 **Useful output** — reusable JSON, CSV, and HTML reports.
+- 💻 **Cross-platform** — Linux, Windows, and macOS support.
 
-## What's included in 2.4.0
+| Project detail | Value |
+|---|---|
+| 🏷️ Current version | `2.4.0` |
+| 🐍 Python | `3.10+` |
+| 🖥️ Entry point | `SpectraScan.py` |
+| 📄 License | MIT |
 
-This release focuses on reliability, protocol correctness, and feature integration.
+## ✨ Features
 
-- **Protocol reliability:** fixes and hardening across VNC/RFB, SIP, LDAP, DNS zone transfers, SMB negotiation, and MSSQL TDS PRELOGIN parsing.
-- **Network handling:** bounded reads, response validation, timeouts, and more consistent error handling.
-- **HTTP and TLS:** optional HTTP method/header inspection and TLS certificate analysis.
-- **Web discovery:** configurable recursive enumeration with depth, request-rate, worker, and path limits.
-- **Network discovery:** ping sweep, ARP scan, traceroute, and firewall-check operations.
-- **Async scanning:** an additive asyncio-based TCP scanner alongside the existing scanner.
-- **Dark-web recon:** a dedicated passive module with Tor connectivity checks and public-data utilities.
-- **Regression coverage:** automated tests and a GitHub Actions matrix for Python 3.10–3.12 on Linux, Windows, and macOS.
-
-See [CHANGELOG.md](CHANGELOG.md) for release details.
-
-## Features
-
-### Network scanning
+### 🌐 Network scanning
 
 - TCP connect, SYN/raw-socket, and UDP probing.
 - Port ranges, lists, all-port scans, and common-port selections.
@@ -64,50 +62,52 @@ See [CHANGELOG.md](CHANGELOG.md) for release details.
 - TTL-based OS hints, reported as heuristics rather than definitive identification.
 - Optional asynchronous TCP scanning.
 
-### Protocol enumeration
+### 🔬 Protocol enumeration
+
+Protocol-aware inspection for commonly encountered network services.
 
 | Protocol / service | Capabilities |
 |---|---|
-| SMB/CIFS | Dialect negotiation, anonymous-login status, optional share discovery |
-| SNMP | BER handling, community checks, system information |
-| LDAP/LDAPS | Bind checks, Root DSE, user/group parsing |
-| RDP | X.224/TPKT handshake and NLA-related inspection |
-| SMTP | Banner, VRFY/EXPN, relay checks, STARTTLS |
-| DNS | Name-server discovery and AXFR checks |
-| NFS | RPC/MOUNTD inspection and export checks |
-| VNC/RFB | Handshake and security-type inspection |
-| Redis | RESP inspection and selected INFO/database queries |
-| MongoDB | OP_MSG/BSON parsing and access checks |
-| SIP | UDP OPTIONS probing |
-| RTSP | DESCRIBE requests and SDP inspection |
-| MySQL, PostgreSQL, MSSQL | Database handshake and protocol inspection |
+| 🗂️ SMB/CIFS | Dialect negotiation, anonymous-login status, optional share discovery |
+| 📡 SNMP | BER handling, community checks, system information |
+| 📒 LDAP/LDAPS | Bind checks, Root DSE, user/group parsing |
+| 🖥️ RDP | X.224/TPKT handshake and NLA-related inspection |
+| ✉️ SMTP | Banner, VRFY/EXPN, relay checks, STARTTLS |
+| 🌍 DNS | Name-server discovery and AXFR checks |
+| 📁 NFS | RPC/MOUNTD inspection and export checks |
+| 🖧 VNC/RFB | Handshake and security-type inspection |
+| 🟥 Redis | RESP inspection and selected INFO/database queries |
+| 🍃 MongoDB | OP_MSG/BSON parsing and access checks |
+| ☎️ SIP | UDP OPTIONS probing |
+| 🎥 RTSP | DESCRIBE requests and SDP inspection |
+| 🛢️ MySQL / PostgreSQL / MSSQL | Database handshake and protocol inspection |
 
 Results depend on service configuration, network reachability, and the permissions available to the scanner.
 
-### OSINT
+### 🕵️ OSINT intelligence
 
-- Domain registration and DNS record lookups.
-- IP address, ASN, and optional Shodan enrichment.
-- Email reputation and breach-indicator lookups through supported providers.
-- Phone-number lookup through a configured provider.
-- Image metadata extraction.
-- Link and subdomain discovery helpers.
-- Publicly accessible information sources.
+- 🌐 Domain registration and DNS record lookups.
+- 📍 IP address, ASN, and optional Shodan enrichment.
+- 📧 Email reputation and breach-indicator lookups through supported providers.
+- 📱 Phone-number lookup through a configured provider.
+- 🖼️ Image metadata extraction.
+- 🔗 Link and subdomain discovery helpers.
+- 📚 Publicly accessible information sources.
 
-External services may impose API keys, rate limits, or availability constraints.
+External services may require API keys and may enforce rate limits or availability restrictions.
 
-### Web and vulnerability inspection
+### 🕸️ Web & vulnerability inspection
 
-- HTTP response headers and server information.
-- GET, HEAD, and OPTIONS method checks.
-- Common-path and wordlist-based web discovery.
-- Bounded recursive enumeration.
-- TLS certificate and protocol inspection.
-- Optional NVD CVE correlation using detected product/version evidence.
+- 🌐 HTTP response headers and server information.
+- 🔎 GET, HEAD, and OPTIONS method checks.
+- 📂 Common-path and wordlist-based web discovery.
+- 🔁 Bounded recursive enumeration.
+- 🔐 TLS certificate and protocol inspection.
+- 🧭 Optional NVD CVE correlation using detected product/version evidence.
 
-A version or CPE match is a lead for investigation, not proof that a system is vulnerable.
+> A version or CPE match is a lead for investigation — not proof that a system is vulnerable.
 
-### Credential validation
+### 🔑 Credential validation
 
 An opt-in SSH/FTP credential-validation mode is available for authorized systems.
 
@@ -118,9 +118,9 @@ An opt-in SSH/FTP credential-validation mode is available for authorized systems
 - The current implementation uses the username `admin`; there is no CLI username option.
 - Passwords are not written to the resulting report.
 
-Use this feature only against systems you own or are explicitly authorized to test.
+⚠️ Use credential validation only against systems you own or are explicitly authorized to test.
 
-### Passive dark-web utilities
+### 🧅 Passive dark-web utilities
 
 The dark-web module provides passive research helpers for supported targets and public information.
 
@@ -131,16 +131,20 @@ The dark-web module provides passive research helpers for supported targets and 
 - Tor connectivity and exit verification.
 - Public Bitcoin address information from supported public APIs.
 
-It does not automatically launch Tor, interact with marketplaces, or execute payloads.
+The module does not automatically launch Tor, interact with marketplaces, or execute payloads.
 
-### Reports
+### 📊 Reporting
 
-- JSON, CSV, and HTML output formats.
-- Timestamped scan records.
-- Report listing and inspection through the CLI.
-- Configurable report storage directory.
+Export and review scan results in common formats.
 
-By default, reports are stored under:
+- 📄 JSON
+- 📑 CSV
+- 🌐 HTML
+- 🕒 Timestamped scan records
+- 🗃️ Report listing and inspection through the CLI
+- ⚙️ Configurable report storage directory
+
+Default report location:
 
 ```text
 ~/.local/share/SpectraScan/
@@ -148,91 +152,106 @@ By default, reports are stored under:
 
 Set `SPECTRASCAN_HOME` to use a different directory.
 
-## Installation
+## 🆕 What's new in 2.4.0?
 
-### Requirements
+This release focuses on reliability, protocol correctness, and feature integration.
+
+- 🛠️ **Protocol reliability:** fixes and hardening across VNC/RFB, SIP, LDAP, DNS zone transfers, SMB negotiation, and MSSQL TDS PRELOGIN parsing.
+- 🧱 **Network handling:** bounded reads, response validation, timeouts, and more consistent error handling.
+- 🔐 **HTTP and TLS:** optional HTTP method/header inspection and TLS certificate analysis.
+- 🕸️ **Web discovery:** configurable recursive enumeration with depth, request-rate, worker, and path limits.
+- 📡 **Network discovery:** ping sweep, ARP scan, traceroute, and firewall-check operations.
+- ⚡ **Async scanning:** an additive asyncio-based TCP scanner alongside the existing scanner.
+- 🧅 **Dark-web recon:** a dedicated passive module with Tor connectivity checks and public-data utilities.
+- 🧪 **Regression coverage:** automated tests and a GitHub Actions matrix for Python 3.10–3.12 on Linux, Windows, and macOS.
+
+See [CHANGELOG.md](CHANGELOG.md) for release details.
+
+## 📦 Installation
+
+### ✅ Requirements
 
 - Python 3.10 or newer.
 - Administrator/root privileges only for operations that require raw sockets, such as SYN scanning.
 - Optional external services or tools for selected enrichment features.
 
-### 1. Clone the repository
+### 1️⃣ Clone the repository
 
 ```bash
 git clone https://github.com/ItsWanheda/SpectraScan.git
 cd SpectraScan
 ```
 
-### 2. Create and activate a virtual environment
+### 2️⃣ Create a virtual environment
 
-**Linux / macOS**
+**🐧 Linux / 🍎 macOS**
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-**Windows PowerShell**
+**🪟 Windows PowerShell**
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install dependencies
+### 3️⃣ Install dependencies
 
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Check the CLI
+### 4️⃣ Verify the installation
 
 ```bash
 python SpectraScan.py --help
 ```
 
-### Optional system tools
+### 🧰 Optional system tools
 
-Some optional capabilities use external programs. Install only the tools required for your workflow.
+Install only the tools needed for your workflow.
 
-| Tool | Used for |
+| Tool | Purpose |
 |---|---|
-| Tor | Onion-service connectivity |
-| ExifTool or Exiv2 | Additional image metadata extraction |
-| Nmap | Optional service/version enrichment |
-| Npcap (Windows) | Raw-packet features where supported |
+| 🧅 Tor | Onion-service connectivity |
+| 🖼️ ExifTool / Exiv2 | Additional image metadata extraction |
+| 🗺️ Nmap | Optional service/version enrichment |
+| 🪟 Npcap (Windows) | Raw-packet features where supported |
 
-## Quick start
+## 🚀 Quick start
 
-### Interactive mode
+### 🖥️ Launch interactive mode
 
 ```bash
 python SpectraScan.py
 ```
 
-### Basic TCP scan
+### 🔍 Run a basic TCP scan
 
 ```bash
 python SpectraScan.py -t 192.168.1.1 -p 1-1000 -T T3
 ```
 
-### Save a JSON report
+### 📊 Save a JSON report
 
 ```bash
 python SpectraScan.py -t 192.168.1.1 -p 22,80,443 -o scan.json -f json
 ```
 
-Only scan systems you own or have explicit permission to assess.
+> 🛡️ Only scan systems you own or have explicit permission to assess.
 
-## CLI usage
+## ⌨️ CLI usage
 
-The examples below illustrate common workflows. Run `python SpectraScan.py --help` for the options supported by the checked-out version.
+Run `python SpectraScan.py --help` to see the options supported by your checked-out version.
 
-### Network discovery
+### 📡 Network discovery
 
 ```bash
-# Scan a local subnet for responsive hosts
+# Find responsive hosts on a local subnet
 python SpectraScan.py -t 192.168.1.0/24 --ping-sweep --max-targets 1024
 
 # Inspect the local network using ARP
@@ -245,16 +264,16 @@ python SpectraScan.py -t example.com --firewall-check
 
 CIDR scans are bounded by `--max-targets`. Larger scans require explicit confirmation with `--yes`.
 
-### HTTP, TLS, and web discovery
+### 🌐 HTTP, TLS & web discovery
 
 ```bash
-# HTTP inspection on selected ports
+# Inspect a local HTTP service
 python SpectraScan.py -t http://127.0.0.1:8000 -p 8000 --http-enum
 
-# TLS inspection
+# Inspect TLS
 python SpectraScan.py -t example.com -p 443 --tls-scan
 
-# Wordlist-based web discovery
+# Run bounded wordlist-based web discovery
 python SpectraScan.py -t http://127.0.0.1:8000 --web-enum \
   --wordlist ./paths.txt \
   --web-recursive-depth 1 \
@@ -264,7 +283,7 @@ python SpectraScan.py -t http://127.0.0.1:8000 --web-enum \
 
 Use a small wordlist and conservative request rate when validating the feature against a local test server.
 
-### OSINT
+### 🕵️ OSINT commands
 
 ```bash
 # Domain intelligence
@@ -282,11 +301,11 @@ python SpectraScan.py --phone "+14155552671" -o phone.json
 # Image metadata
 python SpectraScan.py --image ./sample.jpg -o image.json
 
-# Domain link discovery and DNS zone checks
+# Link discovery and DNS zone checks
 python SpectraScan.py -d example.com --links --dns-zone -o domain-recon.json
 ```
 
-### Protocol enumeration
+### 🔬 Protocol enumeration
 
 ```bash
 python SpectraScan.py -t 192.168.1.10 --smb -o smb.json
@@ -295,9 +314,9 @@ python SpectraScan.py -t 192.168.1.10 --ldap -o ldap.json
 
 Other protocol modules are available through the interactive menu and the corresponding one-shot CLI options.
 
-### Authorized SSH / FTP credential validation
+### 🔑 Authorized SSH / FTP credential validation
 
-Prepare a local wordlist, with one candidate password per line:
+Prepare a local wordlist with one candidate password per line:
 
 ```text
 candidate-one
@@ -305,7 +324,7 @@ candidate-two
 candidate-three
 ```
 
-SSH example:
+**SSH example**
 
 ```bash
 python SpectraScan.py -t 192.168.1.10 \
@@ -315,9 +334,9 @@ python SpectraScan.py -t 192.168.1.10 \
   -o ssh-validation.json
 ```
 
-SSH host keys must be trusted. You can provide a known-hosts file or pin a SHA-256 host fingerprint using `--ssh-known-hosts` or `--ssh-host-fingerprint`.
+SSH host keys must be trusted. Provide a known-hosts file or pin a SHA-256 host fingerprint using `--ssh-known-hosts` or `--ssh-host-fingerprint`.
 
-FTPS example:
+**FTPS example**
 
 ```bash
 python SpectraScan.py -t 192.168.1.10 \
@@ -329,7 +348,7 @@ python SpectraScan.py -t 192.168.1.10 \
 
 Plaintext FTP is disabled unless explicitly enabled with `--allow-insecure-ftp` and the required `--yes` acknowledgement. Keep credential-validation tests inside a controlled lab or another explicitly authorized environment.
 
-### Async scanning
+### ⚡ Async scanning
 
 The asynchronous scanner is additive; it does not replace the existing scanner interface.
 
@@ -338,22 +357,22 @@ python SpectraScan.py -t scanme.nmap.org --async-scan
 python SpectraScan.py -t scanme.nmap.org --async-scan --async-concurrency 200 --async-timeout 0.75
 ```
 
-### Reports
+### 📁 Reports
 
 ```bash
 # List saved reports
 python SpectraScan.py -r
 
-# Export an HTML report
+# Export HTML
 python SpectraScan.py -t example.com -o report.html -f html
 
-# Export a JSON report
+# Export JSON
 python SpectraScan.py -t example.com -o report.json -f json
 ```
 
-## Configuration
+## ⚙️ Configuration
 
-### Timing profiles
+### ⏱️ Timing profiles
 
 | Profile | Description |
 |---|---|
@@ -366,7 +385,7 @@ python SpectraScan.py -t example.com -o report.json -f json
 
 Faster profiles can increase network load and the chance of triggering monitoring systems.
 
-### Environment variables
+### 🔐 Environment variables
 
 | Variable | Purpose |
 |---|---|
@@ -379,9 +398,9 @@ Faster profiles can increase network load and the chance of triggering monitorin
 | `EMAILREP_KEY` | emailrep.io access |
 | `HTTP_PROXY` | Outbound HTTP proxy, where supported |
 
-Keep API keys and other secrets in environment variables or a secrets manager. Never commit them to the repository.
+🔒 Keep API keys and other secrets in environment variables or a secrets manager. Never commit them to the repository.
 
-## Project structure
+## 🗂️ Project structure
 
 ```text
 SpectraScan/
@@ -409,9 +428,7 @@ SpectraScan/
 └── requirements.txt
 ```
 
-The repository is organized around a CLI entry point, reusable scanning components, protocol and intelligence modules, and automated tests.
-
-## Testing
+## 🧪 Testing
 
 Run the regression suite from the repository root:
 
@@ -424,34 +441,34 @@ The CI workflow tests Python 3.10, 3.11, and 3.12 on Ubuntu, Windows, and macOS.
 
 Automated tests do not replace integration testing. Validate protocol behavior against services in a controlled environment before relying on results in production assessments.
 
-## Security and responsible use
+## 🛡️ Security & responsible use
 
 SpectraScan is intended for education, research, and authorized security assessments.
 
-- Obtain permission before scanning or enumerating any system.
-- Define the target scope and exclusions before running active checks.
-- Use conservative timeouts, concurrency, request rates, and attempt limits.
-- Do not use credential testing against systems without explicit authorization.
-- Treat OS fingerprints and CVE correlations as evidence to investigate, not definitive conclusions.
-- Protect generated reports; they may contain internal addresses, service banners, and other sensitive information.
-- Do not commit credentials, API keys, private reports, or other secrets.
-- Respect applicable laws, service terms, and network policies.
+- ✅ Obtain permission before scanning or enumerating any system.
+- 🎯 Define target scope and exclusions before running active checks.
+- 🐢 Use conservative timeouts, concurrency, request rates, and attempt limits.
+- 🔑 Do not use credential testing against systems without explicit authorization.
+- 🧭 Treat OS fingerprints and CVE correlations as evidence to investigate, not definitive conclusions.
+- 📂 Protect generated reports; they may contain internal addresses, service banners, and other sensitive information.
+- 🔒 Never commit credentials, API keys, private reports, or other secrets.
+- ⚖️ Respect applicable laws, service terms, and network policies.
 
 For vulnerability disclosure instructions, see [SECURITY.md](SECURITY.md).
 
-## Contributing
+## 🤝 Contributing
 
-Bug reports, reproducible test cases, documentation improvements, and carefully scoped feature contributions are welcome.
+Contributions are welcome — especially bug reports, reproducible test cases, documentation improvements, and carefully scoped feature work.
 
-1. Open or review an issue describing the proposed change.
-2. Create a focused feature or fix branch.
-3. Include regression tests for behavior changes.
-4. Run the test commands in the [Testing](#testing) section.
-5. Open a pull request describing the change, validation performed, and any limitations.
+1. 🔎 Open or review an issue describing the proposed change.
+2. 🌿 Create a focused feature or fix branch.
+3. 🧪 Include regression tests for behavior changes.
+4. ✅ Run the test commands in the [Testing](#-testing) section.
+5. 🚀 Open a pull request describing the change, validation performed, and any limitations.
 
-Use clear, focused commits and do not include unrelated formatting or generated files.
+Use clear, focused commits and avoid unrelated formatting or generated files.
 
-## License
+## 📜 License
 
 SpectraScan is distributed under the [MIT License](LICENSE).
 
@@ -459,8 +476,12 @@ SpectraScan is distributed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**SpectraScan — Recon. Enumerate. Understand.**
+### 🕵️ SpectraScan
 
-Made by **ItsWanheda & An0nym0us**
+**Recon. Enumerate. Understand.**
+
+Made with ☕ by **ItsWanheda & An0nym0us**
+
+[⬆️ Back to top](#-spectrascan)
 
 </div>
