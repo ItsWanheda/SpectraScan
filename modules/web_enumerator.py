@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 import time
@@ -11,11 +12,16 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 import requests
+from requests.adapters import HTTPAdapter
+
+from .scan_config import ScanCancelled, ScanContext, ScanTimedOut, validate_scan_target
 
 logger = logging.getLogger(__name__)
 DEFAULT_STATUS_CODES = (200, 201, 202, 204, 301, 302, 307, 308, 401, 403)
 MAX_THREADS = 64
 MAX_PATHS = 10000
+MAX_WORDLIST_BYTES = 2 * 1024 * 1024
+MAX_WORDLIST_ENTRIES = 10000
 MAX_DEPTH = 5
 
 
@@ -30,23 +36,56 @@ class WebEnumerator:
         max_paths: int = 2000,
         timeout: float = 5.0,
         status_codes: Iterable[int] = DEFAULT_STATUS_CODES,
+        scan_context: Optional[ScanContext] = None,
     ) -> None:
-        parsed = urlsplit(str(base_url).strip())
+        raw_base_url = str(base_url).strip()
+        validate_scan_target(raw_base_url, allow_cidr=False)
+        parsed = urlsplit(raw_base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("base_url must be a valid HTTP or HTTPS URL")
-        if parsed.username or parsed.password:
+        if parsed.username is not None or parsed.password is not None:
             raise ValueError("base_url must not contain embedded credentials")
-        if isinstance(max_threads, bool) or not 1 <= int(max_threads) <= MAX_THREADS:
+        try:
+            _ = parsed.port
+        except ValueError as exc:
+            raise ValueError("base_url contains an invalid port") from exc
+        for value, label, lower, upper in (
+            (max_threads, "max_threads", 1, MAX_THREADS),
+            (max_depth, "max_depth", 0, MAX_DEPTH),
+            (max_paths, "max_paths", 1, MAX_PATHS),
+        ):
+            if isinstance(value, bool):
+                raise ValueError(f"{label} must be between {lower} and {upper}")
+        try:
+            max_threads = int(max_threads)
+            max_depth = int(max_depth)
+            max_paths = int(max_paths)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("web-enumeration limits must be integers") from exc
+        if not 1 <= max_threads <= MAX_THREADS:
             raise ValueError(f"max_threads must be between 1 and {MAX_THREADS}")
-        if isinstance(max_depth, bool) or not 0 <= int(max_depth) <= MAX_DEPTH:
+        if not 0 <= max_depth <= MAX_DEPTH:
             raise ValueError(f"max_depth must be between 0 and {MAX_DEPTH}")
-        if isinstance(max_paths, bool) or not 1 <= int(max_paths) <= MAX_PATHS:
+        if not 1 <= max_paths <= MAX_PATHS:
             raise ValueError(f"max_paths must be between 1 and {MAX_PATHS}")
-        if not 0.1 <= float(request_rate) <= 100.0:
+        if isinstance(request_rate, bool) or isinstance(timeout, bool):
+            raise ValueError("request_rate and timeout must be finite numeric values")
+        try:
+            request_rate = float(request_rate)
+            timeout = float(timeout)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("request_rate and timeout must be finite numeric values") from exc
+        if not math.isfinite(request_rate) or not 0.1 <= request_rate <= 100.0:
             raise ValueError("request_rate must be between 0.1 and 100 requests per second")
-        if not 0.1 <= float(timeout) <= 60.0:
+        if not math.isfinite(timeout) or not 0.1 <= timeout <= 60.0:
             raise ValueError("timeout must be between 0.1 and 60 seconds")
-        codes = sorted(set(int(code) for code in status_codes))
+        try:
+            raw_codes = list(status_codes)
+            if any(isinstance(code, bool) for code in raw_codes):
+                raise ValueError("status_codes must contain HTTP status codes between 100 and 599")
+            codes = sorted(set(int(code) for code in raw_codes))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("status_codes must contain HTTP status codes between 100 and 599") from exc
         if not codes or any(code < 100 or code > 599 for code in codes):
             raise ValueError("status_codes must contain HTTP status codes between 100 and 599")
 
@@ -63,41 +102,84 @@ class WebEnumerator:
         self._rate_lock = threading.Lock()
         self._next_request_at = 0.0
         self._local = threading.local()
+        self.scan_context = scan_context or ScanContext()
+        self._sessions: List[requests.Session] = []
+        self._sessions_lock = threading.Lock()
 
     def load_wordlist(self) -> List[str]:
+        path = Path(self.wordlist_path).expanduser()
         try:
-            with open(self.wordlist_path, "r", encoding="utf-8", errors="replace") as stream:
-                items = []
+            if path.is_symlink() or not path.is_file():
+                raise OSError("wordlist must be a regular, non-symlink file")
+            if path.stat().st_size > MAX_WORDLIST_BYTES:
+                self.errors.append({
+                    "category": "wordlist_too_large",
+                    "message": f"wordlist exceeds {MAX_WORDLIST_BYTES} bytes",
+                })
+                return []
+            items: List[str] = []
+            seen: Set[str] = set()
+            with path.open("r", encoding="utf-8", errors="replace") as stream:
                 for line in stream:
-                    path = line.strip().lstrip("/")
-                    if not path or path.startswith("#") or "://" in path:
+                    value = line.strip().lstrip("/")
+                    if not value or value.startswith("#") or "://" in value:
                         continue
-                    if any(part == ".." for part in path.split("/")):
+                    if len(value) > 256 or any(ord(char) < 32 or ord(char) == 127 for char in value):
                         continue
-                    items.append(path)
-                return list(dict.fromkeys(items))
+                    if "\\" in value or any(part == ".." for part in value.split("/")):
+                        continue
+                    if value not in seen:
+                        seen.add(value)
+                        items.append(value)
+                    if len(items) >= MAX_WORDLIST_ENTRIES:
+                        self.errors.append({
+                            "category": "wordlist_entry_limit",
+                            "message": f"wordlist was limited to {MAX_WORDLIST_ENTRIES} entries",
+                        })
+                        break
+            return items
         except OSError as exc:
             logger.error("Unable to read wordlist (%s)", type(exc).__name__)
             self.errors.append({"category": "wordlist_error", "message": type(exc).__name__})
             return []
 
     def _wait_for_rate_slot(self) -> None:
+        self.scan_context.check()
         interval = 1.0 / self.request_rate
         with self._rate_lock:
             now = time.monotonic()
             slot = max(now, self._next_request_at)
             self._next_request_at = slot + interval
         delay = slot - now
-        if delay > 0:
-            time.sleep(delay)
+        if delay > 0 and self.scan_context.cancel_event.wait(delay):
+            self.scan_context.check()
+        self.scan_context.check()
+
+    def _request_timeout(self) -> float:
+        return self.scan_context.bounded_timeout(self.timeout)
 
     def _session(self) -> requests.Session:
         session = getattr(self._local, "session", None)
         if session is None:
             session = requests.Session()
-            session.headers.update({"User-Agent": "SpectraScan/2.4.0"})
+            session.headers.update({"User-Agent": "SpectraScan/2.5.0"})
+            adapter = HTTPAdapter(pool_connections=1, pool_maxsize=1, max_retries=0, pool_block=True)
+            session.mount("http://", adapter)
+            session.mount("https://", adapter)
             self._local.session = session
+            with self._sessions_lock:
+                self._sessions.append(session)
         return session
+
+    def close(self) -> None:
+        """Close all per-worker HTTP sessions and release pooled sockets."""
+        with self._sessions_lock:
+            sessions, self._sessions = self._sessions, []
+        for session in sessions:
+            try:
+                session.close()
+            except requests.RequestException:
+                logger.debug("Unable to close web-enumerator session", exc_info=True)
 
     def _url(self, path: str) -> str:
         # Keep all requests on the explicitly supplied origin.
@@ -110,16 +192,16 @@ class WebEnumerator:
 
     def check_path(self, path: str, depth: int = 0) -> Optional[Dict[str, Any]]:
         url = self._url(path)
-        self._wait_for_rate_slot()
         try:
+            self._wait_for_rate_slot()
             response = self._session().head(
-                url, timeout=self.timeout, allow_redirects=False
+                url, timeout=self._request_timeout(), allow_redirects=False
             )
             if response.status_code in {405, 501}:
                 response.close()
                 self._wait_for_rate_slot()
                 response = self._session().get(
-                    url, timeout=self.timeout, allow_redirects=False, stream=True
+                    url, timeout=self._request_timeout(), allow_redirects=False, stream=True
                 )
             try:
                 if response.status_code not in self.status_codes:
@@ -132,6 +214,16 @@ class WebEnumerator:
                 }
             finally:
                 response.close()
+        except ScanTimedOut as exc:
+            with self._rate_lock:
+                if not any(item.get("category") == "scan_timeout" for item in self.errors):
+                    self.errors.append({"category": "scan_timeout", "message": str(exc)})
+            return None
+        except ScanCancelled as exc:
+            with self._rate_lock:
+                if not any(item.get("category") == "scan_cancelled" for item in self.errors):
+                    self.errors.append({"category": "scan_cancelled", "message": str(exc)})
+            return None
         except requests.RequestException as exc:
             with self._rate_lock:
                 self.errors.append({"category": "request_error", "message": type(exc).__name__})
@@ -140,39 +232,51 @@ class WebEnumerator:
     def run(self) -> List[Dict[str, Any]]:
         self.found_paths = []
         self.errors = []
-        initial = self.load_wordlist()
-        if not initial:
-            return []
-        seen: Set[str] = set()
-        frontier: List[Tuple[str, int]] = [(path, 0) for path in initial[:self.max_paths]]
-        requests_made = 0
+        self.scan_context.start()
+        try:
+            initial = self.load_wordlist()
+            if not initial:
+                return []
+            seen: Set[str] = set()
+            frontier: List[Tuple[str, int]] = [(path, 0) for path in initial[:self.max_paths]]
+            requests_made = 0
 
-        while frontier and requests_made < self.max_paths:
-            current = []
-            for path, depth in frontier:
-                if path not in seen and requests_made + len(current) < self.max_paths:
-                    seen.add(path)
-                    current.append((path, depth))
-            if not current:
-                break
-            requests_made += len(current)
-            with ThreadPoolExecutor(max_workers=min(self.max_threads, len(current))) as pool:
-                rows = list(pool.map(lambda item: self.check_path(item[0], item[1]), current))
-            found = [row for row in rows if row is not None]
-            self.found_paths.extend(found)
-            next_frontier: List[Tuple[str, int]] = []
-            if self.max_depth:
-                for row in found:
-                    depth = int(row["depth"])
-                    path = str(row["path"])
-                    if depth >= self.max_depth or not self._is_directory(path):
-                        continue
-                    prefix = path.rstrip("/") + "/"
-                    for word in initial:
-                        child = prefix + word
-                        if child not in seen and requests_made + len(next_frontier) < self.max_paths:
-                            next_frontier.append((child, depth + 1))
-            frontier = next_frontier
+            while frontier and requests_made < self.max_paths:
+                try:
+                    self.scan_context.check()
+                except ScanTimedOut as exc:
+                    self.errors.append({"category": "scan_timeout", "message": str(exc)})
+                    break
+                except ScanCancelled as exc:
+                    self.errors.append({"category": "scan_cancelled", "message": str(exc)})
+                    break
+                current = []
+                for path, depth in frontier:
+                    if path not in seen and requests_made + len(current) < self.max_paths:
+                        seen.add(path)
+                        current.append((path, depth))
+                if not current:
+                    break
+                requests_made += len(current)
+                with ThreadPoolExecutor(max_workers=min(self.max_threads, len(current))) as pool:
+                    rows = list(pool.map(lambda item: self.check_path(item[0], item[1]), current))
+                found = [row for row in rows if row is not None]
+                self.found_paths.extend(found)
+                next_frontier: List[Tuple[str, int]] = []
+                if self.max_depth:
+                    for row in found:
+                        depth = int(row["depth"])
+                        path = str(row["path"])
+                        if depth >= self.max_depth or not self._is_directory(path):
+                            continue
+                        prefix = path.rstrip("/") + "/"
+                        for word in initial:
+                            child = prefix + word
+                            if child not in seen and requests_made + len(next_frontier) < self.max_paths:
+                                next_frontier.append((child, depth + 1))
+                frontier = next_frontier
 
-        self.found_paths.sort(key=lambda row: (row["path"].casefold(), row["status"]))
-        return list(self.found_paths)
+            self.found_paths.sort(key=lambda row: (row["path"].casefold(), row["status"]))
+            return list(self.found_paths)
+        finally:
+            self.close()

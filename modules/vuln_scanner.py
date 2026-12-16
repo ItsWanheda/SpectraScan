@@ -6,10 +6,13 @@ The legacy VulnScanner(service_name, version) constructor remains supported.
 from __future__ import annotations
 
 import re
+import math
 import time
 from typing import Any, Dict, Iterable, Optional
 
 import requests
+
+from .scan_config import ScanContext, ScanControlError, ScanTimedOut
 
 NVD_ENDPOINT = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
@@ -87,6 +90,7 @@ class VulnScanner:
         cpe: Optional[str] = None, api_key: Optional[str] = None,
         timeout: float = 8.0, max_records: int = 300,
         session: Optional[requests.Session] = None,
+        scan_context: Optional[ScanContext] = None,
     ) -> None:
         self.service = (service_name or "").strip().lower()
         self.version = (version or "").strip()
@@ -94,7 +98,16 @@ class VulnScanner:
         self.product = (product or service_name or "").strip().lower()
         self.cpe = (cpe or self._build_cpe()).strip() or None
         self.api_key = api_key
-        self.timeout = max(1.0, min(float(timeout), 60.0))
+        if isinstance(timeout, bool):
+            raise ValueError("timeout must be a finite positive number")
+        try:
+            timeout = float(timeout)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("timeout must be a finite positive number") from exc
+        if not math.isfinite(timeout) or not 0 < timeout <= 60.0:
+            raise ValueError("timeout must be greater than 0 and at most 60 seconds")
+        self.timeout = timeout
+        self.scan_context = scan_context
         self.max_records = max(1, min(int(max_records), 2000))
         self.session = session or requests.Session()
         self.cves: list[Dict[str, Any]] = []
@@ -182,22 +195,33 @@ class VulnScanner:
         self.errors = []
         start_index = 0
         total_results: Optional[int] = None
-        headers = {"Accept": "application/json", "User-Agent": "SpectraScan-CVE-Scanner/2.1"}
+        headers = {"Accept": "application/json", "User-Agent": "SpectraScan-CVE-Scanner/2.5.0"}
         if self.api_key:
             headers["apiKey"] = self.api_key
         while start_index < self.max_records and (total_results is None or start_index < total_results):
             params = self._params(start_index)
             params["resultsPerPage"] = min(200, self.max_records - start_index)
             try:
-                response = self.session.get(NVD_ENDPOINT, params=params, headers=headers, timeout=self.timeout)
+                if self.scan_context is not None:
+                    self.scan_context.check()
+                    request_timeout = self.scan_context.bounded_timeout(self.timeout)
+                else:
+                    request_timeout = self.timeout
+                response = self.session.get(NVD_ENDPOINT, params=params, headers=headers, timeout=request_timeout)
                 if response.status_code == 429:
                     retry_after = response.headers.get("Retry-After", "1")
                     try:
                         delay = max(0.0, min(float(retry_after), 5.0))
                     except (ValueError, TypeError):
                         delay = 1.0
-                    time.sleep(delay)
-                    response = self.session.get(NVD_ENDPOINT, params=params, headers=headers, timeout=self.timeout)
+                    if self.scan_context is not None:
+                        if self.scan_context.cancel_event.wait(delay):
+                            self.scan_context.check()
+                        self.scan_context.check()
+                        request_timeout = self.scan_context.bounded_timeout(self.timeout)
+                    else:
+                        time.sleep(delay)
+                    response = self.session.get(NVD_ENDPOINT, params=params, headers=headers, timeout=request_timeout)
                 if response.status_code in (403, 429):
                     self.errors.append({"category": "rate_limited", "status_code": response.status_code, "message": "NVD rate limit or access policy prevented further results."})
                     break
@@ -235,6 +259,12 @@ class VulnScanner:
                 start_index += len(vulnerabilities)
                 if start_index >= total_results:
                     break
+            except ScanControlError as exc:
+                self.errors.append({
+                    "category": "scan_timeout" if isinstance(exc, ScanTimedOut) else "scan_cancelled",
+                    "message": str(exc),
+                })
+                break
             except (requests.Timeout, requests.ConnectionError) as exc:
                 self.errors.append({"category": "network_error", "message": type(exc).__name__})
                 break

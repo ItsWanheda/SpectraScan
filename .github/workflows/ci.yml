@@ -26,16 +26,22 @@ jobs:
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
       - name: Install dependencies and security tools
-        run: python -m pip install -r requirements.txt pytest bandit pip-audit
+        run: python -m pip install -r requirements.txt pytest bandit pip-audit coverage
+      - name: Check installed dependencies
+        run: python -m pip check
       - name: Compile Python sources
         run: python -m compileall -q SpectraScan.py modules tests
       - name: Startup/import smoke test
-        run: python -c "import SpectraScan; from modules.async_scanner import AsyncPortScanner; from modules.vuln_scanner import VulnScanner"
-      - name: Run regression tests
-        run: python -m unittest discover -s tests -p "test_*.py"
+        run: python -c "import SpectraScan; from modules.async_scanner import AsyncPortScanner; from modules.vuln_scanner import VulnScanner; from modules.reporting import prepare_report"
+      - name: CLI version smoke test
+        run: python SpectraScan.py --version
+      - name: Run regression suite with branch coverage
+        run: |
+          coverage run --branch --source=modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
+          coverage report --fail-under=35
       - name: Static security checks for hardened modules
         if: runner.os == 'Linux'
-        run: bandit -r modules/async_scanner.py modules/brute_forcer.py modules/vuln_scanner.py modules/report_store.py modules/snmp_enum.py modules/mongodb_enum.py modules/redis_enum.py modules/database_enum.py modules/nfs_enum.py modules/rdp_enum.py modules/rtsp_enum.py modules/smtp_enum.py modules/network_services.py modules/vnc_enum.py modules/sip_enum.py modules/ldap_enum.py modules/dns_zone.py modules/smb_enum.py -ll
+        run: bandit -r modules/scan_config.py modules/findings.py modules/reporting.py modules/web_enumerator.py modules/async_scanner.py modules/brute_forcer.py modules/vuln_scanner.py modules/report_store.py modules/snmp_enum.py modules/mongodb_enum.py modules/redis_enum.py modules/database_enum.py modules/nfs_enum.py modules/rdp_enum.py modules/rtsp_enum.py modules/smtp_enum.py modules/network_services.py modules/vnc_enum.py modules/sip_enum.py modules/ldap_enum.py modules/dns_zone.py modules/smb_enum.py -ll
       - name: Dependency vulnerability audit
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         run: pip-audit -r requirements.txt

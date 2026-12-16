@@ -5,6 +5,8 @@ Features: SYN, UDP, OS Detection, SSL/TLS, HTTP Enum, Firewall Detection,
           Domain/IP/Phone/Email Scanning, EXIF Extraction, Link Sniffing.
 """
 import socket
+import errno
+import uuid
 import concurrent.futures
 import argparse
 import asyncio
@@ -40,7 +42,7 @@ from rich.prompt import Prompt, Confirm
 from rich import print as rprint
 from rich.markdown import Markdown
 from rich.live import Live
-from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, MofNCompleteColumn, TimeElapsedColumn
 
 from modules.async_scanner import AsyncPortScanner
 from modules.report_store import ReportStore, atomic_write_text, atomic_write_json, safe_csv_cell
@@ -53,6 +55,16 @@ from modules.dns_zone import DNSZone
 from modules.snmp_enum import SNMPEnumerator, _parse_response as _parse_snmp_response
 from modules.sip_enum import SIPEnumerator, _parse_sip_response
 from modules.darkweb import EMAIL_REGEX, detect_target_type, normalize_target, run_darkweb_menu
+from modules.scan_config import (
+    ScanConfig, ScanContext, ScanControlError, ScanCancelled, ScanTimedOut,
+    profile_defaults, validate_scan_target,
+)
+from modules.findings import create_port_observation, deduplicate_findings
+from modules.reporting import (
+    compare_reports, prepare_report, validate_output_destination, write_report,
+)
+
+PROJECT_VERSION = "2.5.0"
 import io
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "modules"))
@@ -118,18 +130,7 @@ PORT_DESCRIPTIONS = {
     27017: "MongoDB",
 }
 
-VULNERABILITIES = {
-    21: ["Anonymous FTP enabled", "FTP cleartext transmission"],
-    22: ["SSH brute-force possible", "Outdated SSH version"],
-    23: ["Telnet unencrypted", "No authentication required"],
-    25: ["Open SMTP relay", "Mail server misconfiguration"],
-    80: ["HTTP methods enabled", "Directory listing possible"],
-    443: ["SSL/TLS vulnerabilities", "Outdated certificates"],
-    445: ["SMB vulnerabilities", "EternalBlue (MS17-010)"],
-    3306: ["MySQL exposed", "Default credentials possible"],
-    3389: ["RDP vulnerabilities", "BlueKeep (CVE-2019-0708)"],
-    8080: ["Proxy misconfiguration", "Debug endpoints exposed"],
-}
+VULNERABILITIES = {}  # Port-only heuristics are intentionally disabled.
 
 TIMING_PROFILES = {
     "T0": {"threads": 1, "timeout": 5.0, "delay": 300, "name": "Paranoid"},
@@ -263,6 +264,35 @@ def normalize_target(target: str) -> str:
         pass
 
     return target.rstrip("/")
+
+
+def build_web_base_url(target: str) -> str:
+    """Preserve a validated HTTP(S) URL or host:port when building web-enum scope."""
+    value = validate_scan_target(str(target).strip(), allow_cidr=False)
+    if "://" in value:
+        parsed = urllib.parse.urlsplit(value)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("web enumeration requires a valid HTTP(S) target")
+        return value
+
+    try:
+        ipv6 = ipaddress.IPv6Address(value)
+    except ValueError:
+        ipv6 = None
+    if ipv6 is not None:
+        return f"http://[{ipv6.compressed}]"
+
+    try:
+        parsed = urllib.parse.urlsplit("//" + value)
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("web enumeration target is malformed") from exc
+    if not hostname:
+        hostname = normalize_target(value)
+    formatted = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
+    suffix = f":{port}" if port is not None else ""
+    return f"http://{formatted}{suffix}"
 
 
 def resolve_host(hostname: str) -> str:
@@ -404,41 +434,39 @@ def identify_service(banner: str) -> Dict:
     return {"type": "unknown", "version": "unknown"}
 
 def check_vulnerabilities(port: int, service: str, banner: str = "") -> List[Dict]:
-    """Check for known vulnerabilities"""
-    vulns = []
-    if port in VULNERABILITIES:
-        for vuln in VULNERABILITIES[port]:
-            severity = (
-                "HIGH"
-                if any(k in vuln.lower() for k in ["unencrypted", "exposed", "vuln"])
-                else "MEDIUM"
-            )
-            vulns.append(
-                {
-                    "port": port,
-                    "service": service,
-                    "vulnerability": vuln,
-                    "severity": severity,
-                    "cve": "N/A",
-                }
-            )
-    return vulns
+    """Return no vulnerability claims without protocol-specific supporting evidence.
+
+    Open ports and service-name hints are recorded separately as informational
+    observations. Version/CPE leads remain potential until independently verified.
+    """
+    return []
 
 # ============== Rate Limiter ==============
 class RateLimiter:
-    __slots__ = ("pps", "delay", "last_request")
+    __slots__ = ("pps", "delay", "last_request", "lock")
     
     def __init__(self, packets_per_second: int = 100):
         self.pps = packets_per_second
         self.delay = 1.0 / packets_per_second if packets_per_second > 0 else 0
-        self.last_request = 0
+        self.last_request = 0.0
+        self.lock = threading.Lock()
 
-    def wait(self):
-        if self.delay > 0:
-            elapsed = time.time() - self.last_request
-            if elapsed < self.delay:
-                time.sleep(self.delay - elapsed)
-            self.last_request = time.time()
+    def wait(self, scan_context: Optional[ScanContext] = None):
+        if self.delay <= 0:
+            return
+        with self.lock:
+            now = time.monotonic()
+            remaining_delay = max(0.0, self.delay - (now - self.last_request))
+            if remaining_delay:
+                if scan_context is not None:
+                    scan_context.check()
+                    if scan_context.cancel_event.wait(remaining_delay):
+                        scan_context.check()
+                else:
+                    time.sleep(remaining_delay)
+            if scan_context is not None:
+                scan_context.check()
+            self.last_request = time.monotonic()
 
 # ============== SYN Scanner ==============
 class SYNScan:
@@ -592,15 +620,20 @@ class UDPScan:
 class OSFingerprint:
     """Conservative TTL-based fingerprinting with explicit confidence limits."""
     @staticmethod
-    def get_ttl(ip: str) -> Optional[int]:
+    def get_ttl(ip: str, timeout: float = 3.0) -> Optional[int]:
         try:
+            if isinstance(timeout, bool) or not math.isfinite(float(timeout)) or float(timeout) <= 0:
+                return None
+            timeout = float(timeout)
+            wait_ms = max(1, min(int(timeout * 1000), 3000))
+            wait_seconds = max(1, min(int(math.ceil(timeout)), 3))
             if sys.platform == "win32":
-                cmd = ["ping", "-n", "1", "-w", "1500", ip]
+                cmd = ["ping", "-n", "1", "-w", str(wait_ms), ip]
             elif sys.platform == "darwin":
-                cmd = ["ping", "-c", "1", "-W", "1500", ip]
+                cmd = ["ping", "-c", "1", "-W", str(wait_ms), ip]
             else:
-                cmd = ["ping", "-c", "1", "-W", "2", ip]
-            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=3).decode(
+                cmd = ["ping", "-c", "1", "-W", str(wait_seconds), ip]
+            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=timeout).decode(
                 "utf-8", errors="replace"
             )
             match = re.search(r"ttl[= ](\d+)", output, re.IGNORECASE)
@@ -609,12 +642,12 @@ class OSFingerprint:
             return None
 
     @staticmethod
-    def detect_os(ip: str) -> Dict:
+    def detect_os(ip: str, timeout: float = 3.0) -> Dict:
         result = {
             "os": "Unknown", "confidence": 0, "ttl": None,
             "details": [], "method": "icmp-ttl-heuristic",
         }
-        ttl = OSFingerprint.get_ttl(ip)
+        ttl = OSFingerprint.get_ttl(ip, timeout=timeout)
         if ttl is None:
             result["details"].append("No ICMP TTL evidence was available.")
             return result
@@ -827,7 +860,7 @@ class HTTPEnumerator:
             response = requests.get(
                 HTTPEnumerator._url(ip, port, use_ssl), timeout=timeout,
                 allow_redirects=False, verify=True, stream=True,
-                headers={"User-Agent": "SpectraScan/2.4.0"},
+                headers={"User-Agent": f"SpectraScan/{PROJECT_VERSION}"},
             )
             try:
                 result["status_code"] = response.status_code
@@ -860,7 +893,7 @@ class HTTPEnumerator:
                 response = requests.request(
                     method, url, timeout=timeout, allow_redirects=False,
                     verify=True, stream=True,
-                    headers={"User-Agent": "SpectraScan/2.4.0"},
+                    headers={"User-Agent": f"SpectraScan/{PROJECT_VERSION}"},
                 )
                 try:
                     if response.status_code not in {405, 501}:
@@ -883,7 +916,7 @@ class HTTPEnumerator:
                 response = requests.get(
                     HTTPEnumerator._url(ip, port, use_ssl, path),
                     timeout=timeout, allow_redirects=False, verify=True, stream=True,
-                    headers={"User-Agent": "SpectraScan/2.4.0"},
+                    headers={"User-Agent": f"SpectraScan/{PROJECT_VERSION}"},
                 )
                 try:
                     if response.status_code in {200, 201, 202, 204, 301, 302, 307, 308, 401, 403}:
@@ -1185,49 +1218,100 @@ def traceroute(target: str, max_hops: int = 30, timeout: float = 2.0) -> List[Di
 # ============== Main Port Scanner ==============
 class PortScanner:
     __slots__ = (
-        "target",
-        "timeout",
-        "threads",
-        "scan_type",
-        "timing",
-        "ports",
-        "decoys",
-        "check_vulns",
-        "http_enum",
-        "tls_scan",
-        "rate_limit",
-        "resolved_ip",
-        "results",
-        "vulnerabilities",
-        "start_time",
-        "rate_limiter",
-        "result_lock",
+        "target", "timeout", "threads", "scan_type", "timing", "ports", "decoys",
+        "check_vulns", "http_enum", "tls_scan", "rate_limit", "resolved_ip",
+        "results", "vulnerabilities", "observations", "errors", "start_time",
+        "start_timestamp", "end_time", "rate_limiter", "result_lock", "error_lock",
+        "scan_context", "scan_id", "status", "show_progress",
     )
-    
+
     def __init__(self, target: str, **kwargs):
-        self.target = target
-        self.timeout = kwargs.get("timeout", 1.0)
-        self.threads = kwargs.get("threads", 100)
+        if not target or not str(target).strip():
+            raise ValueError("target must not be empty")
+        self.target = validate_scan_target(str(target).strip(), allow_cidr=False)
+        raw_timeout = kwargs.get("timeout", 1.0)
+        if isinstance(raw_timeout, bool):
+            raise ValueError("timeout must be a finite positive number")
+        try:
+            self.timeout = float(raw_timeout)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("timeout must be a finite positive number") from exc
+        if not math.isfinite(self.timeout) or not 0 < self.timeout <= 120:
+            raise ValueError("timeout must be between 0 and 120 seconds")
+
+        raw_threads = kwargs.get("threads", 100)
+        if isinstance(raw_threads, bool):
+            raise ValueError("threads must be between 1 and 128")
+        try:
+            self.threads = int(raw_threads)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("threads must be between 1 and 128") from exc
+        if not 1 <= self.threads <= 128:
+            raise ValueError("threads must be between 1 and 128")
+
         self.scan_type = kwargs.get("scan_type", "tcp")
+        if self.scan_type not in {"tcp", "syn", "udp"}:
+            raise ValueError("scan_type must be tcp, syn, or udp")
         self.timing = kwargs.get("timing", "T3")
-        self.ports = kwargs.get("ports", list(COMMON_PORTS.keys()))
-        self.decoys = kwargs.get("decoys", [])
-        self.check_vulns = kwargs.get("check_vulns", False)
+        if self.timing not in TIMING_PROFILES and self.timing != "custom":
+            raise ValueError("timing must be a supported timing profile or custom")
+
+        raw_ports = kwargs.get("ports", list(COMMON_PORTS.keys()))
+        try:
+            self.ports = list(raw_ports)
+        except TypeError as exc:
+            raise ValueError("ports must be an iterable of integers") from exc
+        if not self.ports or any(
+            isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+            for port in self.ports
+        ):
+            raise ValueError("ports must contain integers between 1 and 65535")
+        self.ports = sorted(set(self.ports))
+        self.decoys = list(kwargs.get("decoys", []) or [])
+        self.check_vulns = bool(kwargs.get("check_vulns", False))
         self.http_enum = bool(kwargs.get("http_enum", False))
         self.tls_scan = bool(kwargs.get("tls_scan", False))
-        self.rate_limit = kwargs.get("rate_limit", 0)
+
+        raw_rate = kwargs.get("rate_limit", 0)
+        if isinstance(raw_rate, bool):
+            raise ValueError("rate_limit must be a finite non-negative number")
+        try:
+            self.rate_limit = float(raw_rate)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("rate_limit must be a finite non-negative number") from exc
+        if not math.isfinite(self.rate_limit) or self.rate_limit < 0:
+            raise ValueError("rate_limit must be a finite non-negative number")
+
         self.resolved_ip = None
         self.results = []
         self.vulnerabilities = []
+        self.observations = []
+        self.errors = []
         self.start_time = None
+        self.start_timestamp = None
+        self.end_time = None
         self.rate_limiter = RateLimiter(self.rate_limit) if self.rate_limit else None
         self.result_lock = threading.Lock()
+        self.error_lock = threading.Lock()
+        context = kwargs.get("scan_context")
+        if context is not None and not isinstance(context, ScanContext):
+            raise TypeError("scan_context must be a ScanContext")
+        self.scan_context = context or ScanContext(kwargs.get("scan_timeout", 300.0))
+        self.scan_id = uuid.uuid4().hex
+        self.status = "pending"
+        self.show_progress = bool(kwargs.get("show_progress", False))
+
         if self.timing in TIMING_PROFILES:
             profile = TIMING_PROFILES[self.timing]
             self.threads = profile["threads"]
             self.timeout = profile["timeout"]
-        # Keep total worker creation bounded even under the most aggressive profile.
-        self.threads = max(1, min(int(self.threads), 128))
+
+    def cancel(self) -> None:
+        """Request cooperative cancellation of this scan."""
+        self.scan_context.cancel("cancelled")
+
+    def _operation_timeout(self) -> float:
+        return self.scan_context.bounded_timeout(self.timeout)
 
     def initialize(self):
         print(f"\n{BOLD}{CYAN}{'='*60}")
@@ -1247,8 +1331,21 @@ class PortScanner:
             print(f"{YELLOW}[*] Rate Limit: {self.rate_limit} pps")
         print(f"{CYAN}{'='*60}{RESET}\n")
 
+    def _record_error(self, category: str, message: str, port: Optional[int] = None) -> None:
+        row = {
+            "category": str(category)[:80],
+            "message": str(message)[:500],
+        }
+        if port is not None:
+            row["port"] = int(port)
+        with self.error_lock:
+            if category in {"scan_timeout", "scan_cancelled"}:
+                if any(item.get("category") == category for item in self.errors):
+                    return
+            self.errors.append(row)
+
     def _enrich_open_result(self, result: Dict) -> None:
-        """Attach requested HTTP/TLS evidence to an open TCP port."""
+        """Attach requested HTTP/TLS evidence using the remaining scan budget."""
         port = int(result["port"])
         try:
             parsed = urllib.parse.urlsplit(
@@ -1260,11 +1357,13 @@ class PortScanner:
 
         if self.http_enum and port in {80, 443, 8000, 8080, 8081, 8443, 8888, 9443}:
             use_ssl = port in {443, 8443, 9443}
+            timeout = min(self._operation_timeout(), 5.0)
             http_result = HTTPEnumerator.get_headers(
-                self.resolved_ip, port, use_ssl=use_ssl, timeout=min(self.timeout, 5.0)
+                self.resolved_ip, port, use_ssl=use_ssl, timeout=timeout
             )
+            timeout = min(self._operation_timeout(), 3.0)
             http_result["paths"] = HTTPEnumerator.enumerate_paths(
-                self.resolved_ip, port, use_ssl=use_ssl, timeout=min(self.timeout, 3.0)
+                self.resolved_ip, port, use_ssl=use_ssl, timeout=timeout
             )
             result["http"] = http_result
 
@@ -1274,16 +1373,20 @@ class PortScanner:
         }
         if self.tls_scan and port in tls_ports:
             result["tls"] = SSLAnalyzer.analyze(
-                self.resolved_ip, port, timeout=min(self.timeout, 5.0),
+                self.resolved_ip, port, timeout=min(self._operation_timeout(), 5.0),
                 server_hostname=server_hostname, enumerate_ciphers=True,
             )
 
     def scan_port(self, port: int) -> Dict:
+        self.scan_context.check()
         if self.rate_limiter:
-            self.rate_limiter.wait()
+            self.rate_limiter.wait(self.scan_context)
         service_value = COMMON_PORTS.get(port, "unknown")
+
         if self.scan_type == "udp":
-            udp_result = UDPScan().scan(self.resolved_ip, port, timeout=self.timeout)
+            udp_result = UDPScan().scan(
+                self.resolved_ip, port, timeout=self._operation_timeout()
+            )
             service = udp_result.get("service", (service_value, ""))
             if isinstance(service, tuple):
                 service = service[0] if service else "unknown"
@@ -1291,25 +1394,37 @@ class PortScanner:
                 "port": port, "protocol": "udp", "state": udp_result.get("state", "error"),
                 "service": service, "description": PORT_DESCRIPTIONS.get(port, ""),
                 "banner": "", "response": udp_result.get("response", ""),
-                "error": udp_result.get("error"), "version_info": {"type": "unknown", "version": "unknown"},
+                "error": udp_result.get("error"),
+                "version_info": {"type": "unknown", "version": "unknown"},
                 "vulnerabilities": [],
             }
+
         if self.scan_type == "syn":
-            state = SYNScan().scan(self.resolved_ip, port, timeout=self.timeout)
+            state = SYNScan().scan(
+                self.resolved_ip, port, timeout=self._operation_timeout()
+            )
             result = {
                 "port": port, "protocol": "tcp", "state": state, "service": service_value,
                 "description": PORT_DESCRIPTIONS.get(port, ""), "banner": "",
-                "version_info": {"type": "unknown", "version": "unknown"}, "vulnerabilities": [],
+                "version_info": {"type": "unknown", "version": "unknown"},
+                "vulnerabilities": [],
             }
             if state == "open":
-                result["banner"] = grab_banner(self.resolved_ip, port, self.timeout)
+                result["banner"] = grab_banner(
+                    self.resolved_ip, port, self._operation_timeout()
+                )
                 result["version_info"] = identify_service(result["banner"])
                 if self.check_vulns:
-                    result["vulnerabilities"] = check_vulnerabilities(port, service_value, result["banner"])
-                    with self.result_lock:
-                        self.vulnerabilities.extend(result["vulnerabilities"])
-                self._enrich_open_result(result)
+                    result["vulnerabilities"] = check_vulnerabilities(
+                        port, service_value, result["banner"]
+                    )
+                try:
+                    self._enrich_open_result(result)
+                except ScanControlError as exc:
+                    category = "scan_timeout" if isinstance(exc, ScanTimedOut) else "scan_cancelled"
+                    result["enrichment_error"] = {"category": category, "message": str(exc)}
             return result
+
         result = {
             "port": port, "protocol": "tcp", "state": "closed",
             "service": service_value, "description": PORT_DESCRIPTIONS.get(port, ""),
@@ -1320,17 +1435,39 @@ class PortScanner:
         try:
             family = socket.AF_INET6 if ipaddress.ip_address(self.resolved_ip).version == 6 else socket.AF_INET
             sock = socket.socket(family, socket.SOCK_STREAM)
-            sock.settimeout(self.timeout)
-            address = (self.resolved_ip, port, 0, 0) if family == socket.AF_INET6 else (self.resolved_ip, port)
-            if sock.connect_ex(address) == 0:
+            sock.settimeout(self._operation_timeout())
+            address = (
+                (self.resolved_ip, port, 0, 0)
+                if family == socket.AF_INET6 else (self.resolved_ip, port)
+            )
+            connect_result = sock.connect_ex(address)
+            if connect_result == 0:
                 result["state"] = "open"
-                result["banner"] = grab_banner(self.resolved_ip, port, self.timeout)
+                result["banner"] = grab_banner(
+                    self.resolved_ip, port, self._operation_timeout()
+                )
                 result["version_info"] = identify_service(result["banner"])
                 if self.check_vulns:
-                    result["vulnerabilities"] = check_vulnerabilities(port, result["service"], result["banner"])
-                    with self.result_lock:
-                        self.vulnerabilities.extend(result["vulnerabilities"])
-                self._enrich_open_result(result)
+                    result["vulnerabilities"] = check_vulnerabilities(
+                        port, result["service"], result["banner"]
+                    )
+                try:
+                    self._enrich_open_result(result)
+                except ScanControlError as exc:
+                    category = "scan_timeout" if isinstance(exc, ScanTimedOut) else "scan_cancelled"
+                    result["enrichment_error"] = {"category": category, "message": str(exc)}
+            elif connect_result in {errno.ECONNREFUSED, 10061}:
+                result["state"] = "closed"
+            elif connect_result in {
+                errno.ETIMEDOUT, errno.EHOSTUNREACH, errno.ENETUNREACH,
+                getattr(errno, "EHOSTDOWN", errno.EHOSTUNREACH), 10060, 10051, 10065,
+            }:
+                result["state"] = "filtered"
+            else:
+                result["state"] = "error"
+                result["error"] = f"connect_ex: {connect_result} ({os.strerror(connect_result) if connect_result < 256 else 'socket error'})"
+        except ScanControlError:
+            raise
         except socket.timeout:
             result["state"] = "filtered"
         except OSError as exc:
@@ -1338,51 +1475,163 @@ class PortScanner:
             result["error"] = f"{type(exc).__name__}: {exc}"
         finally:
             if sock is not None:
-                sock.close()
+                try:
+                    sock.close()
+                except OSError:
+                    pass
         return result
 
     def scan(self) -> List[Dict]:
-        """Scan ports with a bounded queue; submit only one worker task per thread."""
-        self.start_time = time.time()
+        """Run a bounded worker pool under one cooperative global deadline."""
+        self.scan_context.start()
+        self.start_time = time.monotonic()
+        self.start_timestamp = datetime.now().astimezone().isoformat()
+        self.end_time = None
+        self.status = "running"
         self.results = []
         self.vulnerabilities = []
-        print(f"{CYAN}[*] Spectra is scanning...\n")
+        self.observations = []
+        self.errors = []
         sentinel = object()
         work_queue = queue.Queue(maxsize=max(2, self.threads * 2))
 
-        def worker():
+        def worker(progress=None, task_id=None):
             while True:
                 port = work_queue.get()
                 try:
                     if port is sentinel:
                         return
                     try:
+                        self.scan_context.check()
                         result = self.scan_port(port)
+                    except ScanTimedOut as exc:
+                        self.scan_context.cancel("timed_out")
+                        self._record_error("scan_timeout", str(exc))
+                        result = None
+                    except ScanCancelled as exc:
+                        self._record_error("scan_cancelled", str(exc))
+                        result = None
                     except Exception as exc:
                         result = {
-                            "port": port, "protocol": "udp" if self.scan_type == "udp" else "tcp",
-                            "state": "error", "service": COMMON_PORTS.get(port, "unknown"),
-                            "banner": "", "error": type(exc).__name__, "vulnerabilities": [],
+                            "port": port,
+                            "protocol": "udp" if self.scan_type == "udp" else "tcp",
+                            "state": "error",
+                            "service": COMMON_PORTS.get(port, "unknown"),
+                            "banner": "",
+                            "error": f"{type(exc).__name__}: {exc}",
+                            "vulnerabilities": [],
                         }
-                    if result["state"] == "open" or (
-                        self.scan_type == "udp" and result["state"] == "open|filtered"
-                    ):
-                        with self.result_lock:
-                            self.results.append(result)
-                        self._print_result(result)
+                    if result is not None:
+                        if result.get("state") == "error":
+                            self._record_error(
+                                "port_probe_error",
+                                result.get("error") or "Probe returned an error state",
+                                port,
+                            )
+                        enrichment_error = result.get("enrichment_error")
+                        if enrichment_error:
+                            self._record_error(
+                                enrichment_error.get("category", "enrichment_error"),
+                                enrichment_error.get("message", "Enrichment incomplete"),
+                                port,
+                            )
+                        if result.get("vulnerabilities"):
+                            with self.result_lock:
+                                self.vulnerabilities.extend(result["vulnerabilities"])
+                        if result.get("state") == "open" or (
+                            self.scan_type == "udp" and result.get("state") == "open|filtered"
+                        ):
+                            with self.result_lock:
+                                self.results.append(result)
+                                if result.get("state") == "open":
+                                    self.observations.append(create_port_observation(
+                                        self.resolved_ip or self.target,
+                                        port,
+                                        result.get("protocol", self.scan_type),
+                                        str(result.get("service") or "unknown"),
+                                        result.get("banner") or "",
+                                    ))
+                            try:
+                                self._print_result(result)
+                            except Exception as exc:
+                                self._record_error(
+                                    "display_error",
+                                    f"{type(exc).__name__}: {exc}",
+                                    port,
+                                )
                 finally:
                     work_queue.task_done()
+                    if progress is not None:
+                        try:
+                            progress.advance(task_id)
+                        except Exception as exc:
+                            self._record_error(
+                                "progress_error",
+                                f"{type(exc).__name__}: {exc}",
+                            )
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self.threads) as executor:
-            workers = [executor.submit(worker) for _ in range(self.threads)]
-            for port in self.ports:
-                work_queue.put(port)
-            for _ in workers:
-                work_queue.put(sentinel)
-            work_queue.join()
-            for future in workers:
-                future.result()
+        def execute(progress=None):
+            task_id = None
+            if progress is not None:
+                task_id = progress.add_task("Scanning ports", total=len(self.ports))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self.threads) as executor:
+                workers = [
+                    executor.submit(worker, progress, task_id)
+                    for _ in range(self.threads)
+                ]
+                try:
+                    for port in self.ports:
+                        work_queue.put(port)
+                except KeyboardInterrupt:
+                    self.scan_context.cancel("cancelled")
+                finally:
+                    for _ in workers:
+                        work_queue.put(sentinel)
+                try:
+                    work_queue.join()
+                except KeyboardInterrupt:
+                    self.scan_context.cancel("cancelled")
+                    work_queue.join()
+                for future in workers:
+                    try:
+                        future.result()
+                    except Exception as exc:
+                        self._record_error(
+                            "worker_error",
+                            f"{type(exc).__name__}: {exc}",
+                        )
+
+        try:
+            if self.show_progress:
+                with Progress(
+                    SpinnerColumn(),
+                    TextColumn("[progress.description]{task.description}"),
+                    BarColumn(),
+                    MofNCompleteColumn(),
+                    TimeElapsedColumn(),
+                    transient=True,
+                ) as progress:
+                    execute(progress)
+            else:
+                execute()
+        except KeyboardInterrupt:
+            self.scan_context.cancel("cancelled")
+            self._record_error("scan_cancelled", "Scan cancelled by user")
+        finally:
+            self.end_time = time.monotonic()
+
+        if self.scan_context.reason == "timed_out":
+            self.status = "timed_out"
+        elif self.scan_context.cancel_event.is_set():
+            self.status = "cancelled"
+        elif self.errors:
+            self.status = "completed_with_errors"
+        else:
+            self.status = "completed"
         self.results.sort(key=lambda item: item["port"])
+        self.vulnerabilities = deduplicate_findings(
+            self.vulnerabilities, default_target=self.resolved_ip or self.target
+        )
         return self.results
 
     def _print_result(self, result: Dict):
@@ -1407,97 +1656,78 @@ class PortScanner:
             description_display = description
 
         print(
-            f"{GREEN}[+] Port {result['port']:>5}/tcp  "
+            f"{GREEN}[+] Port {result['port']:>5}/{result.get('protocol', 'tcp')}  "
             f"{result['state']:<10} {service_display:<12} "
             f"{CYAN}| {banner_display}{vuln_str}{RESET}"
         )
 
     def print_summary(self):
-        duration = time.time() - self.start_time if self.start_time else 0.0
+        duration = (
+            max(0.0, self.end_time - self.start_time)
+            if self.start_time is not None and self.end_time is not None else 0.0
+        )
         print(f"\n{CYAN}{'='*60}")
-        print(f"{GREEN}[✓] Scan completed in {duration:.2f} seconds")
-        print(f"[+] Found {len(self.results)} open ports")
+        print(f"{GREEN}[✓] Scan {self.status} in {duration:.2f} seconds")
+        print(f"[+] Found {len(self.results)} responsive ports")
+        print(f"[!] Recorded {len(self.errors)} scan error(s)")
         if self.results:
-            print(f"\n{YELLOW}Open Ports Summary:{RESET}")
-            print(f"{'Port':<10}{'Service':<15}{'State':<10}{'Version'}")
-            print(f"{'-'*45}")
-            for r in sorted(self.results, key=lambda x: x["port"]):
-                service = r.get("service", "unknown")
+            print(f"\n{YELLOW}Responsive Ports Summary:{RESET}")
+            print(f"{'Port':<10}{'Service':<15}{'State':<15}{'Version'}")
+            print(f"{'-'*50}")
+            for row in sorted(self.results, key=lambda item: item["port"]):
+                service = row.get("service", "unknown")
                 if isinstance(service, tuple):
-                    service = service if service else "unknown"
-                version = r.get("version_info", {}).get("version", "N/A")
-                print(f"{r['port']:<10}{service:<15}{r['state']:<10}{version}")
+                    service = " ".join(str(part) for part in service if part)
+                version = (row.get("version_info") or {}).get("version", "N/A")
+                print(f"{row['port']:<10}{service:<15}{row.get('state', ''):<15}{version}")
         if self.vulnerabilities:
-            print(f"\n{RED}[!] Found {len(self.vulnerabilities)} vulnerabilities:{RESET}")
-            for v in self.vulnerabilities:
-                svc = v.get("service", "unknown")
-                if isinstance(svc, tuple):
-                    svc = svc if svc else "unknown"
-                sev_color = RED if v.get("severity") == "HIGH" else YELLOW
+            print(f"\n{RED}[!] Evidence-backed findings: {len(self.vulnerabilities)}{RESET}")
+            for finding in self.vulnerabilities:
                 print(
-                    f"  {RED}•{RESET} Port {v['port']} ({svc}): "
-                    f"{v['vulnerability']} [{sev_color}{v.get('severity', 'INFO')}{RESET}]"
+                    f"  {RED}•{RESET} {finding.get('title') or finding.get('vulnerability')} "
+                    f"[{finding.get('classification', 'Informational')}]"
                 )
+        if self.status in {"timed_out", "cancelled", "completed_with_errors"}:
+            print(f"{YELLOW}[!] Results are partial or contain errors; review the report status and errors.{RESET}")
         print(f"{CYAN}{'='*60}{RESET}")
 
     def get_results(self) -> Dict:
+        duration = (
+            max(0.0, self.end_time - self.start_time)
+            if self.start_time is not None and self.end_time is not None else 0.0
+        )
         return {
             "target": self.target,
             "resolved_ip": self.resolved_ip,
             "scan_type": self.scan_type,
-            "timestamp": datetime.now().isoformat(),
-            "duration": (time.time() - self.start_time) if self.start_time else 0.0,
-            "open_ports": self.results,
-            "vulnerabilities": self.vulnerabilities,
+            "timestamp": self.start_timestamp or datetime.now().astimezone().isoformat(),
+            "duration": duration,
+            "scan_id": self.scan_id,
+            "status": self.status,
+            "errors": list(self.errors),
+            "open_ports": list(self.results),
+            "vulnerabilities": list(self.vulnerabilities),
+            "observations": list(self.observations),
             "http_enumeration_enabled": self.http_enum,
             "tls_analysis_enabled": self.tls_scan,
         }
 
     def export_json(self, filename: str):
-        path = atomic_write_json(filename, self.get_results())
+        path = write_report(self.get_results(), filename, "json")
         print(f"{GREEN}[+] JSON report saved: {path}")
 
     def export_html(self, filename: str):
-        results = self.get_results()
-        target = html.escape(str(results.get("target", "")))
-        scan_type = html.escape(str(results.get("scan_type", "")))
-        resolved_ip = html.escape(str(results.get("resolved_ip", "") or ""))
-        timestamp = html.escape(str(results.get("timestamp", "")))
-        duration = f"{results.get('duration', 0):.2f}"
-        parts = [f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>SpectraScan Report - {target}</title>
-<style>body{{font-family:Arial,sans-serif;margin:20px}}table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border-bottom:1px solid #ddd}}th{{background:#222;color:#fff}}</style>
-</head><body><h1>SpectraScan Report</h1>
-<p><b>Target:</b> {target}</p><p><b>Resolved IP:</b> {resolved_ip}</p>
-<p><b>Scan type:</b> {scan_type}</p><p><b>Timestamp:</b> {timestamp}</p>
-<p><b>Duration:</b> {duration}s</p>
-<h2>Open / responsive ports</h2><table><tr><th>Port</th><th>Protocol</th><th>State</th><th>Service</th><th>Banner</th></tr>"""]
-        for port in results.get("open_ports", []):
-            service = port.get("service", "unknown")
-            if isinstance(service, tuple):
-                service = " ".join(str(part) for part in service if part)
-            cells = [port.get("port", ""), port.get("protocol", "tcp"), port.get("state", ""), service, (port.get("banner", "") or "")[:300]]
-            parts.append("<tr>" + "".join(f"<td>{html.escape(str(cell))}</td>" for cell in cells) + "</tr>")
-        parts.append("</table></body></html>")
-        path = atomic_write_text(filename, "".join(parts))
+        path = write_report(self.get_results(), filename, "html")
         print(f"{GREEN}[+] HTML report saved: {path}")
 
     def export_csv(self, filename: str):
-        stream = io.StringIO(newline="")
-        writer = csv.writer(stream)
-        writer.writerow(["Port", "Protocol", "State", "Service", "Banner", "Vulnerabilities"])
-        for port in self.results:
-            service = port.get("service", "")
-            if isinstance(service, tuple):
-                service = " ".join(str(part) for part in service if part)
-            vulns = "; ".join(str(v.get("vulnerability", "")) for v in port.get("vulnerabilities", [])) or "None"
-            writer.writerow([
-                safe_csv_cell(port.get("port", "")), safe_csv_cell(port.get("protocol", "tcp")),
-                safe_csv_cell(port.get("state", "")), safe_csv_cell(service),
-                safe_csv_cell((port.get("banner", "") or "")[:500]), safe_csv_cell(vulns),
-            ])
-        path = atomic_write_text(filename, stream.getvalue())
+        path = write_report(self.get_results(), filename, "csv")
         print(f"{GREEN}[+] CSV report saved: {path}")
+
+    def export_markdown(self, filename: str):
+        path = write_report(self.get_results(), filename, "markdown")
+        print(f"{GREEN}[+] Markdown report saved: {path}")
+
 
 # ============== Network Scanner ==============
 class NetworkScanner:
@@ -1736,7 +1966,7 @@ class DomainScanner:
     security headers, technology/CDN hints, robots.txt, sitemap and scoring.
     """
 
-    VERSION = "2.4.0"
+    VERSION = PROJECT_VERSION
     HTTP_TIMEOUT = 12
     DNS_TIMEOUT = 4
     CT_TIMEOUT = 20
@@ -2544,6 +2774,7 @@ def run_network_port_scan(
     network_target: str, scan_kwargs: dict, exclusions=None,
     max_targets: int = 1024, host_workers: int = 4,
     large_scan_confirmed: bool = False,
+    return_errors: bool = False,
 ):
     """Scan a bounded CIDR using a producer thread and fixed worker pool."""
     try:
@@ -2573,6 +2804,8 @@ def run_network_port_scan(
         max(1, int(bounded_scan_kwargs.get("threads", 100))),
         max(1, 128 // int(host_workers)),
     )
+    bounded_scan_kwargs["show_progress"] = False
+    scan_context = bounded_scan_kwargs.get("scan_context")
     work_queue = queue.Queue(maxsize=max(2, host_workers * 2))
     sentinel = object()
     results = []
@@ -2582,6 +2815,12 @@ def run_network_port_scan(
     def producer():
         try:
             for address in network.hosts():
+                if scan_context is not None:
+                    try:
+                        scan_context.check()
+                    except ScanControlError as exc:
+                        errors.append({"category": "scan_control", "message": str(exc)})
+                        break
                 if any(address in excluded for excluded in excluded_networks):
                     continue
                 work_queue.put(str(address))
@@ -2599,16 +2838,32 @@ def run_network_port_scan(
                     return
                 ip_text = str(item)
                 try:
+                    if scan_context is not None:
+                        scan_context.check()
                     scanner = PortScanner(ip_text, **bounded_scan_kwargs)
                     scanner.resolved_ip = ip_text
                     scanner.scan()
-                    if scanner.results:
-                        with result_lock:
-                            results.append({"ip": ip_text, "ports": scanner.results})
-                        print(f"{GREEN}[+] {ip_text}: {len(scanner.results)} responsive ports")
+                    host_ports = list(getattr(scanner, "results", []) or [])
+                    host_errors = list(getattr(scanner, "errors", []) or [])
+                    host_status = getattr(scanner, "status", "completed")
+                    with result_lock:
+                        results.append({
+                            "ip": ip_text,
+                            "ports": host_ports,
+                            "errors": host_errors,
+                            "status": host_status,
+                        })
+                    if host_ports:
+                        print(f"{GREEN}[+] {ip_text}: {len(host_ports)} responsive ports")
+                except ScanControlError as exc:
+                    with result_lock:
+                        errors.append({"target": ip_text, "category": "scan_control", "message": str(exc)})
                 except Exception as exc:
                     with result_lock:
-                        errors.append(f"{ip_text}: {type(exc).__name__}")
+                        errors.append({
+                            "target": ip_text, "category": "host_scan_error",
+                            "message": f"{type(exc).__name__}: {exc}",
+                        })
             finally:
                 work_queue.task_done()
 
@@ -2627,6 +2882,8 @@ def run_network_port_scan(
     if errors:
         console.print(f"[yellow][!] {len(errors)} host scan error(s) occurred.[/yellow]")
     results.sort(key=lambda item: ipaddress.ip_address(item["ip"]))
+    if return_errors:
+        return {"hosts": results, "errors": errors}
     return results
 
 
@@ -2908,7 +3165,7 @@ def _cli_parser():
         description="SpectraScan — authorized network reconnaissance and reporting",
         allow_abbrev=False,
     )
-    parser.add_argument("--version", action="version", version="SpectraScan 2.4.0")
+    parser.add_argument("--version", action="version", version=f"SpectraScan {PROJECT_VERSION}")
     targets = parser.add_mutually_exclusive_group(required=False)
     targets.add_argument("-t", "--target", help="IP address, hostname, URL, or CIDR network")
     targets.add_argument("-d", "--domain", help="Run passive-first domain intelligence")
@@ -2918,13 +3175,16 @@ def _cli_parser():
     targets.add_argument("--image", help="Extract metadata from a local image")
     parser.add_argument("-p", "--ports", default="common", help="Ports: comma list, range (1-1024), common, or all")
     parser.add_argument("-T", "--timing", choices=sorted(TIMING_PROFILES), default="T3", help="Port-scan timing profile")
+    parser.add_argument("--profile", choices=("quick", "standard", "deep", "custom"), default="custom", help="Named scan profile; explicit options override profile defaults")
+    parser.add_argument("--scan-timeout", type=float, default=None, help="Global scan deadline in seconds (1-3600)")
+    parser.add_argument("--compare-report", help="Compare this scan against a previous SpectraScan JSON report")
     parser.add_argument("--scan-type", choices=("tcp", "syn", "udp"), default="tcp", help="Select TCP connect, SYN, or UDP probing")
     parser.add_argument("--timeout", type=float, default=None, help="Override connection timeout in seconds")
     parser.add_argument("--threads", type=int, default=None, help="Override timing-profile port worker count (1-128)")
     parser.add_argument("--async-scan", action="store_true", help="Use the bounded asyncio TCP scanner")
     parser.add_argument("--async-concurrency", type=int, default=100, help="Async connections (1-512)")
     parser.add_argument("--async-timeout", type=float, default=1.0, help="Async connection timeout (0-120 seconds)")
-    parser.add_argument("--vuln-scan", action="store_true", help="Enable built-in service/port vulnerability heuristics")
+    parser.add_argument("--vuln-scan", action="store_true", help="Enable evidence-backed checks; port numbers alone are never vulnerabilities")
     parser.add_argument("--cve-correlate", action="store_true", help="Query NVD for version/CPE correlation on a bounded number of detected services") 
     parser.add_argument("--max-cve-lookups", type=int, default=3, help="Maximum distinct product/version NVD lookups (1-20)")
     parser.add_argument("--os-detect", action="store_true", help="Collect conservative OS fingerprint evidence")
@@ -2953,15 +3213,15 @@ def _cli_parser():
     parser.add_argument("--ldap", action="store_true", help="Run LDAP enumeration against --target")
     parser.add_argument("--dns-zone", action="store_true", help="Check DNS zone transfer against --domain")
     parser.add_argument("-o", "--output", help="Write a report to this path")
-    parser.add_argument("-f", "--format", choices=("json", "html", "csv"), help="Report format; inferred from output extension if omitted")
+    parser.add_argument("-f", "--format", choices=("json", "html", "csv", "markdown"), help="Report format; inferred from output extension if omitted")
     parser.add_argument("--exclude", action="append", default=[], help="Exclude an IP/CIDR from a network scan; repeatable")
     parser.add_argument("--max-targets", type=int, default=1024, help="Hard cap on CIDR address count (1-65536)")
     parser.add_argument("--yes", action="store_true", help="Confirm large scans and port ranges explicitly")
     return parser
 
 
-def correlate_open_port_cves(open_ports, max_lookups=3, api_key=None):
-    """Correlate unique detected service versions with NVD; static matches stay potential."""
+def correlate_open_port_cves(open_ports, max_lookups=3, api_key=None, scan_context=None):
+    """Correlate unique detected service versions with NVD within the scan deadline."""
     if isinstance(max_lookups, bool) or not 1 <= int(max_lookups) <= 20:
         raise ValueError("max_lookups must be between 1 and 20")
     if api_key is None:
@@ -3004,11 +3264,16 @@ def correlate_open_port_cves(open_ports, max_lookups=3, api_key=None):
     errors = []
     attempted = 0
     for (vendor, product, version), ports_for_product in list(unique.items())[:int(max_lookups)]:
-        attempted += 1
         try:
+            timeout = 8.0
+            if scan_context is not None:
+                scan_context.check()
+                timeout = scan_context.bounded_timeout(timeout)
+            attempted += 1
             scanner = VulnScanner(
                 product, version, vendor=vendor, product=product,
-                api_key=api_key, timeout=8.0, max_records=100,
+                api_key=api_key, timeout=timeout, max_records=100,
+                scan_context=scan_context,
             )
             matches = scanner.check_nvd_api()
             for finding in matches:
@@ -3023,6 +3288,13 @@ def correlate_open_port_cves(open_ports, max_lookups=3, api_key=None):
                 errors.extend({
                     "vendor": vendor or None, "product": product, "version": version, **error
                 } for error in scanner.errors)
+        except ScanControlError as exc:
+            errors.append({
+                "category": "scan_timeout" if isinstance(exc, ScanTimedOut) else "scan_cancelled",
+                "vendor": vendor or None, "product": product, "version": version,
+                "message": str(exc),
+            })
+            break
         except Exception as exc:
             errors.append({
                 "category": "correlation_error", "vendor": vendor or None,
@@ -3041,35 +3313,8 @@ def correlate_open_port_cves(open_ports, max_lookups=3, api_key=None):
 
 
 def _write_cli_report(report, output_path, fmt):
-    fmt = fmt or os.path.splitext(output_path)[1].lstrip(".").lower()
-    if fmt == "json":
-        return atomic_write_json(output_path, report)
-    if fmt == "html":
-        pretty = html.escape(json.dumps(report, indent=2, ensure_ascii=False, default=str))
-        document = "<!doctype html><html><head><meta charset=\"utf-8\"><title>SpectraScan Report</title></head><body><h1>SpectraScan Report</h1><pre>" + pretty + "</pre></body></html>"
-        return atomic_write_text(output_path, document)
-    if fmt != "csv":
-        raise ValueError("Report format must be json, html, or csv")
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream)
-    writer.writerow(["Target", "Port", "Protocol", "State", "Service", "Banner", "Classification"])
-    rows = list(report.get("open_ports", []))
-    for host in report.get("hosts", []):
-        for port in host.get("ports", []):
-            rows.append({"target": host.get("ip"), **port})
-    for item in rows:
-        service = item.get("service", "")
-        if isinstance(service, tuple):
-            service = " ".join(str(part) for part in service if part)
-        writer.writerow([
-            safe_csv_cell(item.get("target", report.get("target", ""))),
-            safe_csv_cell(item.get("port", "")),
-            safe_csv_cell(item.get("protocol", report.get("scan_type", "tcp"))),
-            safe_csv_cell(item.get("state", "")), safe_csv_cell(service),
-            safe_csv_cell((item.get("banner", "") or "")[:500]),
-            safe_csv_cell(item.get("classification", "")),
-        ])
-    return atomic_write_text(output_path, stream.getvalue())
+    """Compatibility wrapper around the canonical versioned report writer."""
+    return write_report(report, output_path, fmt)
 
 
 def main(argv: Optional[List[str]] = None):
@@ -3081,15 +3326,57 @@ def main(argv: Optional[List[str]] = None):
         args = parser.parse_args(argv)
 
         def option_was_provided(*names):
-            return any(token in argv for token in names)
+            return any(
+                token == name
+                or (name.startswith("--") and token.startswith(name + "="))
+                or (name in {"-p", "-T", "-o", "-f"} and token.startswith(name) and len(token) > len(name))
+                for token in argv
+                for name in names
+            )
+
+        if args.profile != "custom":
+            defaults = profile_defaults(args.profile)
+            if not option_was_provided("-p", "--ports"):
+                args.ports = defaults["ports"]
+            if not option_was_provided("-T", "--timing"):
+                args.timing = defaults["timing"]
+            if not option_was_provided("--threads"):
+                args.threads = defaults["threads"]
+            if not option_was_provided("--timeout"):
+                args.timeout = defaults["timeout"]
+            if not option_was_provided("--scan-timeout"):
+                args.scan_timeout = defaults["scan_timeout"]
+            if args.async_scan:
+                if not option_was_provided("--async-timeout"):
+                    args.async_timeout = defaults["timeout"]
+                if not option_was_provided("--async-concurrency"):
+                    args.async_concurrency = defaults["threads"]
+            if args.profile == "deep":
+                if args.scan_type != "tcp":
+                    parser.error("--profile deep currently requires --scan-type tcp")
+                args.http_enum = True
+                args.tls_scan = True
+                args.cve_correlate = True
+
+        if args.scan_timeout is None:
+            args.scan_timeout = 300.0
+        if (
+            isinstance(args.scan_timeout, bool)
+            or not math.isfinite(args.scan_timeout)
+            or not 1 <= args.scan_timeout <= 3600
+        ):
+            parser.error("--scan-timeout must be between 1 and 3600 seconds")
 
         port_options = (
-            option_was_provided("-p", "--ports", "-T", "--timing", "--timeout",
-                                "--async-scan", "--async-concurrency", "--async-timeout",
-                                "--scan-type", "--vuln-scan", "--cve-correlate", "--max-cve-lookups", "--os-detect",
-                                "--http-enum", "--tls-scan", "--web-enum", "--web-recursive-depth",
-                                "--web-request-rate", "--web-max-paths", "--web-threads",
-                                "--max-targets", "--exclude")
+            option_was_provided(
+                "-p", "--ports", "-T", "--timing", "--timeout", "--profile",
+                "--scan-timeout", "--compare-report",
+                "--async-scan", "--async-concurrency", "--async-timeout",
+                "--scan-type", "--vuln-scan", "--cve-correlate", "--max-cve-lookups", "--os-detect",
+                "--http-enum", "--tls-scan", "--web-enum", "--web-recursive-depth",
+                "--web-request-rate", "--web-max-paths", "--web-threads",
+                "--max-targets", "--exclude"
+            )
         )
         non_port_target = any((args.domain, args.ip, args.email, args.phone, args.image))
         module_target = any((args.smb, args.ldap, args.brute_force))
@@ -3189,20 +3476,54 @@ def main(argv: Optional[List[str]] = None):
             parser.error("--web-enum requires --wordlist")
         if args.format and not args.output:
             parser.error("--format requires --output")
-        if args.output and not args.format and os.path.splitext(args.output)[1].lower() not in {".json", ".html", ".csv"}:
-            parser.error("cannot infer report format; specify --format json|html|csv")
-        if args.output and args.format and os.path.splitext(args.output)[1] and os.path.splitext(args.output)[1].lower() != "." + args.format:
-            parser.error("--format conflicts with output file extension")
+        if args.output:
+            try:
+                validated_path, inferred_format = validate_output_destination(args.output, args.format)
+                args.output = str(validated_path)
+                args.format = inferred_format
+            except (TypeError, ValueError, OSError) as exc:
+                parser.error(f"invalid report destination: {exc}")
 
+        if args.compare_report and not args.target:
+            parser.error("--compare-report requires a single-host or CIDR port scan target")
+        previous_report = None
+        if args.compare_report:
+            if os.path.islink(args.compare_report) or not os.path.isfile(args.compare_report):
+                parser.error("--compare-report must reference an existing regular JSON report file")
+            try:
+                if os.path.getsize(args.compare_report) > 50 * 1024 * 1024:
+                    parser.error("--compare-report must be 50 MiB or smaller")
+                with open(args.compare_report, "r", encoding="utf-8") as stream:
+                    previous_report = json.load(stream)
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                parser.error(f"cannot read comparison report: {type(exc).__name__}")
+            if not isinstance(previous_report, dict):
+                parser.error("--compare-report must contain a JSON object")
+
+        effective_configuration = {
+            "profile": args.profile,
+            "scan_timeout": args.scan_timeout,
+        } if option_was_provided("--profile", "--scan-timeout") else None
         manager = ReportManager()
 
-        def finish_report(report):
+        def finish_report(report, exit_code=0):
+            prepared = prepare_report(report, configuration=effective_configuration)
+            if previous_report is not None:
+                prepared["comparison"] = compare_reports(previous_report, prepared)
             if args.output:
-                saved = _write_cli_report(report, args.output, args.format)
+                saved = _write_cli_report(prepared, args.output, args.format)
                 console.print(f"[green][+] Report saved: {saved}[/green]")
             else:
-                console.print(json.dumps(report, indent=2, ensure_ascii=False, default=str), markup=False)
-            return 0
+                console.print(json.dumps(prepared, indent=2, ensure_ascii=False, default=str), markup=False)
+            summary = prepared.get("executive_summary", {})
+            console.print(
+                f"[bold]Scan status:[/bold] {prepared.get('status', 'completed')} · "
+                f"Hosts: {summary.get('hosts_observed', 0)} · "
+                f"Services: {summary.get('services_observed', 0)} · "
+                f"Findings: {summary.get('findings_total', 0)} · "
+                f"Errors: {summary.get('errors_total', 0)}"
+            )
+            return exit_code
 
         if discovery_requested:
             if args.ping_sweep:
@@ -3272,6 +3593,10 @@ def main(argv: Optional[List[str]] = None):
                 "timestamp": datetime.now().isoformat(), "output": manager._buffer,
             })
 
+        try:
+            validate_scan_target(args.target, allow_cidr=True)
+        except ValueError as exc:
+            parser.error(str(exc))
         target = normalize_target(args.target)
         if args.smb or args.ldap or args.brute_force:
             if "/" in target:
@@ -3318,10 +3643,10 @@ def main(argv: Optional[List[str]] = None):
             parser.error("the selected module option is incompatible with this scan")
         if args.phone or args.image or args.email:
             parser.error("OSINT options cannot be combined with a port scan")
-        if args.scan_type == "udp" and args.ports.strip().lower() == "common":
+        if args.scan_type == "udp" and str(args.ports).strip().lower() == "common":
             ports = sorted(UDPScan().common_udp_ports)
         else:
-            ports = parse_ports(args.ports)
+            ports = parse_ports(str(args.ports))
         if ports is None:
             parser.error(f"invalid --ports value: {args.ports!r}; use comma-separated ports, ranges, common, or all")
         if len(ports) > 5000 and not args.yes:
@@ -3334,13 +3659,57 @@ def main(argv: Optional[List[str]] = None):
             if len(ports) > 10000 and not args.yes:
                 parser.error("async scans over 10000 ports require --yes")
 
+        connect_timeout = (
+            args.async_timeout if args.async_scan else
+            args.timeout if args.timeout is not None else
+            TIMING_PROFILES[args.timing]["timeout"]
+        )
+        configured_concurrency = (
+            args.async_concurrency if args.async_scan else
+            args.threads if args.threads is not None else
+            TIMING_PROFILES[args.timing]["threads"]
+        )
+        try:
+            scan_config = ScanConfig(
+                profile=args.profile,
+                scan_type=args.scan_type,
+                ports=tuple(ports),
+                connect_timeout=connect_timeout,
+                scan_timeout=args.scan_timeout,
+                concurrency=configured_concurrency,
+                max_targets=args.max_targets,
+            )
+        except (TypeError, ValueError) as exc:
+            parser.error(f"invalid scan configuration: {exc}")
+
+        scan_context = ScanContext(scan_config.scan_timeout)
+        scan_context.start()
+        effective_configuration = {
+            "profile": scan_config.profile,
+            "scan_type": scan_config.scan_type,
+            "ports": list(scan_config.ports),
+            "connection_timeout": scan_config.connect_timeout,
+            "global_timeout": scan_config.scan_timeout,
+            "concurrency": scan_config.concurrency,
+            "max_targets": scan_config.max_targets,
+        }
+
         scan_kwargs = {
-            "timeout": args.timeout if args.timeout is not None else TIMING_PROFILES[args.timing]["timeout"],
-            "threads": args.threads if args.threads is not None else TIMING_PROFILES[args.timing]["threads"],
+            "timeout": scan_config.connect_timeout,
+            "threads": (
+                min(scan_config.concurrency, 128)
+                if not args.async_scan else TIMING_PROFILES[args.timing]["threads"]
+            ),
             "scan_type": args.scan_type,
             "timing": "custom",
-            "ports": ports, "decoys": [], "check_vulns": args.vuln_scan, "rate_limit": 0,
-            "http_enum": args.http_enum, "tls_scan": args.tls_scan,
+            "ports": ports,
+            "decoys": [],
+            "check_vulns": args.vuln_scan,
+            "rate_limit": 0,
+            "http_enum": args.http_enum,
+            "tls_scan": args.tls_scan,
+            "scan_context": scan_context,
+            "show_progress": True,
         }
         if is_network and args.cve_correlate:
             parser.error("--cve-correlate is restricted to a single host to bound NVD API requests")
@@ -3353,27 +3722,63 @@ def main(argv: Optional[List[str]] = None):
                 parser.error(f"network has {network.num_addresses} addresses, exceeding --max-targets={args.max_targets}")
             if network.num_addresses > 64 and not args.yes:
                 parser.error("large network scan requires explicit confirmation; add --yes")
-            results = run_network_port_scan(
+            network_result = run_network_port_scan(
                 str(network), scan_kwargs, exclusions=args.exclude,
                 max_targets=args.max_targets, large_scan_confirmed=args.yes,
+                return_errors=True,
+            )
+            results = network_result["hosts"]
+            network_errors = list(network_result["errors"])
+            network_errors.extend(
+                error
+                for host in results if isinstance(host, dict)
+                for error in host.get("errors", []) if isinstance(error, dict)
             )
             report = {
-                "target": str(network), "scan_type": args.scan_type,
-                "timestamp": datetime.now().isoformat(), "hosts": results, "open_ports": [],
+                "target": str(network),
+                "scan_type": args.scan_type,
+                "timestamp": datetime.now().astimezone().isoformat(),
+                "duration": (
+                    max(0.0, time.monotonic() - scan_context.started_at)
+                    if scan_context.started_at is not None else 0.0
+                ),
+                "status": (
+                    "timed_out" if scan_context.reason == "timed_out"
+                    else "cancelled" if scan_context.cancel_event.is_set()
+                    else "completed_with_errors" if network_errors
+                    else "completed"
+                ),
+                "errors": network_errors,
+                "hosts": results,
+                "open_ports": [],
             }
         else:
             resolved_ip = None
             if args.async_scan:
+                remaining = scan_context.remaining()
+                if remaining is None or remaining <= 0:
+                    parser.error("global scan deadline expired before scanning began")
                 scanner = AsyncPortScanner(
-                    target, ports=ports, timeout=args.async_timeout,
+                    target,
+                    ports=ports,
+                    timeout=args.async_timeout,
                     concurrency=args.async_concurrency,
+                    scan_timeout=remaining,
                 )
                 try:
                     scanner.scan()
-                    resolved_ip = scanner.resolved_ip
-                    report = scanner.get_results()
-                except (ValueError, OSError, asyncio.TimeoutError) as exc:
+                except asyncio.TimeoutError:
+                    scan_context.cancel("timed_out")
+                except KeyboardInterrupt:
+                    scan_context.cancel("cancelled")
+                except (ValueError, OSError) as exc:
                     parser.error(f"async scan failed: {exc}")
+                if scanner.status == "timed_out":
+                    scan_context.cancel("timed_out")
+                elif scanner.status == "cancelled":
+                    scan_context.cancel("cancelled")
+                resolved_ip = scanner.resolved_ip
+                report = scanner.get_results()
             else:
                 try:
                     resolved_ip = resolve_host(target)
@@ -3385,37 +3790,62 @@ def main(argv: Optional[List[str]] = None):
                 scanner.resolved_ip = resolved_ip
                 scanner.scan()
                 report = scanner.get_results()
+
             if args.cve_correlate:
                 report["cve_correlation"] = correlate_open_port_cves(
                     report.get("open_ports", []),
                     max_lookups=args.max_cve_lookups,
                     api_key=os.environ.get("NVD_API_KEY"),
+                    scan_context=scan_context,
                 )
             if args.os_detect:
-                report["os_fingerprint"] = OSFingerprint.detect_os(resolved_ip)
+                try:
+                    scan_context.check()
+                    report["os_fingerprint"] = OSFingerprint.detect_os(
+                        resolved_ip, timeout=scan_context.bounded_timeout(3.0)
+                    )
+                except ScanControlError as exc:
+                    report.setdefault("errors", []).append({
+                        "category": "scan_control",
+                        "message": str(exc),
+                    })
             if args.web_enum:
-                if target.lower().startswith(("http://", "https://")):
-                    base_url = target
-                else:
-                    web_host = f"[{target}]" if ":" in target and not target.startswith("[") else target
-                    base_url = "http://" + web_host
+                try:
+                    base_url = build_web_base_url(args.target)
+                except ValueError as exc:
+                    parser.error(str(exc))
                 enumerator = WebEnumerator(
-                    base_url, args.wordlist, max_threads=args.web_threads,
-                    max_depth=args.web_recursive_depth, request_rate=args.web_request_rate,
+                    base_url,
+                    args.wordlist,
+                    max_threads=args.web_threads,
+                    max_depth=args.web_recursive_depth,
+                    request_rate=args.web_request_rate,
                     max_paths=args.web_max_paths,
+                    scan_context=scan_context,
                 )
                 report["web_enumeration"] = enumerator.run()
                 report["web_enumeration_errors"] = enumerator.errors
-        if args.output:
-            saved = _write_cli_report(report, args.output, args.format)
-            console.print(f"[green][+] Report saved: {saved}[/green]")
-        elif args.scan_type == "udp":
+
+        report.setdefault("configuration", effective_configuration)
+        if args.scan_type == "udp":
             console.print("[yellow]UDP silence is reported as open|filtered; it is not proof of an open port.[/yellow]")
+        if scan_context.reason == "timed_out":
+            report["status"] = "timed_out"
+        elif scan_context.cancel_event.is_set():
+            report["status"] = "cancelled"
+        all_errors = list(report.get("errors") or [])
+        all_errors.extend(report.get("web_enumeration_errors") or [])
+        cve_data = report.get("cve_correlation")
+        if isinstance(cve_data, dict):
+            all_errors.extend(cve_data.get("errors") or [])
         wordlist_failed = any(
-            error.get("category") == "wordlist_error"
+            isinstance(error, dict)
+            and error.get("category") in {"wordlist_error", "wordlist_too_large"}
             for error in report.get("web_enumeration_errors", [])
         )
-        return 2 if wordlist_failed else 0
+        partial = report.get("status") in {"timed_out", "cancelled", "completed_with_errors"}
+        exit_code = 2 if wordlist_failed or partial or all_errors else 0
+        return finish_report(report, exit_code=exit_code)
 
     print_banner()
     while True:
