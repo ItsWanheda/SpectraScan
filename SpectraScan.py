@@ -68,6 +68,104 @@ MAGENTA = "\033[95m"
 RESET = "\033[0m"
 BOLD = "\033[1m"
 
+COMMON_PORTS = {
+    21: "FTP",
+    22: "SSH",
+    23: "Telnet",
+    25: "SMTP",
+    53: "DNS",
+    80: "HTTP",
+    110: "POP3",
+    143: "IMAP",
+    443: "HTTPS",
+    445: "SMB",
+    993: "IMAPS",
+    995: "POP3S",
+    1433: "MSSQL",
+    1521: "Oracle",
+    3306: "MySQL",
+    3389: "RDP",
+    5432: "PostgreSQL",
+    5900: "VNC",
+    6379: "Redis",
+    8080: "HTTP-Alt",
+    8443: "HTTPS-Alt",
+    27017: "MongoDB",
+}
+
+PORT_DESCRIPTIONS = {
+    21: "File Transfer Protocol",
+    22: "Secure Shell",
+    23: "Telnet",
+    25: "Mail Server",
+    53: "Domain Name System",
+    80: "Web Server",
+    110: "Mail Retrieval",
+    143: "Mail Access",
+    443: "Secure Web",
+    445: "SMB/CIFS",
+    993: "Secure IMAP",
+    995: "Secure POP",
+    1433: "MS SQL Server",
+    1521: "Oracle DB",
+    3306: "MySQL Server",
+    3389: "Remote Desktop",
+    5432: "PostgreSQL",
+    5900: "VNC",
+    6379: "Redis",
+    8080: "Alt HTTP",
+    8443: "Alt HTTPS",
+    27017: "MongoDB",
+}
+
+VULNERABILITIES = {
+    21: ["Anonymous FTP enabled", "FTP cleartext transmission"],
+    22: ["SSH brute-force possible", "Outdated SSH version"],
+    23: ["Telnet unencrypted", "No authentication required"],
+    25: ["Open SMTP relay", "Mail server misconfiguration"],
+    80: ["HTTP methods enabled", "Directory listing possible"],
+    443: ["SSL/TLS vulnerabilities", "Outdated certificates"],
+    445: ["SMB vulnerabilities", "EternalBlue (MS17-010)"],
+    3306: ["MySQL exposed", "Default credentials possible"],
+    3389: ["RDP vulnerabilities", "BlueKeep (CVE-2019-0708)"],
+    8080: ["Proxy misconfiguration", "Debug endpoints exposed"],
+}
+
+TIMING_PROFILES = {
+    "T0": {"threads": 1, "timeout": 5.0, "delay": 300, "name": "Paranoid"},
+    "T1": {"threads": 5, "timeout": 3.0, "delay": 100, "name": "Sneaky"},
+    "T2": {"threads": 10, "timeout": 2.0, "delay": 50, "name": "Polite"},
+    "T3": {"threads": 50, "timeout": 1.0, "delay": 10, "name": "Normal"},
+    "T4": {"threads": 100, "timeout": 0.5, "delay": 0, "name": "Aggressive"},
+    "T5": {"threads": 200, "timeout": 0.2, "delay": 0, "name": "Insane"},
+}
+
+COMMON_SUBDOMAINS = [
+    "www", "mail", "ftp", "admin", "blog", "dev", "test", "api", "cdn",
+    "smtp", "pop", "imap", "ssh", "vpn", "cloud", "backup", "staging",
+    "demo", "old", "new",
+]
+
+HTTP_PATHS = [
+    "/", "/admin", "/login", "/wp-admin", "/phpmyadmin", "/api", "/api-docs",
+    "/swagger", "/console", "/manager", "/backup", "/wp-login.php",
+    "/admin/login", "/administrator", "/.env", "/config", "/config.php",
+    "/settings", "/dashboard", "/robots.txt", "/sitemap.xml", "/.git/config",
+    "/.htaccess",
+]
+
+# Colors
+GREEN = "\033[92m"
+RED = "\033[91m"
+YELLOW = "\033[93m"
+CYAN = "\033[96m"
+BLUE = "\033[94m"
+MAGENTA = "\033[95m"
+RESET = "\033[0m"
+BOLD = "\033[1m"
+
+# ============== Report Manager ==============
+
 # ============== Report Manager ==============
 class ReportManager:
     """Console report manager backed by the shared atomic report store."""
@@ -233,15 +331,18 @@ def reverse_dns(ip: str) -> str:
         return "Unknown"
 
 def get_local_ip() -> str:
-    """Get local IP address"""
+    """Return the local IPv4 address selected for the default route."""
+    sock = None
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        local_ip = s.getsockname()
-        s.close()
-        return local_ip
-    except:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2.0)
+        sock.connect(("8.8.8.8", 80))
+        return str(sock.getsockname()[0])
+    except OSError:
         return "127.0.0.1"
+    finally:
+        if sock is not None:
+            sock.close()
 
 def generate_decoys(count: int) -> list:
     """Generate random decoy IP addresses"""
@@ -258,22 +359,30 @@ def generate_decoys(count: int) -> list:
     return decoys
 
 def grab_banner(ip: str, port: int, timeout: float = 3.0) -> str:
-    """Grab banner from service"""
+    """Read a bounded service banner using the address family returned by the resolver."""
+    tls_ports = {443, 465, 636, 853, 989, 990, 992, 993, 994, 995, 8443, 9443, 10443}
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
-        sock.connect((ip, port))
-        probes = {
-            22: b"SSH-2.0-OpenSSH_8.0\r\n",
-            80: b"HEAD / HTTP/1.0\r\n\r\n",
-            443: b"HEAD / HTTP/1.0\r\n\r\n",
-        }
-        if port in probes:
-            sock.send(probes[port])
-        banner = sock.recv(1024).decode("utf-8", errors="ignore").strip()
-        sock.close()
-        return banner if banner else ""
-    except:
+        with socket.create_connection((ip, port), timeout=timeout) as raw:
+            raw.settimeout(timeout)
+            stream = raw
+            if port in tls_ports:
+                context = ssl.create_default_context()
+                stream = context.wrap_socket(raw, server_hostname=ip)
+            try:
+                probes = {
+                    22: b"SSH-2.0-SpectraScan\r\n",
+                    80: b"HEAD / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                    8080: b"HEAD / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                }
+                probe = probes.get(port)
+                if probe:
+                    stream.sendall(probe)
+                banner = stream.recv(4096).decode("utf-8", errors="replace").strip()
+                return banner[:4096]
+            finally:
+                if stream is not raw:
+                    stream.close()
+    except (OSError, ssl.SSLError, ValueError):
         return ""
 
 def identify_service(banner: str) -> Dict:

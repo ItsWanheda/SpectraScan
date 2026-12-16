@@ -66,7 +66,7 @@ def _parse_response_name(data: bytes, offset: int) -> Tuple[str, int]:
             return ".".join(labels), return_pos if return_pos is not None else pos
         if length > 63 or pos + length > len(data):
             raise ValueError("Invalid DNS label length")
-        labels.append(data[pos:pos + length].decode("idna", errors="replace"))
+        labels.append(data[pos:pos + length].decode("ascii", errors="replace"))
         pos += length
     raise ValueError("DNS name exceeds the label limit")
 
