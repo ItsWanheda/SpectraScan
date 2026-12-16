@@ -10,7 +10,7 @@
   </a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
-  <img src="https://img.shields.io/badge/Release-2.4.0-2ea44f.svg" alt="Release 2.4.0">
+  <img src="https://img.shields.io/badge/Release-2.5.0-2ea44f.svg" alt="Release 2.5.0">
   <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
@@ -38,14 +38,14 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 ### 🎯 Project principles
 
 - 🧩 **Modular by design** — focused modules for scanning, protocols, and intelligence gathering.
-- 🔍 **Evidence-driven** — distinguish observed behavior from assumptions and heuristics.
+- 🔍 **Evidence-driven** — open ports remain observations; vulnerability classifications require supporting evidence.
 - ⚙️ **Controlled execution** — explicit limits, timeouts, and opt-in active operations.
-- 📊 **Useful output** — reusable JSON, CSV, and HTML reports.
+- 📊 **Useful output** — versioned JSON, CSV, HTML, and Markdown reports with scan IDs and comparison support.
 - 💻 **Cross-platform** — Linux, Windows, and macOS support.
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Current version | `2.4.0` |
+| 🏷️ Current version | `2.5.0` |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
@@ -57,7 +57,9 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 - TCP connect, SYN/raw-socket, and UDP probing.
 - Port ranges, lists, all-port scans, and common-port selections.
 - Timing profiles from `T0` to `T5`.
-- Concurrent scanning with configurable limits.
+- Bounded concurrent scanning with per-operation timeouts and a scan-wide deadline.
+- Cooperative cancellation and partial-result reporting.
+- Named profiles: `quick`, `standard`, `deep`, and `custom`.
 - Service and banner identification.
 - TTL-based OS hints, reported as heuristics rather than definitive identification.
 - Optional asynchronous TCP scanning.
@@ -104,8 +106,9 @@ External services may require API keys and may enforce rate limits or availabili
 - 🔁 Bounded recursive enumeration.
 - 🔐 TLS certificate and protocol inspection.
 - 🧭 Optional NVD CVE correlation using detected product/version evidence.
+- 🧾 Canonical findings with `Confirmed`, `Likely`, and `Informational` classifications, evidence, confidence, and remediation.
 
-> A version or CPE match is a lead for investigation — not proof that a system is vulnerable.
+> An open port or an unverified service banner is never sufficient proof of a vulnerability. CPE/version matches remain leads until product identity, patch level, and preconditions are independently verified.
 
 ### 🔑 Credential validation
 
@@ -137,12 +140,15 @@ The module does not automatically launch Tor, interact with marketplaces, or exe
 
 Export and review scan results in common formats.
 
-- 📄 JSON
-- 📑 CSV
-- 🌐 HTML
-- 🕒 Timestamped scan records
-- 🗃️ Report listing and inspection through the CLI
-- ⚙️ Configurable report storage directory
+- 📄 Versioned JSON (`spectrascan-report` schema `1.0.0`).
+- 🌐 HTML with executive summaries, findings, evidence, and inventory.
+- 📝 Markdown reports for documentation and review.
+- 📑 CSV containing service observations and findings.
+- 🆔 Scan IDs, timestamps, duration, status, and structured errors.
+- 🧭 Host/service inventory, DNS relationships, and observed topology edges.
+- 🔁 Scan-to-scan service and DNS relationship comparison.
+- 🗃️ Report listing and inspection through the CLI.
+- ⚙️ Configurable report storage directory.
 
 Default report location:
 
@@ -152,18 +158,22 @@ Default report location:
 
 Set `SPECTRASCAN_HOME` to use a different directory.
 
-## 🆕 What's new in 2.4.0?
+## 🆕 What's new in 2.5.0?
 
-This release focuses on reliability, protocol correctness, and feature integration.
+This release continues the 2.4.0 line with scan-engine reliability, evidence-driven results, and report intelligence.
 
-- 🛠️ **Protocol reliability:** fixes and hardening across VNC/RFB, SIP, LDAP, DNS zone transfers, SMB negotiation, and MSSQL TDS PRELOGIN parsing.
-- 🧱 **Network handling:** bounded reads, response validation, timeouts, and more consistent error handling.
-- 🔐 **HTTP and TLS:** optional HTTP method/header inspection and TLS certificate analysis.
-- 🕸️ **Web discovery:** configurable recursive enumeration with depth, request-rate, worker, and path limits.
-- 📡 **Network discovery:** ping sweep, ARP scan, traceroute, and firewall-check operations.
-- ⚡ **Async scanning:** an additive asyncio-based TCP scanner alongside the existing scanner.
-- 🧅 **Dark-web recon:** a dedicated passive module with Tor connectivity checks and public-data utilities.
-- 🧪 **Regression coverage:** automated tests and a GitHub Actions matrix for Python 3.10–3.12 on Linux, Windows, and macOS.
+- ⏱️ **Global scan deadlines:** one scan-wide time budget is shared across legacy port scanning, web enumeration, and NVD correlation.
+- 🛑 **Cooperative cancellation:** queued work stops when a scan is cancelled or times out; completed results remain labelled as partial.
+- 🧵 **Bounded execution:** fixed worker pools, bounded queues, and per-worker HTTP sessions prevent unbounded task and connection growth.
+- 🧾 **Structured results:** unique scan IDs, status values, normalized errors, evidence, confidence, and remediation metadata.
+- 🔍 **Lower false-positive risk:** port-number-only vulnerability heuristics are disabled; service reachability is recorded as an observation.
+- 🎛️ **Scan profiles:** `quick`, `standard`, `deep`, and `custom`, with effective configuration in reports.
+- 📊 **Professional reports:** JSON schema `1.0.0`, HTML, Markdown, and CSV with executive summaries and service inventory.
+- 🧭 **Network intelligence:** IPv4/IPv6 inventory, OS-fingerprint confidence, DNS relationships, and service-graph data.
+- 🔁 **Scan comparisons:** compare service and DNS relationship changes against an earlier JSON report.
+- 🧪 **Quality gates:** expanded protocol regressions, deterministic malformed-input fuzz cases, coverage reporting, and the 9-job cross-platform CI matrix.
+
+The SSH/FTP credential-validation module is intentionally unchanged in this release.
 
 See [CHANGELOG.md](CHANGELOG.md) for release details.
 
@@ -236,10 +246,20 @@ python SpectraScan.py
 python SpectraScan.py -t 192.168.1.1 -p 1-1000 -T T3
 ```
 
-### 📊 Save a JSON report
+### 🎛️ Run a named scan profile
 
 ```bash
-python SpectraScan.py -t 192.168.1.1 -p 22,80,443 -o scan.json -f json
+python SpectraScan.py -t 192.168.1.1 --profile quick --scan-timeout 45
+python SpectraScan.py -t 192.168.1.1 --profile standard
+python SpectraScan.py -t 192.168.1.1 --profile deep
+```
+
+`quick` checks common ports with a shorter deadline. `standard` uses balanced timing. `deep` performs TCP inspection over ports 1–1024 and enables HTTP/TLS and bounded NVD correlation.
+
+### 📝 Save a Markdown report
+
+```bash
+python SpectraScan.py -t 192.168.1.1 -p 22,80,443 -o scan.md
 ```
 
 > 🛡️ Only scan systems you own or have explicit permission to assess.
@@ -263,6 +283,23 @@ python SpectraScan.py -t example.com --firewall-check
 ```
 
 CIDR scans are bounded by `--max-targets`. Larger scans require explicit confirmation with `--yes`.
+
+### 🎛️ Profiles, deadlines and report comparison
+
+```bash
+# Quick, balanced, or deeper TCP inspection
+python SpectraScan.py -t 192.168.1.10 --profile quick --scan-timeout 45
+python SpectraScan.py -t 192.168.1.10 --profile standard
+python SpectraScan.py -t 192.168.1.10 --profile deep
+
+# Custom settings with a global deadline
+python SpectraScan.py -t 192.168.1.10 -p 22,80,443 --threads 16 --timeout 1.5 --scan-timeout 90
+
+# Compare against an earlier JSON report
+python SpectraScan.py -t 192.168.1.10 -p 22,80,443 --compare-report previous-scan.json -o comparison.html
+```
+
+`--scan-timeout` is a scan-wide deadline in seconds. Timeouts and cancellations are recorded in the report together with any partial results.
 
 ### 🌐 HTTP, TLS & web discovery
 
@@ -360,19 +397,25 @@ python SpectraScan.py -t scanme.nmap.org --async-scan --async-concurrency 200 --
 ### 📁 Reports
 
 ```bash
-# List saved reports
-python SpectraScan.py -r
+# Export the versioned JSON schema
+python SpectraScan.py -t example.com -o report.json
 
-# Export HTML
-python SpectraScan.py -t example.com -o report.html -f html
+# Export HTML, Markdown, or CSV
+python SpectraScan.py -t example.com -o report.html
+python SpectraScan.py -t example.com -o report.md
+python SpectraScan.py -t example.com -o report.csv
 
-# Export JSON
-python SpectraScan.py -t example.com -o report.json -f json
+# Compare with an earlier versioned JSON report
+python SpectraScan.py -t example.com --compare-report previous.json -o comparison.html
 ```
+
+A service missing from a later scan is not automatically classified as closed; scan scope and reachability can change.
 
 ## ⚙️ Configuration
 
-### ⏱️ Timing profiles
+### ⏱️ Timing and scan profiles
+
+Legacy timing profiles:
 
 | Profile | Description |
 |---|---|
@@ -383,7 +426,16 @@ python SpectraScan.py -t example.com -o report.json -f json
 | `T4` | Aggressive |
 | `T5` | Fastest / noisiest |
 
-Faster profiles can increase network load and the chance of triggering monitoring systems.
+Named scan profiles:
+
+| Profile | Defaults |
+|---|---|
+| `quick` | Common ports, T4 timing, shorter scan deadline |
+| `standard` | Common ports, T3 timing, balanced deadline |
+| `deep` | TCP ports 1–1024, HTTP/TLS inspection, bounded NVD correlation |
+| `custom` | Existing CLI options control each setting |
+
+The global `--scan-timeout` accepts 1–3600 seconds. Per-connection and global deadlines are separate limits. Faster settings can increase network load and trigger monitoring systems.
 
 ### 🔐 Environment variables
 
@@ -416,10 +468,15 @@ SpectraScan/
 │   ├── sip_enum.py
 │   ├── vnc_enum.py
 │   ├── web_enumerator.py
+│   ├── scan_config.py
+│   ├── findings.py
+│   ├── reporting.py
 │   └── ...
 ├── tests/
 ├── .github/
 │   └── workflows/
+├── schemas/
+│   └── report-v1.schema.json
 ├── CHANGELOG.md
 ├── LICENSE
 ├── README.md
@@ -435,9 +492,11 @@ Run the regression suite from the repository root:
 ```bash
 python -m compileall -q SpectraScan.py modules tests
 python -m unittest discover -s tests -p "test_*.py"
+coverage run --branch --source=modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
+coverage report --fail-under=35
 ```
 
-The CI workflow tests Python 3.10, 3.11, and 3.12 on Ubuntu, Windows, and macOS. Linux CI additionally runs Bandit and a dependency audit.
+The CI workflow tests Python 3.10, 3.11, and 3.12 on Ubuntu, Windows, and macOS. It also checks a minimum coverage threshold. Linux CI additionally runs Bandit and a dependency audit. Deterministic malformed-input fuzz regression cases are included in unittest discovery.
 
 Automated tests do not replace integration testing. Validate protocol behavior against services in a controlled environment before relying on results in production assessments.
 

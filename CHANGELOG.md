@@ -1,3 +1,64 @@
+## [2.5.0] — Scan-engine reliability and reporting (Unreleased)
+
+> **Release status:** Continuation of the 2.4.0 release line. This work is prepared on \`feat/scan-engine-reliability-2.5.0\`; publish the tag and GitHub Release only after review, merge, and cross-platform CI validation.
+
+### Added
+
+- Add shared scan configuration and named \`quick\`, \`standard\`, \`deep\`, and \`custom\` profiles with validated connection limits, concurrency, and global deadlines.
+- Add cooperative cancellation and a shared scan-wide deadline for the legacy port scanner, recursive web enumeration, and bounded NVD correlation.
+- Add structured scan IDs, status values, partial-result reporting, per-port errors, and effective-configuration metadata.
+- Add a canonical findings model with stable IDs, evidence, confidence, remediation, deduplication, and \`Confirmed\`, \`Likely\`, and \`Informational\` classifications.
+- Add an informational service-observation record for open ports; port reachability alone is not represented as a vulnerability.
+- Add versioned JSON (\`spectrascan-report\` schema \`1.0.0\`), executive-summary HTML, Markdown, and service/finding CSV exports.
+- Add host and service inventory, IPv4/IPv6 family labels, OS-fingerprint confidence metadata, DNS relationships, and observed host-to-service graph data.
+- Add service and DNS relationship comparison against an earlier JSON report.
+- Add bounded pooled HTTP sessions for recursive web enumeration and wordlist size, entry-count, and path validation limits.
+- Add regression tests for target/configuration validation, global deadlines, cancellation, report formats, scan comparisons, finding classification, and deterministic malformed protocol inputs.
+
+### Changed
+
+- Replace port-number-only vulnerability heuristics with evidence-first behavior. Legacy port checks no longer assert vulnerabilities based on an open port.
+- Require explicit verification metadata before a finding can be classified as \`Confirmed\`. Evidence-backed but unverified matches remain \`Likely\`; unsupported claims remain \`Informational\`.
+- Keep NVD version/CPE correlations as leads for review rather than treating correlation as proof of exploitability.
+- Normalize protocol aggregator responses into a common target/module/port/status/error structure.
+- Preserve empty host results in bounded CIDR inventory so “no responsive ports” is distinguishable from “host not scanned”.
+- Update CLI reporting and documentation for the 2.5.0 application version and report schema.
+
+### Fixed
+
+- Bound report output paths and refuse parent-directory traversal, final-component symlinks, invalid file destinations, and conflicting report extensions.
+- Convert malformed per-port, enrichment, and worker failures into structured report errors rather than silently dropping them.
+- Preserve cancellation and timeout status when later enrichment stages consume the remaining scan budget.
+- Escape report data in HTML output and neutralize spreadsheet formulas in CSV cells.
+- Bound web-enumeration wordlists and close per-worker HTTP sessions after enumeration.
+
+### Security and compatibility
+
+- \`modules/brute_forcer.py\` is intentionally unchanged. Its implementation and credential-validation behavior are outside this release's change scope.
+- SSH/FTP credential validation retains its existing explicit opt-in, host-key, FTPS, attempt-limit, and report safeguards.
+- TLS verification remains enabled by default.
+- An open port, service label, or unverified banner is not proof of a vulnerability.
+- TTL-based OS hints remain heuristic and include confidence/limitation metadata.
+- The topology graph describes observed host/service and DNS relationships; it is not a routed network map.
+- Scan cancellation is cooperative. In-flight synchronous operations are bounded by the operation timeout; Python worker threads are not forcibly terminated. System DNS resolution may still be subject to platform resolver behavior.
+
+### Validation
+
+- Compile the application, modules, and tests; run the complete \`unittest\` regression suite.
+- Run the existing nine-job GitHub Actions matrix on Ubuntu, Windows, and macOS with Python 3.10, 3.11, and 3.12.
+- Run coverage checks on the shared scan configuration, findings, reporting, report storage, async scanner, web enumerator, and NVD correlation modules.
+- Run Bandit and \`pip-audit\` on Linux CI.
+- Live protocol interoperability against every supported service is not claimed by deterministic parser tests and must be validated in authorized lab environments.
+
+### Known limitations
+
+- The global deadline is cooperative around blocking synchronous operations. Platform name resolution and third-party libraries may have their own internal timing behavior.
+- Versioned JSON schema \`1.0.0\` is additive but should be treated as a compatibility contract; future breaking report changes require a schema-version increment.
+- A service missing from a subsequent scan may be filtered, unavailable, or outside the selected scan scope; absence is not proof that it was closed.
+- The dependency set is not yet pinned to a fully hash-locked transitive requirements file. A lock file should be generated by a real dependency resolver and verified on all supported platforms rather than populated with assumed versions.
+
+---
+
 # 📝 Changelog
 
 All notable changes to **SpectraScan** are documented in this file.

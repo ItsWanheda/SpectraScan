@@ -7,9 +7,12 @@ import math
 import socket
 import time
 import urllib.parse
+import uuid
 from typing import Any, Dict, Iterable, List, Optional
 
 import aiohttp
+
+from .scan_config import validate_scan_target
 
 HTTP_PORTS = {80, 443, 8000, 8080, 8081, 8443, 8888}
 MAX_CONCURRENCY = 512
@@ -26,13 +29,26 @@ class AsyncPortScanner:
         timeout: float = 1.0,
         concurrency: int = 100,
         check_http: bool = True,
-        user_agent: str = "SpectraScan/async",
+        user_agent: str = "SpectraScan/2.5.0",
+        scan_timeout: Optional[float] = 300.0,
     ) -> None:
         if not target or not str(target).strip():
             raise ValueError("target must not be empty")
-        if not math.isfinite(float(timeout)) or not 0 < float(timeout) <= MAX_TIMEOUT:
+        if isinstance(timeout, bool):
             raise ValueError(f"timeout must be between 0 and {MAX_TIMEOUT:g} seconds")
-        if isinstance(concurrency, bool) or not 1 <= int(concurrency) <= MAX_CONCURRENCY:
+        try:
+            timeout = float(timeout)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"timeout must be between 0 and {MAX_TIMEOUT:g} seconds") from exc
+        if not math.isfinite(timeout) or not 0 < timeout <= MAX_TIMEOUT:
+            raise ValueError(f"timeout must be between 0 and {MAX_TIMEOUT:g} seconds")
+        if isinstance(concurrency, bool):
+            raise ValueError(f"concurrency must be between 1 and {MAX_CONCURRENCY}")
+        try:
+            concurrency = int(concurrency)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"concurrency must be between 1 and {MAX_CONCURRENCY}") from exc
+        if not 1 <= concurrency <= MAX_CONCURRENCY:
             raise ValueError(f"concurrency must be between 1 and {MAX_CONCURRENCY}")
         raw_ports = list(ports or [])
         if any(isinstance(port, bool) for port in raw_ports):
@@ -45,12 +61,25 @@ class AsyncPortScanner:
             raise ValueError("at least one port must be supplied")
         if any(isinstance(port, bool) or port < 1 or port > 65535 for port in normalized_ports):
             raise ValueError("ports must be in the range 1..65535")
-        self.target = str(target).strip()
+        self.target = validate_scan_target(str(target).strip(), allow_cidr=False)
         self.ports = normalized_ports
-        self.timeout = float(timeout)
-        self.concurrency = int(concurrency)
+        self.timeout = timeout
+        self.concurrency = concurrency
         self.check_http = bool(check_http)
+        if scan_timeout is not None:
+            if isinstance(scan_timeout, bool):
+                raise ValueError("scan_timeout must be finite and positive")
+            try:
+                scan_timeout = float(scan_timeout)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("scan_timeout must be finite and positive") from exc
+            if not math.isfinite(scan_timeout) or not 0 < scan_timeout <= 3600.0:
+                raise ValueError("scan_timeout must be between 0 and 3600 seconds")
+        self.scan_timeout = scan_timeout
         self.user_agent = user_agent
+        self.scan_id = uuid.uuid4().hex
+        self.status = "pending"
+        self.errors: List[Dict[str, str]] = []
         self.resolved_ip: Optional[str] = None
         self.results: List[Dict[str, Any]] = []
         self.vulnerabilities: List[Dict[str, Any]] = []
@@ -177,8 +206,40 @@ class AsyncPortScanner:
         return result
 
     async def scan_async(self) -> List[Dict[str, Any]]:
-        """Run a bounded scan; task count is bounded by configured concurrency."""
+        """Run with a scan-wide deadline; cancellation preserves completed results."""
         self.start_time = time.monotonic()
+        self.status = "running"
+        self.results = []
+        self.errors = []
+        try:
+            if self.scan_timeout is None:
+                rows = await self._scan_async_impl()
+            else:
+                rows = await asyncio.wait_for(
+                    self._scan_async_impl(), timeout=self.scan_timeout
+                )
+            self.status = "completed_with_errors" if self.errors else "completed"
+            return rows
+        except asyncio.TimeoutError:
+            self.status = "timed_out"
+            self.errors.append({"category": "scan_timeout", "message": "Global scan deadline exceeded"})
+            raise
+        except asyncio.CancelledError:
+            self.status = "cancelled"
+            self.errors.append({"category": "scan_cancelled", "message": "Scan cancelled"})
+            raise
+        except Exception as exc:
+            self.status = "completed_with_errors"
+            self.errors.append({
+                "category": "scan_error",
+                "message": f"{type(exc).__name__}: {exc}"[:500],
+            })
+            raise
+
+    async def _scan_async_impl(self) -> List[Dict[str, Any]]:
+        """Run a bounded scan; task count is bounded by configured concurrency."""
+        if self.start_time is None:
+            self.start_time = time.monotonic()
         self.results = []
         self.vulnerabilities = []
         await self.resolve()
@@ -194,6 +255,12 @@ class AsyncPortScanner:
                     if port is None:
                         return
                     result = await self._probe_tcp(port, semaphore)
+                    if result.get("state") == "error":
+                        self.errors.append({
+                            "category": "port_probe_error",
+                            "port": port,
+                            "message": result.get("error") or "TCP probe failed",
+                        })
                     if result["state"] == "open":
                         results.append(result)
                 finally:
@@ -212,6 +279,7 @@ class AsyncPortScanner:
             await work_queue.join()
             await asyncio.gather(*workers)
         except BaseException:
+            self.results = sorted(results, key=lambda item: item["port"])
             producer_task.cancel()
             for task in workers:
                 task.cancel()
@@ -231,6 +299,13 @@ class AsyncPortScanner:
                     await asyncio.gather(
                         *(self._http_enrich(item, session, semaphore) for item in http_results)
                     )
+                    for item in http_results:
+                        if item.get("http_error"):
+                            self.errors.append({
+                                "category": "http_enrichment_error",
+                                "port": item["port"],
+                                "message": item["http_error"][:500],
+                            })
         self.results = results
         return self.results
 
@@ -243,6 +318,7 @@ class AsyncPortScanner:
             "target": self.target, "resolved_ip": self.resolved_ip,
             "scan_type": "async-tcp", "timestamp": time.time(),
             "duration": time.monotonic() - self.start_time if self.start_time is not None else 0.0,
+            "scan_id": self.scan_id, "status": self.status, "errors": list(self.errors),
             "open_ports": self.results, "vulnerabilities": self.vulnerabilities,
         }
 
@@ -260,7 +336,11 @@ class AsyncPortScanner:
 async def scan(
     target: str, ports: Iterable[int], timeout: float = 1.0,
     concurrency: int = 100, check_http: bool = True,
+    scan_timeout: Optional[float] = 300.0,
 ) -> List[Dict[str, Any]]:
     """Functional API for callers that already run an event loop."""
-    scanner = AsyncPortScanner(target, ports, timeout, concurrency, check_http)
+    scanner = AsyncPortScanner(
+        target, ports, timeout, concurrency, check_http,
+        scan_timeout=scan_timeout,
+    )
     return await scanner.scan_async()

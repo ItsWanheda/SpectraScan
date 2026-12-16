@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ItsWanheda/SpectraScan/blob/main/schemas/report-v1.schema.json",
+  "title": "SpectraScan Report",
+  "type": "object",
+  "required": ["report_schema", "scan_id", "status", "executive_summary", "findings", "network_inventory"],
+  "properties": {
+    "report_schema": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "spectrascan-report" },
+        "version": { "const": "1.0.0" }
+      },
+      "additionalProperties": false
+    },
+    "scan_id": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "status": { "enum": ["completed", "completed_with_errors", "timed_out", "cancelled", "partial"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "severity", "classification", "confidence", "evidence", "remediation"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO", "UNKNOWN"] },
+          "classification": { "enum": ["Confirmed", "Likely", "Informational"] },
+          "confidence": { "enum": ["high", "medium", "low"] },
+          "evidence": { "type": "array" },
+          "remediation": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "executive_summary": { "type": "object" },
+    "network_inventory": { "type": "object" },
+    "network_topology": { "type": "object" }
+  },
+  "additionalProperties": true
+}

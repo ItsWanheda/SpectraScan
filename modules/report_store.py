@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
-REPORT_EXTENSIONS = {".json", ".html", ".csv", ".txt"}
+REPORT_EXTENSIONS = {".json", ".html", ".csv", ".md", ".txt"}
 
 
 def get_report_dir() -> Path:
@@ -22,8 +22,17 @@ def get_report_dir() -> Path:
 
 def atomic_write_text(path: os.PathLike[str] | str, content: str, encoding: str = "utf-8") -> str:
     """Write text atomically in the destination directory."""
-    destination = Path(path).expanduser().absolute()
+    destination = Path(path).expanduser()
+    if destination.name in {"", ".", ".."}:
+        raise ValueError("Report path must include a filename")
+    if destination.is_symlink():
+        raise ValueError("Refusing to overwrite a symbolic link")
     destination.parent.mkdir(parents=True, exist_ok=True)
+    destination = destination.parent.resolve() / destination.name
+    if destination.is_symlink():
+        raise ValueError("Refusing to overwrite a symbolic link")
+    if destination.exists() and not destination.is_file():
+        raise ValueError("Report destination must be a file")
     fd, temporary = tempfile.mkstemp(
         prefix=f".{destination.name}.", suffix=".tmp", dir=str(destination.parent)
     )
