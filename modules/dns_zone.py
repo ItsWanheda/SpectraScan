@@ -1,167 +1,298 @@
-"""
-DNS Zone Transfer
-- Attempt AXFR against all NS records
-- Parse and return zone entries
-"""
+"""DNS AXFR checks with DNS-over-TCP framing and bounded message parsing."""
+from __future__ import annotations
+
+import random
+import shutil
 import socket
 import struct
-import random
-from typing import Dict, List
+import subprocess
+from typing import Any, Dict, List, Optional, Tuple
+
+MAX_DNS_MESSAGE = 65535
+MAX_AXFR_BYTES = 4 * 1024 * 1024
+MAX_AXFR_MESSAGES = 128
+DNS_TYPE_NAMES = {
+    1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR",
+    15: "MX", 16: "TXT", 28: "AAAA", 33: "SRV", 257: "CAA",
+}
+
+
+def _recv_exact(sock: socket.socket, size: int) -> bytes:
+    if isinstance(size, bool) or size < 0 or size > MAX_DNS_MESSAGE:
+        raise ValueError("Invalid DNS TCP frame length")
+    data = bytearray()
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("DNS peer closed the connection mid-frame")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def _encode_name(domain: str) -> bytes:
+    normalized = domain.rstrip(".").encode("idna")
+    if not normalized or len(normalized) > 253:
+        raise ValueError("Invalid DNS domain name")
+    labels = normalized.split(b".")
+    if any(not label or len(label) > 63 for label in labels):
+        raise ValueError("Invalid DNS label length")
+    return b"".join(bytes((len(label),)) + label for label in labels) + b"\x00"
+
+
+def _parse_response_name(data: bytes, offset: int) -> Tuple[str, int]:
+    labels: List[str] = []
+    pos = offset
+    return_pos: Optional[int] = None
+    visited = set()
+    for _ in range(128):
+        if pos >= len(data):
+            raise ValueError("Truncated DNS name")
+        length = data[pos]
+        if length & 0xC0 == 0xC0:
+            if pos + 1 >= len(data):
+                raise ValueError("Truncated DNS compression pointer")
+            pointer = ((length & 0x3F) << 8) | data[pos + 1]
+            if pointer >= len(data) or pointer in visited:
+                raise ValueError("Invalid or cyclic DNS compression pointer")
+            visited.add(pointer)
+            if return_pos is None:
+                return_pos = pos + 2
+            pos = pointer
+            continue
+        if length & 0xC0:
+            raise ValueError("Unsupported DNS label encoding")
+        pos += 1
+        if length == 0:
+            return ".".join(labels), return_pos if return_pos is not None else pos
+        if length > 63 or pos + length > len(data):
+            raise ValueError("Invalid DNS label length")
+        labels.append(data[pos:pos + length].decode("ascii", errors="replace"))
+        pos += length
+    raise ValueError("DNS name exceeds the label limit")
+
+
+def _parse_dns_message(
+    data: bytes, expected_id: Optional[int] = None
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    if len(data) < 12 or len(data) > MAX_DNS_MESSAGE:
+        raise ValueError("Invalid DNS message size")
+    request_id, flags, qd_raw, an_raw, ns_raw, ar_raw = struct.unpack_from(">6H", data, 0)
+    if expected_id is not None and request_id != expected_id:
+        raise ValueError("DNS response identifier mismatch")
+    if not flags & 0x8000:
+        raise ValueError("DNS message is not a response")
+    if flags & 0x000F:
+        raise ValueError(f"DNS response returned RCODE {flags & 0x000F}")
+    if flags & 0x0200:
+        raise ValueError("DNS response is truncated and cannot be accepted as a complete AXFR frame")
+    qdcount, ancount, nscount, arcount = qd_raw, an_raw, ns_raw, ar_raw
+    if qdcount > 16 or ancount > 4096 or nscount > 4096 or arcount > 4096:
+        raise ValueError("DNS section count exceeds parser limits")
+    pos = 12
+    questions = []
+    for _ in range(qdcount):
+        name, pos = _parse_response_name(data, pos)
+        if pos + 4 > len(data):
+            raise ValueError("Truncated DNS question")
+        qtype, qclass = struct.unpack_from(">HH", data, pos)
+        pos += 4
+        questions.append({"name": name, "type": qtype, "class": qclass})
+    records: List[Dict[str, Any]] = []
+    for section, count in (("answer", ancount), ("authority", nscount), ("additional", arcount)):
+        for _ in range(count):
+            name, pos = _parse_response_name(data, pos)
+            if pos + 10 > len(data):
+                raise ValueError("Truncated DNS resource-record header")
+            rtype, rclass, ttl, rdlength = struct.unpack_from(">HHIH", data, pos)
+            pos += 10
+            end = pos + rdlength
+            if end > len(data):
+                raise ValueError("DNS RDATA exceeds message boundary")
+            rdata = data[pos:end]
+            value: Any = rdata.hex()
+            if rtype == 1 and rdlength == 4:
+                value = socket.inet_ntop(socket.AF_INET, rdata)
+            elif rtype == 28 and rdlength == 16:
+                value = socket.inet_ntop(socket.AF_INET6, rdata)
+            elif rtype in (2, 5, 12):
+                value, _ = _parse_response_name(data, pos)
+            elif rtype == 15:
+                if rdlength < 3:
+                    raise ValueError("Truncated DNS MX RDATA")
+                preference = struct.unpack_from(">H", rdata, 0)[0]
+                exchange, _ = _parse_response_name(data, pos + 2)
+                value = {"preference": preference, "exchange": exchange}
+            elif rtype == 6:
+                mname, soa_pos = _parse_response_name(data, pos)
+                rname, soa_pos = _parse_response_name(data, soa_pos)
+                if soa_pos + 20 != end:
+                    raise ValueError("Invalid DNS SOA RDATA length")
+                serial, refresh, retry, expire, minimum = struct.unpack_from(">5I", data, soa_pos)
+                value = {
+                    "mname": mname, "rname": rname, "serial": serial,
+                    "refresh": refresh, "retry": retry, "expire": expire,
+                    "minimum": minimum,
+                }
+            elif rtype == 16:
+                strings = []
+                cursor = 0
+                while cursor < len(rdata):
+                    length = rdata[cursor]
+                    cursor += 1
+                    if cursor + length > len(rdata):
+                        raise ValueError("Invalid DNS TXT string length")
+                    strings.append(rdata[cursor:cursor + length].decode("utf-8", errors="replace"))
+                    cursor += length
+                value = "".join(strings)
+            records.append({
+                "section": section, "name": name, "type": rtype,
+                "type_name": DNS_TYPE_NAMES.get(rtype, f"TYPE{rtype}"),
+                "class": rclass, "ttl": ttl, "value": value, "raw": rdata.hex(),
+            })
+            pos = end
+    if pos != len(data):
+        raise ValueError("Unexpected trailing bytes in DNS response")
+    return {"id": request_id, "flags": flags, "questions": questions}, records
 
 
 class DNSZone:
     @staticmethod
-    def _build_axfr_request(domain: str, request_id: int = None) -> bytes:
-        if request_id is None:
-            request_id = random.randint(1, 65535)
-        # Header
+    def _build_axfr_request(domain: str, request_id: Optional[int] = None) -> bytes:
+        request_id = random.randint(1, 65535) if request_id is None else int(request_id)
+        if not 0 <= request_id <= 65535:
+            raise ValueError("DNS request ID must be between 0 and 65535")
         header = struct.pack(">HHHHHH", request_id, 0x0100, 1, 0, 0, 0)
-        # Question
-        question = b""
-        for label in domain.split("."):
-            question += bytes([len(label)]) + label.encode()
-        question += b"\x00"
-        question += struct.pack(">HH", 252, 1)  # QTYPE=AXFR, QCLASS=IN
+        question = _encode_name(domain) + struct.pack(">HH", 252, 1)  # AXFR, IN
         return header + question
 
     @staticmethod
-    def _parse_response_name(data: bytes, offset: int) -> tuple:
-        """Parse a DNS name, return (name, new_offset)."""
-        labels = []
-        jumped = False
-        original_offset = offset
-        while True:
-            if offset >= len(data):
-                break
-            length = data[offset]
-            if length == 0:
-                offset += 1
-                break
-            if length & 0xC0 == 0xC0:  # Pointer
-                if not jumped:
-                    original_offset = offset + 2
-                pointer = ((length & 0x3F) << 8) | data[offset + 1]
-                offset = pointer
-                jumped = True
-            else:
-                offset += 1
-                labels.append(data[offset:offset + length].decode("latin-1", errors="replace"))
-                offset += length
-        return ".".join(labels), (original_offset if jumped else offset)
+    def _parse_response_name(data: bytes, offset: int):
+        return _parse_response_name(data, offset)
 
     @staticmethod
-    def _parse_axfr_response(data: bytes) -> List[Dict]:
-        records = []
-        try:
-            # Skip header (12 bytes)
-            offset = 12
-            # Skip question section
-            qdcount = struct.unpack(">H", data[4:6])
-            for _ in range(qdcount):
-                _, offset = DNSZone._parse_response_name(data, offset)
-                offset += 4  # QTYPE + QCLASS
-            # Parse answer records
-            ancount = struct.unpack(">H", data[6:8])
-            for _ in range(ancount):
-                name, offset = DNSZone._parse_response_name(data, offset)
-                if offset + 10 > len(data):
-                    break
-                rtype, rclass, ttl, rdlength = struct.unpack(">HHIH", data[offset:offset + 10])
-                offset += 10
-                rdata = data[offset:offset + rdlength]
-                rdata_str = ""
-                if rtype == 1 and rdlength == 4:  # A
-                    rdata_str = ".".join(str(b) for b in rdata)
-                elif rtype == 2:  # NS
-                    rdata_str, _ = DNSZone._parse_response_name(data, offset)
-                elif rtype == 5:  # CNAME
-                    rdata_str, _ = DNSZone._parse_response_name(data, offset)
-                elif rtype == 15:  # MX
-                    pref = struct.unpack(">H", rdata[:2])
-                    exchange, _ = DNSZone._parse_response_name(data, offset + 2)
-                    rdata_str = f"{pref} {exchange}"
-                elif rtype == 16:  # TXT
-                    rdata_str = rdata[1:].decode("latin-1", errors="replace")
-                records.append({
-                    "name": name, "type": rtype, "ttl": ttl,
-                    "value": rdata_str, "raw": rdata.hex()
-                })
-                offset += rdlength
-        except Exception:
-            pass
-        return records
+    def _parse_axfr_response(data: bytes) -> List[Dict[str, Any]]:
+        _header, records = _parse_dns_message(data)
+        return [row for row in records if row["section"] == "answer"]
 
     @staticmethod
-    def try_transfer(nameserver: str, domain: str, port: int = 53,
-                     timeout: float = 10.0) -> Dict:
-        result = {"nameserver": nameserver, "domain": domain, "success": False, "records": []}
+    def _read_tcp_message(sock: socket.socket) -> bytes:
+        length = struct.unpack(">H", _recv_exact(sock, 2))[0]
+        if length < 12 or length > MAX_DNS_MESSAGE:
+            raise ValueError("Invalid DNS TCP message length")
+        return _recv_exact(sock, length)
+
+    @staticmethod
+    def try_transfer(
+        nameserver: str, domain: str, port: int = 53, timeout: float = 10.0,
+        max_bytes: int = MAX_AXFR_BYTES, max_messages: int = MAX_AXFR_MESSAGES,
+    ) -> Dict[str, Any]:
+        result: Dict[str, Any] = {
+            "nameserver": nameserver, "domain": domain, "success": False,
+            "records": [], "messages_received": 0, "complete": False,
+        }
+        request_id = random.randint(1, 65535)
+        request = DNSZone._build_axfr_request(domain, request_id)
+        total_bytes = 0
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.settimeout(timeout)
-            s.connect((nameserver, port))
-            pkt = DNSZone._build_axfr_request(domain)
-            s.send(struct.pack(">H", len(pkt)) + pkt)
-            full = b""
-            while True:
-                chunk = s.recv(8192)
-                if not chunk:
-                    break
-                full += chunk
-                if len(full) > 65536:
-                    break
-            s.close()
-            if full:
-                records = DNSZone._parse_axfr_response(full)
-                if records:
-                    result["success"] = True
-                    result["records"] = records
-        except Exception as e:
-            result["error"] = str(e)
+            with socket.create_connection((nameserver, port), timeout=timeout) as sock:
+                sock.settimeout(timeout)
+                sock.sendall(struct.pack(">H", len(request)) + request)
+                for _ in range(max_messages):
+                    frame = DNSZone._read_tcp_message(sock)
+                    total_bytes += len(frame) + 2
+                    if total_bytes > max_bytes:
+                        raise ValueError("DNS AXFR response exceeds configured size limit")
+                    header, records = _parse_dns_message(frame, expected_id=request_id)
+                    if header["questions"]:
+                        question = header["questions"][0]
+                        if (
+                            question["type"] != 252
+                            or question["name"].lower().rstrip(".") != domain.lower().rstrip(".")
+                        ):
+                            raise ValueError("DNS AXFR response question does not match request")
+                    result["messages_received"] += 1
+                    answers = [row for row in records if row["section"] == "answer"]
+                    result["records"].extend(answers)
+                    soa_records = [
+                        row for row in result["records"] if row["type"] == 6
+                    ]
+                    if len(soa_records) >= 2:
+                        opening, closing = soa_records[0], soa_records[-1]
+                        opening_soa = opening.get("value", {})
+                        closing_soa = closing.get("value", {})
+                        same_zone = (
+                            opening.get("name", "").lower().rstrip(".")
+                            == domain.lower().rstrip(".")
+                            and closing.get("name", "").lower().rstrip(".")
+                            == domain.lower().rstrip(".")
+                        )
+                        same_serial = opening_soa.get("serial") == closing_soa.get("serial")
+                        if same_zone and same_serial:
+                            result["success"] = True
+                            result["complete"] = True
+                            break
+                else:
+                    raise ValueError("DNS AXFR exceeded the response-message limit")
+            if not result["complete"]:
+                raise ConnectionError("DNS AXFR stream ended before the closing SOA record")
+        except (OSError, ValueError, ConnectionError, struct.error) as exc:
+            result["error"] = f"{type(exc).__name__}: {exc}"
+            result["records"] = result["records"][:4096]
         return result
 
     @staticmethod
-    def scan(domain: str) -> Dict:
-        result = {
-            "module": "dns_zone", "domain": domain,
-            "nameservers": [], "transfers": [], "vulnerabilities": []
-        }
-        # Get NS records
-        try:
-            answers = socket.getaddrinfo(domain, None)
-            result["resolves"] = True
-        except Exception:
-            result["resolves"] = False
-            return result
-
-        # Try dig subprocess first (more reliable)
-        import subprocess
-        try:
-            ns_out = subprocess.run(
-                ["dig", "+short", "NS", domain],
-                capture_output=True, text=True, timeout=10
-            ).stdout.strip().splitlines()
-            nameservers = [n.rstrip(".") for n in ns_out if n]
-        except Exception:
-            nameservers = []
-
-        # Fallback: try common NS patterns
-        if not nameservers:
-            nameservers = [f"ns1.{domain}", f"ns2.{domain}"]
-
-        result["nameservers"] = nameservers
-        for ns in nameservers:
+    def _discover_nameservers(domain: str) -> List[str]:
+        dig = shutil.which("dig")
+        if dig:
             try:
-                ns_ip = socket.gethostbyname(ns)
-            except Exception:
-                continue
-            transfer = DNSZone.try_transfer(ns_ip, domain)
-            transfer["hostname"] = ns
-            result["transfers"].append(transfer)
-            if transfer["success"]:
-                result["vulnerabilities"].append({
-                    "name": f"DNS zone transfer allowed on {ns}",
-                    "severity": "HIGH",
-                    "cve": "N/A"
-                })
+                proc = subprocess.run(
+                    [dig, "+short", "NS", domain], capture_output=True,
+                    text=True, timeout=10, check=False,
+                )
+                values = [line.strip().rstrip(".") for line in proc.stdout.splitlines() if line.strip()]
+                if values:
+                    return list(dict.fromkeys(values))
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        try:
+            import dns.resolver
+            answers = dns.resolver.resolve(domain, "NS", lifetime=5)
+            return list(dict.fromkeys(str(row.target).rstrip(".") for row in answers))
+        except Exception:
+            return []
 
+    @staticmethod
+    def scan(domain: str, timeout: float = 10.0) -> Dict[str, Any]:
+        result: Dict[str, Any] = {
+            "module": "dns_zone", "domain": domain, "nameservers": [],
+            "transfers": [], "vulnerabilities": [], "observations": [],
+        }
+        try:
+            domain = domain.strip().rstrip(".")
+            _encode_name(domain)
+        except (AttributeError, UnicodeError, ValueError) as exc:
+            result["error"] = f"Invalid domain: {type(exc).__name__}"
+            return result
+        nameservers = DNSZone._discover_nameservers(domain)
+        result["nameservers"] = nameservers
+        if not nameservers:
+            result["observations"].append("No authoritative nameservers could be discovered.")
+            return result
+        for hostname in nameservers:
+            try:
+                addresses = socket.getaddrinfo(hostname, 53, type=socket.SOCK_STREAM)
+            except OSError:
+                continue
+            unique_ips = list(dict.fromkeys(item[4][0] for item in addresses))
+            for address in unique_ips:
+                transfer = DNSZone.try_transfer(address, domain, timeout=timeout)
+                transfer["hostname"] = hostname
+                result["transfers"].append(transfer)
+                if transfer.get("success"):
+                    result["vulnerabilities"].append({
+                        "name": f"DNS zone transfer allowed on {hostname}",
+                        "severity": "HIGH", "cve": "N/A",
+                        "evidence": "A complete AXFR response bounded by opening and closing SOA records was received.",
+                    })
+                    break
         return result

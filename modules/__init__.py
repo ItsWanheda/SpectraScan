@@ -17,9 +17,12 @@ from . import sip_enum
 from . import rtsp_enum
 from . import database_enum
 from . import network_services
+from . import web_enumerator
+from . import darkweb
 
 __all__ = [
     "smb_enum", "snmp_enum", "ldap_enum", "rdp_enum", "smtp_enum",
     "dns_zone", "nfs_enum", "vnc_enum", "redis_enum", "mongodb_enum",
     "sip_enum", "rtsp_enum", "database_enum", "network_services",
+    "web_enumerator", "darkweb",
 ]

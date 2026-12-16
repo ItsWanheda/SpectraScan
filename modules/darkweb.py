@@ -38,12 +38,13 @@ TOR_PORT=9050
 
 Usage
 -----
-python -m Modules.darkweb
+python -m modules.darkweb
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import html as html_mod
 import ipaddress
 import json
@@ -106,27 +107,37 @@ console = Console()
 # ---------------------------------------------------------------------
 
 MODULE_NAME = "SpectraScan Dark Web Intelligence"
-MODULE_VERSION = "2.0.0"
+MODULE_VERSION = "2.4.0"
 
-TOR_SOCKS_HOST = os.getenv("TOR_HOST", "127.0.0.1")
 
-try:
-    TOR_SOCKS_PORT = int(os.getenv("TOR_PORT", "9050"))
-except ValueError:
-    TOR_SOCKS_PORT = 9050
+def _env_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+        return value if minimum <= value <= maximum else default
+    except (TypeError, ValueError, OverflowError):
+        return default
 
+
+def _env_float(name: str, default: float, minimum: float, maximum: float) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+        return value if math.isfinite(value) and minimum <= value <= maximum else default
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+TOR_SOCKS_HOST = (os.getenv("TOR_HOST", "127.0.0.1").strip() or "127.0.0.1")
+TOR_SOCKS_PORT = _env_int("TOR_PORT", 9050, 1, 65535)
 TOR_HTTP_PROXY = f"socks5h://{TOR_SOCKS_HOST}:{TOR_SOCKS_PORT}"
-
-DEFAULT_TIMEOUT = float(os.getenv("SPECTRASCAN_TIMEOUT", "20"))
-MAX_HTTP_BODY = int(os.getenv("SPECTRASCAN_MAX_BODY", "500000"))
-MAX_REDIRECTS = int(os.getenv("SPECTRASCAN_MAX_REDIRECTS", "5"))
+DEFAULT_TIMEOUT = _env_float("SPECTRASCAN_TIMEOUT", 20.0, 0.1, 120.0)
+MAX_HTTP_BODY = _env_int("SPECTRASCAN_MAX_BODY", 500000, 1024, 10_000_000)
+MAX_REDIRECTS = _env_int("SPECTRASCAN_MAX_REDIRECTS", 5, 0, 20)
 
 USER_AGENT = (
     f"SpectraScan/{MODULE_VERSION} "
     "(authorized-security-research)"
 )
 
-# ---------------------------------------------------------------------
 # Regex
 # ---------------------------------------------------------------------
 
@@ -377,6 +388,14 @@ def normalize_target(target: str) -> str:
         parsed = urllib.parse.urlsplit(target)
 
         host = parsed.hostname or ""
+        if not host:
+            return ""
+
+        try:
+            if ipaddress.ip_address(host).version == 6:
+                host = f"[{host}]"
+        except ValueError:
+            pass
 
         if parsed.port:
             host = f"{host}:{parsed.port}"
@@ -1268,109 +1287,41 @@ def _tor_socket(
     return sock
 
 
-def check_tor_connection(
-    timeout: float = 15.0,
-) -> Dict[str, Any]:
-
+def check_tor_connection(timeout: float = 15.0) -> Dict[str, Any]:
+    """Verify that the HTTPS Tor Project endpoint confirms IsTor=true."""
     result = {
-        "socks_reachable": False,
-        "tor_working": False,
-        "exit_ip": None,
-        "error": None,
+        "socks_reachable": False, "tor_working": False,
+        "is_tor": None, "exit_ip": None, "error": None,
         "timestamp": utc_now(),
     }
-
     if not SOCKS_AVAILABLE:
-        result["error"] = (
-            "pysocks not installed."
-        )
+        result["error"] = "pysocks is not installed; Tor SOCKS support is unavailable."
         return result
-
-    sock = None
-
+    if not REQUESTS_AVAILABLE:
+        result["error"] = "requests is not installed; Tor verification is unavailable."
+        return result
     try:
-        sock = _tor_socket(timeout)
-
-        sock.connect(
-            ("check.torproject.org", 443)
+        response = requests.get(
+            "https://check.torproject.org/api/ip",
+            proxies={"http": TOR_HTTP_PROXY, "https": TOR_HTTP_PROXY},
+            timeout=min(max(float(timeout), 0.1), 60.0),
+            allow_redirects=False, verify=True,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         )
-
         result["socks_reachable"] = True
-
-        context = ssl.create_default_context()
-
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-
-        with context.wrap_socket(
-            sock,
-            server_hostname="check.torproject.org",
-        ) as secure:
-
-            request = (
-                "GET /api/ip HTTP/1.1\r\n"
-                "Host: check.torproject.org\r\n"
-                f"User-Agent: {USER_AGENT}\r\n"
-                "Connection: close\r\n"
-                "\r\n"
-            )
-
-            secure.sendall(
-                request.encode()
-            )
-
-            chunks = []
-
-            while True:
-                chunk = secure.recv(8192)
-
-                if not chunk:
-                    break
-
-                chunks.append(chunk)
-
-            raw = b"".join(chunks)
-
-            if b"\r\n\r\n" in raw:
-                body = raw.split(
-                    b"\r\n\r\n",
-                    1,
-                )[1]
-
-                try:
-                    payload = json.loads(
-                        body.decode(
-                            "utf-8",
-                            errors="ignore",
-                        )
-                    )
-
-                    result["exit_ip"] = (
-                        payload.get("IP")
-                        or payload.get("ip")
-                    )
-
-                except Exception:
-                    pass
-
-            result["tor_working"] = True
-
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("IsTor"), bool):
+            raise ValueError("Tor verification endpoint returned an invalid response")
+        result["is_tor"] = payload["IsTor"]
+        result["exit_ip"] = payload.get("IP") or payload.get("ip")
+        result["tor_working"] = payload["IsTor"] is True
+        if not result["tor_working"]:
+            result["error"] = "The proxy connection succeeded, but the endpoint did not confirm a Tor exit."
     except Exception as exc:
-        result["error"] = (
-            f"{type(exc).__name__}: {exc}"
-        )
-
-    finally:
-        if sock is not None:
-            try:
-                sock.close()
-            except Exception:
-                pass
-
+        result["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
     return result
 
-
-# ---------------------------------------------------------------------
 # HTTP helpers
 # ---------------------------------------------------------------------
 
@@ -1741,6 +1692,11 @@ def grab_onion_banner(
     max_body: int = MAX_HTTP_BODY,
 ) -> Dict[str, Any]:
 
+    if not math.isfinite(float(timeout)) or not 0.1 <= float(timeout) <= 120:
+        raise ValueError("timeout must be between 0.1 and 120 seconds")
+    if isinstance(max_body, bool) or not 1024 <= int(max_body) <= 10_000_000:
+        raise ValueError("max_body must be between 1024 and 10000000 bytes")
+
     result: Dict[str, Any] = {
         "target": onion,
         "host": None,
@@ -1804,15 +1760,7 @@ def grab_onion_banner(
             stream = sock
 
             if scheme == "https":
-                context = (
-                    ssl.create_default_context()
-                )
-
-                context.check_hostname = False
-                context.verify_mode = (
-                    ssl.CERT_NONE
-                )
-
+                context = ssl.create_default_context()
                 stream = context.wrap_socket(
                     sock,
                     server_hostname=host,
@@ -1975,75 +1923,57 @@ def analyze_redirects(
     max_redirects: int = MAX_REDIRECTS,
     through_tor: bool = False,
 ) -> Dict[str, Any]:
-
     result = {
-        "target": target,
-        "chain": [],
-        "final_url": None,
-        "redirect_count": 0,
-        "error": None,
+        "target": target, "chain": [], "final_url": None,
+        "redirect_count": 0, "error": None,
     }
-
     if not REQUESTS_AVAILABLE:
-        result["error"] = (
-            "requests not installed."
-        )
+        result["error"] = "requests not installed."
         return result
-
-    proxies = (
-        {
-            "http": TOR_HTTP_PROXY,
-            "https": TOR_HTTP_PROXY,
-        }
-        if through_tor and SOCKS_AVAILABLE
-        else None
-    )
-
+    if isinstance(max_redirects, bool) or not 0 <= int(max_redirects) <= 20:
+        result["error"] = "max_redirects must be between 0 and 20."
+        return result
+    if not math.isfinite(float(timeout)) or not 0.1 <= float(timeout) <= 120:
+        result["error"] = "timeout must be between 0.1 and 120 seconds."
+        return result
+    parsed = urllib.parse.urlsplit(target)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        result["error"] = "A valid HTTP or HTTPS URL is required."
+        return result
+    if through_tor and not SOCKS_AVAILABLE:
+        result["error"] = "Tor was requested, but PySocks is not installed."
+        return result
+    proxies = {"http": TOR_HTTP_PROXY, "https": TOR_HTTP_PROXY} if through_tor else None
     current = target
-
-    for _ in range(max_redirects + 1):
+    for _ in range(int(max_redirects) + 1):
         try:
             response = requests.get(
-                current,
-                timeout=timeout,
-                allow_redirects=False,
-                proxies=proxies,
-                headers={
-                    "User-Agent": USER_AGENT
-                },
+                current, timeout=timeout, allow_redirects=False, proxies=proxies,
+                verify=True, stream=True, headers={"User-Agent": USER_AGENT},
             )
-
-            location = response.headers.get(
-                "location"
-            )
-
-            entry = {
-                "url": current,
-                "status_code": response.status_code,
-                "location": location,
-            }
-
-            result["chain"].append(entry)
-
+            try:
+                location = response.headers.get("Location")
+                result["chain"].append({
+                    "url": current, "status_code": response.status_code,
+                    "location": location,
+                })
+            finally:
+                response.close()
             if not location:
                 result["final_url"] = current
                 break
-
-            current = urllib.parse.urljoin(
-                current,
-                location,
-            )
-
+            next_url = urllib.parse.urljoin(current, location)
+            parsed_next = urllib.parse.urlsplit(next_url)
+            if parsed_next.scheme not in {"http", "https"} or not parsed_next.hostname:
+                result["error"] = "Redirect target used an unsupported URL scheme."
+                break
+            current = next_url
             result["redirect_count"] += 1
-
         except Exception as exc:
-            result["error"] = str(exc)
+            result["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
             break
-
     return result
 
-
-# ---------------------------------------------------------------------
 # Domain / DNS intelligence
 # ---------------------------------------------------------------------
 

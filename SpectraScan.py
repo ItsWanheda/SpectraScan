@@ -20,6 +20,8 @@ import queue
 import threading
 import ssl
 import subprocess
+import shutil
+import hashlib
 import re
 import csv
 import ipaddress
@@ -27,7 +29,7 @@ import html
 import urllib.parse
 from functools import wraps
 from datetime import datetime
-from typing import List, Dict, Optional, Tuple
+from typing import Any, Iterable, List, Dict, Optional, Tuple
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 from rich.console import Console
@@ -48,6 +50,9 @@ from modules.vuln_scanner import VulnScanner
 from modules.smb_enum import SMBEnumerator
 from modules.ldap_enum import LDAPEnumerator
 from modules.dns_zone import DNSZone
+from modules.snmp_enum import SNMPEnumerator, _parse_response as _parse_snmp_response
+from modules.sip_enum import SIPEnumerator, _parse_sip_response
+from modules.darkweb import EMAIL_REGEX, detect_target_type, normalize_target, run_darkweb_menu
 import io
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "modules"))
@@ -57,4146 +62,12 @@ console = Console()
 
 
 
-import hashlib
-import html as html_mod
-import ipaddress
-import json
-import os
-import re
-import socket
-import ssl
-import time
-import urllib.parse
-from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+CYAN = "\033[96m"
+BLUE = "\033[94m"
+MAGENTA = "\033[95m"
+RESET = "\033[0m"
+BOLD = "\033[1m"
 
-# ---------------------------------------------------------------------
-# Optional dependencies
-# ---------------------------------------------------------------------
-
-try:
-    import socks  # type: ignore
-
-    SOCKS_AVAILABLE = True
-except ImportError:
-    socks = None
-    SOCKS_AVAILABLE = False
-
-try:
-    import requests
-
-    REQUESTS_AVAILABLE = True
-except ImportError:
-    requests = None
-    REQUESTS_AVAILABLE = False
-
-try:
-    from cryptography import x509
-    from cryptography.hazmat.backends import default_backend
-
-    CRYPTOGRAPHY_AVAILABLE = True
-except ImportError:
-    x509 = None
-    default_backend = None
-    CRYPTOGRAPHY_AVAILABLE = False
-
-try:
-    import dns.resolver  # type: ignore
-
-    DNS_AVAILABLE = True
-except ImportError:
-    dns = None
-    DNS_AVAILABLE = False
-
-from rich.console import Console
-from rich.panel import Panel
-from rich.prompt import Confirm, Prompt
-from rich.table import Table
-
-console = Console()
-
-# ---------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------
-
-MODULE_NAME = "SpectraScan Dark Web Intelligence"
-MODULE_VERSION = "2.0.0"
-
-TOR_SOCKS_HOST = os.getenv("TOR_HOST", "127.0.0.1")
-
-try:
-    TOR_SOCKS_PORT = int(os.getenv("TOR_PORT", "9050"))
-except ValueError:
-    TOR_SOCKS_PORT = 9050
-
-TOR_HTTP_PROXY = f"socks5h://{TOR_SOCKS_HOST}:{TOR_SOCKS_PORT}"
-
-DEFAULT_TIMEOUT = float(os.getenv("SPECTRASCAN_TIMEOUT", "20"))
-MAX_HTTP_BODY = int(os.getenv("SPECTRASCAN_MAX_BODY", "500000"))
-MAX_REDIRECTS = int(os.getenv("SPECTRASCAN_MAX_REDIRECTS", "5"))
-
-USER_AGENT = (
-    f"SpectraScan/{MODULE_VERSION} "
-    "(authorized-security-research)"
-)
-
-# ---------------------------------------------------------------------
-# Regex
-# ---------------------------------------------------------------------
-
-ONION_V3_REGEX = re.compile(
-    r"(?<![a-z0-9])"
-    r"[a-z2-7]{56}\.onion"
-    r"(?![a-z0-9])",
-    re.IGNORECASE,
-)
-
-ONION_V2_REGEX = re.compile(
-    r"(?<![a-z0-9])"
-    r"[a-z2-7]{16}\.onion"
-    r"(?![a-z0-9])",
-    re.IGNORECASE,
-)
-
-EMAIL_REGEX = re.compile(
-    r"\b[A-Za-z0-9._%+-]+@"
-    r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}\b"
-)
-
-IPV4_REGEX = re.compile(
-    r"(?<![\d.])"
-    r"(?:\d{1,3}\.){3}\d{1,3}"
-    r"(?![\d.])"
-)
-
-IPV6_REGEX = re.compile(
-    r"(?<![0-9a-fA-F:])"
-    r"(?:[0-9a-fA-F]{1,4}:){2,7}"
-    r"[0-9a-fA-F]{0,4}"
-    r"(?![0-9a-fA-F:])"
-)
-
-DOMAIN_REGEX = re.compile(
-    r"\b"
-    r"(?:[a-zA-Z0-9]"
-    r"(?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
-    r"[a-zA-Z]{2,63}"
-    r"\b"
-)
-
-URL_REGEX = re.compile(
-    r"\bhttps?://"
-    r"[^\s<>'\"\\]+",
-    re.IGNORECASE,
-)
-
-BTC_BASE58_REGEX = re.compile(
-    r"^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$"
-)
-
-BTC_BECH32_REGEX = re.compile(
-    r"^bc1[ac-hj-np-z02-9]{11,87}$",
-    re.IGNORECASE,
-)
-
-BTC_TX_REGEX = re.compile(
-    r"^[a-fA-F0-9]{64}$"
-)
-
-ETH_REGEX = re.compile(
-    r"^0x[a-fA-F0-9]{40}$"
-)
-
-ETH_TX_REGEX = re.compile(
-    r"^0x[a-fA-F0-9]{64}$"
-)
-
-XMR_REGEX = re.compile(
-    r"^4[0-9AB][0-9a-zA-Z]{93}$"
-)
-
-LTC_REGEX = re.compile(
-    r"^[LM3][a-km-zA-HJ-NP-Z1-9]{26,33}$"
-)
-
-MD5_REGEX = re.compile(r"^[a-fA-F0-9]{32}$")
-SHA1_REGEX = re.compile(r"^[a-fA-F0-9]{40}$")
-SHA256_REGEX = re.compile(r"^[a-fA-F0-9]{64}$")
-SHA512_REGEX = re.compile(r"^[a-fA-F0-9]{128}$")
-
-PGP_BEGIN_REGEX = re.compile(
-    r"-----BEGIN PGP PUBLIC KEY BLOCK-----",
-    re.IGNORECASE,
-)
-
-PHONE_REGEX = re.compile(
-    r"^\+?\d{1,3}"
-    r"[\s.-]?"
-    r"\(?\d{1,4}\)?"
-    r"[\s.-]?"
-    r"\d{3,4}"
-    r"[\s.-]?"
-    r"\d{3,4}$"
-)
-
-USERNAME_REGEX = re.compile(
-    r"^[a-zA-Z][a-zA-Z0-9_.-]{2,31}$"
-)
-
-DISPOSABLE_DOMAINS = {
-    "10minutemail.com",
-    "dispostable.com",
-    "fakeinbox.com",
-    "getnada.com",
-    "guerrillamail.com",
-    "maildrop.cc",
-    "mailinator.com",
-    "sharklasers.com",
-    "tempmail.com",
-    "throwaway.email",
-    "trashmail.com",
-    "yopmail.com",
-}
-
-SUSPICIOUS_TLDS = {
-    "cf",
-    "click",
-    "ga",
-    "gq",
-    "icu",
-    "ml",
-    "online",
-    "rest",
-    "site",
-    "top",
-    "tk",
-    "xyz",
-}
-
-SENSITIVE_HEADERS = {
-    "server",
-    "x-powered-by",
-    "x-aspnet-version",
-    "x-generator",
-}
-
-SECURITY_HEADERS = {
-    "strict-transport-security": "HSTS",
-    "content-security-policy": "CSP",
-    "x-frame-options": "X-Frame-Options",
-    "x-content-type-options": "X-Content-Type-Options",
-    "referrer-policy": "Referrer-Policy",
-    "permissions-policy": "Permissions-Policy",
-    "cross-origin-opener-policy": "COOP",
-    "cross-origin-resource-policy": "CORP",
-    "cross-origin-embedder-policy": "COEP",
-}
-
-COMMON_TECH_SIGNATURES = {
-    "WordPress": [
-        r"/wp-content/",
-        r"/wp-includes/",
-        r"wp-json",
-    ],
-    "Drupal": [
-        r"drupalSettings",
-        r"/sites/default/",
-        r"Drupal.settings",
-    ],
-    "Joomla": [
-        r"/media/system/",
-        r"Joomla!",
-    ],
-    "PHP": [
-        r"\.php(?:[?#]|$)",
-        r"PHPSESSID",
-    ],
-    "Laravel": [
-        r"laravel_session",
-        r"Laravel",
-    ],
-    "Django": [
-        r"csrftoken",
-        r"__django",
-    ],
-    "nginx": [
-        r"nginx",
-    ],
-    "Apache": [
-        r"Apache",
-    ],
-    "Cloudflare": [
-        r"cloudflare",
-        r"cf-ray",
-    ],
-    "React": [
-        r"react",
-        r"__NEXT_DATA__",
-    ],
-    "Next.js": [
-        r"__NEXT_DATA__",
-        r"_next/static/",
-    ],
-    "Vue.js": [
-        r"vue",
-        r"__vue__",
-    ],
-}
-
-# ---------------------------------------------------------------------
-# Public APIs
-# ---------------------------------------------------------------------
-
-BLOCKSTREAM_API = "https://blockstream.info/api"
-BLOCKCHAIR_API = "https://api.blockchair.com/bitcoin"
-BLOCKCHAIN_INFO = "https://blockchain.info"
-AHMIA_SEARCH = "https://ahmia.fi/search/?q="
-
-# ---------------------------------------------------------------------
-# Utility helpers
-# ---------------------------------------------------------------------
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def safe_int(value: Any, default: Optional[int] = None) -> Optional[int]:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def safe_float(
-    value: Any,
-    default: Optional[float] = None,
-) -> Optional[float]:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def normalize_target(target: str) -> str:
-    """
-    Normalize a target without destroying URL path/query information.
-    """
-    target = (target or "").strip()
-
-    if not target:
-        return ""
-
-    if "://" in target:
-        parsed = urllib.parse.urlsplit(target)
-
-        host = parsed.hostname or ""
-
-        if parsed.port:
-            host = f"{host}:{parsed.port}"
-
-        path = parsed.path or ""
-
-        normalized = f"{parsed.scheme.lower()}://{host}{path}"
-
-        if parsed.query:
-            normalized += f"?{parsed.query}"
-
-        return normalized.rstrip("/")
-
-    return target.rstrip("/")
-
-
-def normalize_domain(value: str) -> str:
-    value = value.strip().lower()
-
-    if "://" in value:
-        value = urllib.parse.urlsplit(value).hostname or ""
-
-    value = value.split("/", 1)[0]
-    value = value.split(":", 1)[0]
-
-    return value.rstrip(".")
-
-
-def is_valid_ipv4(value: str) -> bool:
-    try:
-        return isinstance(ipaddress.ip_address(value), ipaddress.IPv4Address)
-    except ValueError:
-        return False
-
-
-def is_valid_ipv6(value: str) -> bool:
-    try:
-        return isinstance(ipaddress.ip_address(value), ipaddress.IPv6Address)
-    except ValueError:
-        return False
-
-
-def dedupe(items: Iterable[str]) -> List[str]:
-    return sorted(
-        set(
-            x.strip()
-            for x in items
-            if x and x.strip()
-        )
-    )
-
-
-# ---------------------------------------------------------------------
-# Base58Check
-# ---------------------------------------------------------------------
-
-BASE58_ALPHABET = (
-    "123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    "abcdefghijkmnopqrstuvwxyz"
-)
-
-
-def _base58_decode(value: str) -> bytes:
-    number = 0
-
-    for char in value:
-        number *= 58
-        number += BASE58_ALPHABET.index(char)
-
-    decoded = bytearray()
-
-    while number:
-        decoded.append(number % 256)
-        number //= 256
-
-    leading_zeroes = 0
-
-    for char in value:
-        if char == "1":
-            leading_zeroes += 1
-        else:
-            break
-
-    return bytes(
-        b"\x00" * leading_zeroes
-        + bytes(reversed(decoded))
-    )
-
-
-def validate_btc_base58(address: str) -> bool:
-    try:
-        if not BTC_BASE58_REGEX.fullmatch(address):
-            return False
-
-        decoded = _base58_decode(address)
-
-        if len(decoded) != 25:
-            return False
-
-        version = decoded[0]
-
-        if version not in (0x00, 0x05):
-            return False
-
-        payload = decoded[:-4]
-        checksum = decoded[-4:]
-
-        expected = hashlib.sha256(
-            hashlib.sha256(payload).digest()
-        ).digest()[:4]
-
-        return checksum == expected
-
-    except (ValueError, IndexError):
-        return False
-
-
-# ---------------------------------------------------------------------
-# Bech32 / Bech32m
-# ---------------------------------------------------------------------
-
-BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-
-
-def _bech32_polymod(values: Iterable[int]) -> int:
-    generators = [
-        0x3B6A57B2,
-        0x26508E6D,
-        0x1EA119FA,
-        0x3D4233DD,
-        0x2A1462B3,
-    ]
-
-    checksum = 1
-
-    for value in values:
-        top = checksum >> 25
-
-        checksum = (
-            (checksum & 0x1FFFFFF) << 5
-        ) ^ value
-
-        for index in range(5):
-            if (top >> index) & 1:
-                checksum ^= generators[index]
-
-    return checksum
-
-
-def _bech32_hrp_expand(hrp: str) -> List[int]:
-    return (
-        [ord(char) >> 5 for char in hrp]
-        + [0]
-        + [ord(char) & 31 for char in hrp]
-    )
-
-
-def _bech32_decode(
-    value: str,
-) -> Tuple[Optional[str], Optional[List[int]], Optional[str]]:
-    if not value:
-        return None, None, None
-
-    if len(value) > 90:
-        return None, None, None
-
-    if value.lower() != value and value.upper() != value:
-        return None, None, None
-
-    value = value.lower()
-
-    position = value.rfind("1")
-
-    if position < 1:
-        return None, None, None
-
-    if position + 7 > len(value):
-        return None, None, None
-
-    data_part = value[position + 1:]
-
-    if not all(
-        char in BECH32_CHARSET
-        for char in data_part
-    ):
-        return None, None, None
-
-    hrp = value[:position]
-
-    data = [
-        BECH32_CHARSET.find(char)
-        for char in data_part
-    ]
-
-    polymod = _bech32_polymod(
-        _bech32_hrp_expand(hrp) + data
-    )
-
-    if polymod == 1:
-        spec = "bech32"
-    elif polymod == 0x2BC830A3:
-        spec = "bech32m"
-    else:
-        return None, None, None
-
-    return hrp, data[:-6], spec
-
-
-def _convertbits(
-    data: Iterable[int],
-    frombits: int,
-    tobits: int,
-    pad: bool = True,
-) -> Optional[List[int]]:
-    accumulator = 0
-    bits = 0
-    result: List[int] = []
-
-    max_value = (1 << tobits) - 1
-    max_accumulator = (
-        1 << (frombits + tobits - 1)
-    ) - 1
-
-    for value in data:
-        if value < 0 or value >> frombits:
-            return None
-
-        accumulator = (
-            (accumulator << frombits) | value
-        ) & max_accumulator
-
-        bits += frombits
-
-        while bits >= tobits:
-            bits -= tobits
-
-            result.append(
-                (accumulator >> bits) & max_value
-            )
-
-    if pad:
-        if bits:
-            result.append(
-                (accumulator << (tobits - bits))
-                & max_value
-            )
-
-    elif bits >= frombits:
-        return None
-
-    elif (
-        (accumulator << (tobits - bits))
-        & max_value
-    ):
-        return None
-
-    return result
-
-
-def validate_btc_bech32(address: str) -> bool:
-    try:
-        hrp, data, spec = _bech32_decode(address)
-
-        if hrp != "bc" or data is None or spec is None:
-            return False
-
-        if not data:
-            return False
-
-        witness_version = data[0]
-
-        if witness_version > 16:
-            return False
-
-        program = _convertbits(
-            data[1:],
-            5,
-            8,
-            False,
-        )
-
-        if program is None:
-            return False
-
-        if not 2 <= len(program) <= 40:
-            return False
-
-        if witness_version == 0:
-            if spec != "bech32":
-                return False
-
-            if len(program) not in (20, 32):
-                return False
-
-        else:
-            if spec != "bech32m":
-                return False
-
-        return True
-
-    except Exception:
-        return False
-
-
-def validate_btc_address(address: str) -> bool:
-    address = address.strip()
-
-    if validate_btc_base58(address):
-        return True
-
-    return validate_btc_bech32(address)
-
-
-def btc_address_format(address: str) -> Optional[str]:
-    if not validate_btc_address(address):
-        return None
-
-    if address.lower().startswith("bc1"):
-        return "Bech32 / SegWit"
-
-    if address.startswith("1"):
-        return "Legacy P2PKH"
-
-    if address.startswith("3"):
-        return "P2SH"
-
-    return "Bitcoin"
-
-
-# ---------------------------------------------------------------------
-# Target detection
-# ---------------------------------------------------------------------
-
-
-def detect_target_type(target: str) -> Dict[str, Any]:
-    """
-    Detect and normalize a target.
-
-    This function remains compatible with the original SpectraScan API.
-    """
-
-    original = target or ""
-
-    result: Dict[str, Any] = {
-        "input": original,
-        "normalized": normalize_target(original),
-        "type": "unknown",
-        "subtype": None,
-        "valid": False,
-        "confidence": 0,
-        "metadata": {},
-        "warnings": [],
-    }
-
-    if not original.strip():
-        result["type"] = "empty"
-        return result
-
-    normalized = result["normalized"]
-    plain = normalized
-
-    # URL
-    if re.match(r"^https?://", plain, re.IGNORECASE):
-        parsed = urllib.parse.urlsplit(plain)
-
-        hostname = parsed.hostname or ""
-
-        if hostname.endswith(".onion"):
-            onion_type = (
-                "v3"
-                if ONION_V3_REGEX.fullmatch(hostname)
-                else "v2"
-                if ONION_V2_REGEX.fullmatch(hostname)
-                else None
-            )
-
-            if onion_type:
-                result.update(
-                    {
-                        "type": "onion",
-                        "subtype": onion_type,
-                        "valid": True,
-                        "confidence": 100,
-                        "metadata": {
-                            "onion": hostname.lower(),
-                            "scheme": parsed.scheme.lower(),
-                            "port": parsed.port,
-                            "path": parsed.path or "/",
-                        },
-                    }
-                )
-
-                if onion_type == "v2":
-                    result["warnings"].append(
-                        "Onion v2 is deprecated."
-                    )
-
-                return result
-
-        result.update(
-            {
-                "type": "url",
-                "valid": True,
-                "confidence": 98,
-                "metadata": {
-                    "scheme": parsed.scheme.lower(),
-                    "host": hostname.lower(),
-                    "port": parsed.port,
-                    "path": parsed.path or "/",
-                },
-            }
-        )
-
-        return result
-
-    # Onion hostname
-    onion_v3 = ONION_V3_REGEX.fullmatch(plain)
-    if onion_v3:
-        result.update(
-            {
-                "type": "onion",
-                "subtype": "v3",
-                "valid": True,
-                "confidence": 100,
-                "metadata": {
-                    "onion": plain.lower(),
-                    "length": 56,
-                },
-            }
-        )
-        return result
-
-    onion_v2 = ONION_V2_REGEX.fullmatch(plain)
-    if onion_v2:
-        result.update(
-            {
-                "type": "onion",
-                "subtype": "v2",
-                "valid": True,
-                "confidence": 100,
-                "metadata": {
-                    "onion": plain.lower(),
-                    "length": 16,
-                },
-                "warnings": [
-                    "Onion v2 is deprecated."
-                ],
-            }
-        )
-        return result
-
-    # Email
-    email_match = EMAIL_REGEX.fullmatch(plain)
-
-    if email_match:
-        email = plain.lower()
-        domain = email.rsplit("@", 1)[1]
-
-        result.update(
-            {
-                "type": "email",
-                "valid": True,
-                "confidence": 98,
-                "metadata": {
-                    "email": email,
-                    "domain": domain,
-                    "disposable": (
-                        domain in DISPOSABLE_DOMAINS
-                    ),
-                },
-            }
-        )
-
-        if domain in DISPOSABLE_DOMAINS:
-            result["warnings"].append(
-                "Disposable email domain."
-            )
-
-        return result
-
-    # IPv4
-    if IPV4_REGEX.fullmatch(plain) and is_valid_ipv4(plain):
-        ip = ipaddress.ip_address(plain)
-
-        result.update(
-            {
-                "type": "ipv4",
-                "valid": True,
-                "confidence": 99,
-                "metadata": {
-                    "ip": str(ip),
-                    "private": ip.is_private,
-                    "loopback": ip.is_loopback,
-                    "reserved": ip.is_reserved,
-                    "global": ip.is_global,
-                },
-            }
-        )
-
-        return result
-
-    # IPv6
-    if ":" in plain and is_valid_ipv6(plain):
-        ip = ipaddress.ip_address(plain)
-
-        result.update(
-            {
-                "type": "ipv6",
-                "valid": True,
-                "confidence": 99,
-                "metadata": {
-                    "ip": str(ip),
-                    "private": ip.is_private,
-                    "loopback": ip.is_loopback,
-                    "reserved": ip.is_reserved,
-                    "global": ip.is_global,
-                },
-            }
-        )
-
-        return result
-
-    # BTC
-    if validate_btc_address(plain):
-        result.update(
-            {
-                "type": "crypto",
-                "subtype": "btc",
-                "valid": True,
-                "confidence": 100,
-                "metadata": {
-                    "format": btc_address_format(plain),
-                },
-            }
-        )
-        return result
-
-    # ETH transaction hash / address
-    if ETH_TX_REGEX.fullmatch(plain):
-        result.update(
-            {
-                "type": "crypto",
-                "subtype": "eth_tx",
-                "valid": True,
-                "confidence": 99,
-            }
-        )
-        return result
-
-    if ETH_REGEX.fullmatch(plain):
-        result.update(
-            {
-                "type": "crypto",
-                "subtype": "eth",
-                "valid": True,
-                "confidence": 99,
-                "metadata": {
-                    "format": "Ethereum address"
-                },
-            }
-        )
-        return result
-
-    # XMR
-    if XMR_REGEX.fullmatch(plain):
-        result.update(
-            {
-                "type": "crypto",
-                "subtype": "xmr",
-                "valid": True,
-                "confidence": 75,
-                "metadata": {
-                    "format": "Monero"
-                },
-                "warnings": [
-                    "Monero validation is format-based."
-                ],
-            }
-        )
-        return result
-
-    # LTC
-    if LTC_REGEX.fullmatch(plain):
-        result.update(
-            {
-                "type": "crypto",
-                "subtype": "ltc",
-                "valid": True,
-                "confidence": 75,
-                "metadata": {
-                    "format": "Litecoin"
-                },
-                "warnings": [
-                    "Litecoin validation is format-based."
-                ],
-            }
-        )
-        return result
-
-    # Hashes
-    hash_types = (
-        ("sha512", SHA512_REGEX),
-        ("sha256", SHA256_REGEX),
-        ("sha1", SHA1_REGEX),
-        ("md5", MD5_REGEX),
-    )
-
-    for name, pattern in hash_types:
-        if pattern.fullmatch(plain):
-            result.update(
-                {
-                    "type": "hash",
-                    "subtype": name,
-                    "valid": True,
-                    "confidence": 96,
-                }
-            )
-            return result
-
-    # PGP
-    if PGP_BEGIN_REGEX.search(original):
-        result.update(
-            {
-                "type": "pgp_key",
-                "valid": True,
-                "confidence": 100,
-            }
-        )
-        return result
-
-    # Phone
-    if PHONE_REGEX.fullmatch(plain):
-        digits = re.sub(r"\D", "", plain)
-
-        if 7 <= len(digits) <= 15:
-            result.update(
-                {
-                    "type": "phone",
-                    "valid": True,
-                    "confidence": 70,
-                    "metadata": {
-                        "digits": digits,
-                        "length": len(digits),
-                    },
-                }
-            )
-            return result
-
-    # Domain
-    domain = normalize_domain(plain)
-
-    if DOMAIN_REGEX.fullmatch(domain):
-        tld = domain.rsplit(".", 1)[-1]
-
-        result.update(
-            {
-                "type": "domain",
-                "valid": True,
-                "confidence": 90,
-                "metadata": {
-                    "domain": domain,
-                    "tld": tld,
-                },
-            }
-        )
-
-        if tld in SUSPICIOUS_TLDS:
-            result["warnings"].append(
-                f"Abuse-prone/suspicious TLD: .{tld}"
-            )
-
-        return result
-
-    # Username
-    if USERNAME_REGEX.fullmatch(plain):
-        result.update(
-            {
-                "type": "username",
-                "valid": True,
-                "confidence": 45,
-            }
-        )
-
-        result["warnings"].append(
-            "Likely username; confirm through OSINT sources."
-        )
-
-        return result
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# IOC extraction
-# ---------------------------------------------------------------------
-
-
-def extract_iocs(text: str) -> Dict[str, Any]:
-    """
-    Extract and normalize common public indicators from text.
-    """
-
-    text = text or ""
-
-    urls = dedupe(
-        URL_REGEX.findall(text)
-    )
-
-    onions_v3 = dedupe(
-        m.group(0).lower()
-        for m in ONION_V3_REGEX.finditer(text)
-    )
-
-    onions_v2 = dedupe(
-        m.group(0).lower()
-        for m in ONION_V2_REGEX.finditer(text)
-    )
-
-    emails = dedupe(
-        m.group(0).lower()
-        for m in EMAIL_REGEX.finditer(text)
-    )
-
-    ipv4 = []
-
-    for match in IPV4_REGEX.finditer(text):
-        value = match.group(0)
-
-        if is_valid_ipv4(value):
-            ipv4.append(value)
-
-    ipv4 = dedupe(ipv4)
-
-    ipv6 = []
-
-    for match in IPV6_REGEX.finditer(text):
-        value = match.group(0)
-
-        if is_valid_ipv6(value):
-            ipv6.append(value)
-
-    ipv6 = dedupe(ipv6)
-
-    domains = []
-
-    for match in DOMAIN_REGEX.finditer(text):
-        value = match.group(0).lower()
-
-        if not value.endswith(".onion"):
-            domains.append(value)
-
-    domains = dedupe(domains)
-
-    btc = []
-    eth = []
-    xmr = []
-    ltc = []
-
-    tokens = re.findall(
-        r"[A-Za-z0-9]{20,100}",
-        text,
-    )
-
-    for token in tokens:
-        clean = token.strip(".,;:!?()[]{}<>\"'")
-
-        if validate_btc_address(clean):
-            btc.append(clean)
-
-        elif ETH_REGEX.fullmatch(clean):
-            eth.append(clean)
-
-        elif XMR_REGEX.fullmatch(clean):
-            xmr.append(clean)
-
-        elif LTC_REGEX.fullmatch(clean):
-            ltc.append(clean)
-
-    hashes = {
-        "md5": [],
-        "sha1": [],
-        "sha256": [],
-        "sha512": [],
-    }
-
-    for token in re.findall(
-        r"\b[a-fA-F0-9]{32,128}\b",
-        text,
-    ):
-        length = len(token)
-
-        if length == 32:
-            hashes["md5"].append(token.lower())
-
-        elif length == 40:
-            hashes["sha1"].append(token.lower())
-
-        elif length == 64:
-            hashes["sha256"].append(token.lower())
-
-        elif length == 128:
-            hashes["sha512"].append(token.lower())
-
-    pgp_blocks = re.findall(
-        r"-----BEGIN PGP PUBLIC KEY BLOCK-----.*?"
-        r"-----END PGP PUBLIC KEY BLOCK-----",
-        text,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-
-    return {
-        "urls": dedupe(urls),
-        "onions": {
-            "v3": dedupe(onions_v3),
-            "v2": dedupe(onions_v2),
-        },
-        "domains": dedupe(domains),
-        "ipv4": dedupe(ipv4),
-        "ipv6": dedupe(ipv6),
-        "emails": dedupe(emails),
-        "crypto": {
-            "btc": dedupe(btc),
-            "eth": dedupe(eth),
-            "xmr": dedupe(xmr),
-            "ltc": dedupe(ltc),
-        },
-        "hashes": {
-            key: dedupe(value)
-            for key, value in hashes.items()
-        },
-        "pgp_blocks": pgp_blocks,
-        "counts": {
-            "urls": len(urls),
-            "onions": len(onions_v3) + len(onions_v2),
-            "domains": len(domains),
-            "ipv4": len(ipv4),
-            "ipv6": len(ipv6),
-            "emails": len(emails),
-            "btc": len(btc),
-            "eth": len(eth),
-            "xmr": len(xmr),
-            "ltc": len(ltc),
-            "hashes": sum(
-                len(value)
-                for value in hashes.values()
-            ),
-            "pgp_blocks": len(pgp_blocks),
-        },
-    }
-
-
-def extract_onion_links(text: str) -> Dict[str, Any]:
-    iocs = extract_iocs(text)
-
-    return {
-        "v3": iocs["onions"]["v3"],
-        "v2": iocs["onions"]["v2"],
-        "total": (
-            len(iocs["onions"]["v3"])
-            + len(iocs["onions"]["v2"])
-        ),
-    }
-
-
-# ---------------------------------------------------------------------
-# Tor
-# ---------------------------------------------------------------------
-
-
-def _tor_socket(
-    timeout: float = DEFAULT_TIMEOUT,
-):
-    if not SOCKS_AVAILABLE:
-        raise RuntimeError(
-            "PySocks is not installed."
-        )
-
-    sock = socks.socksocket()
-
-    sock.set_proxy(
-        socks.PROXY_TYPE_SOCKS5,
-        TOR_SOCKS_HOST,
-        TOR_SOCKS_PORT,
-        rdns=True,
-    )
-
-    sock.settimeout(timeout)
-
-    return sock
-
-
-def check_tor_connection(
-    timeout: float = 15.0,
-) -> Dict[str, Any]:
-
-    result = {
-        "socks_reachable": False,
-        "tor_working": False,
-        "exit_ip": None,
-        "error": None,
-        "timestamp": utc_now(),
-    }
-
-    if not SOCKS_AVAILABLE:
-        result["error"] = (
-            "pysocks not installed."
-        )
-        return result
-
-    sock = None
-
-    try:
-        sock = _tor_socket(timeout)
-
-        sock.connect(
-            ("check.torproject.org", 443)
-        )
-
-        result["socks_reachable"] = True
-
-        context = ssl.create_default_context()
-
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-
-        with context.wrap_socket(
-            sock,
-            server_hostname="check.torproject.org",
-        ) as secure:
-
-            request = (
-                "GET /api/ip HTTP/1.1\r\n"
-                "Host: check.torproject.org\r\n"
-                f"User-Agent: {USER_AGENT}\r\n"
-                "Connection: close\r\n"
-                "\r\n"
-            )
-
-            secure.sendall(
-                request.encode()
-            )
-
-            chunks = []
-
-            while True:
-                chunk = secure.recv(8192)
-
-                if not chunk:
-                    break
-
-                chunks.append(chunk)
-
-            raw = b"".join(chunks)
-
-            if b"\r\n\r\n" in raw:
-                body = raw.split(
-                    b"\r\n\r\n",
-                    1,
-                )[1]
-
-                try:
-                    payload = json.loads(
-                        body.decode(
-                            "utf-8",
-                            errors="ignore",
-                        )
-                    )
-
-                    result["exit_ip"] = (
-                        payload.get("IP")
-                        or payload.get("ip")
-                    )
-
-                except Exception:
-                    pass
-
-            result["tor_working"] = True
-
-    except Exception as exc:
-        result["error"] = (
-            f"{type(exc).__name__}: {exc}"
-        )
-
-    finally:
-        if sock is not None:
-            try:
-                sock.close()
-            except Exception:
-                pass
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# HTTP helpers
-# ---------------------------------------------------------------------
-
-
-def _parse_http_headers(
-    header_bytes: bytes,
-) -> Tuple[str, Optional[int], Dict[str, str]]:
-
-    text = header_bytes.decode(
-        "iso-8859-1",
-        errors="replace",
-    )
-
-    lines = text.split("\r\n")
-
-    status_line = lines[0] if lines else ""
-
-    status_code = None
-
-    parts = status_line.split()
-
-    if len(parts) >= 2:
-        status_code = safe_int(parts[1])
-
-    headers: Dict[str, str] = {}
-
-    for line in lines[1:]:
-        if ":" not in line:
-            continue
-
-        key, value = line.split(
-            ":",
-            1,
-        )
-
-        headers[key.strip().lower()] = (
-            value.strip()
-        )
-
-    return (
-        status_line,
-        status_code,
-        headers,
-    )
-
-
-def _extract_title(
-    body: bytes,
-) -> Optional[str]:
-
-    try:
-        text = body.decode(
-            "utf-8",
-            errors="ignore",
-        )
-
-        match = re.search(
-            r"<title[^>]*>(.*?)</title>",
-            text,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-
-        if not match:
-            return None
-
-        title = html_mod.unescape(
-            match.group(1)
-        )
-
-        title = re.sub(
-            r"\s+",
-            " ",
-            title,
-        ).strip()
-
-        return title[:500] or None
-
-    except Exception:
-        return None
-
-
-def _security_header_analysis(
-    headers: Dict[str, str],
-    scheme: str,
-) -> Dict[str, Any]:
-
-    present = {}
-    missing = []
-
-    for header, label in SECURITY_HEADERS.items():
-        if header in headers:
-            present[label] = headers[header]
-        else:
-            missing.append(label)
-
-    score = 100
-
-    for header in missing:
-        if header == "HSTS" and scheme == "https":
-            score -= 20
-        elif header in (
-            "CSP",
-            "X-Frame-Options",
-            "X-Content-Type-Options",
-        ):
-            score -= 15
-        else:
-            score -= 5
-
-    if scheme != "https":
-        score -= 20
-
-    return {
-        "score": max(0, min(100, score)),
-        "present": present,
-        "missing": missing,
-    }
-
-
-def _technology_fingerprint(
-    body: bytes,
-    headers: Dict[str, str],
-) -> List[Dict[str, Any]]:
-
-    text = body.decode(
-        "utf-8",
-        errors="ignore",
-    )
-
-    combined = (
-        text[:200000]
-        + "\n"
-        + "\n".join(
-            f"{k}: {v}"
-            for k, v in headers.items()
-        )
-    )
-
-    findings = []
-
-    for technology, signatures in (
-        COMMON_TECH_SIGNATURES.items()
-    ):
-        matches = []
-
-        for signature in signatures:
-            try:
-                if re.search(
-                    signature,
-                    combined,
-                    flags=re.IGNORECASE,
-                ):
-                    matches.append(signature)
-            except re.error:
-                continue
-
-        if matches:
-            findings.append(
-                {
-                    "technology": technology,
-                    "confidence": min(
-                        95,
-                        50 + len(matches) * 15,
-                    ),
-                    "evidence": matches,
-                }
-            )
-
-    return findings
-
-
-# ---------------------------------------------------------------------
-# TLS
-# ---------------------------------------------------------------------
-
-
-def _parse_tls_certificate(
-    der: bytes,
-) -> Dict[str, Any]:
-
-    info: Dict[str, Any] = {
-        "sha256_fp": hashlib.sha256(
-            der
-        ).hexdigest(),
-
-        "sha1_fp": hashlib.sha1(
-            der
-        ).hexdigest(),
-
-        "cert_size": len(der),
-    }
-
-    if not CRYPTOGRAPHY_AVAILABLE:
-        info["parser"] = "openssl/native"
-        return info
-
-    try:
-        certificate = (
-            x509.load_der_x509_certificate(
-                der,
-                default_backend(),
-            )
-        )
-
-        info["subject"] = (
-            certificate.subject.rfc4514_string()
-        )
-
-        info["issuer"] = (
-            certificate.issuer.rfc4514_string()
-        )
-
-        info["serial"] = str(
-            certificate.serial_number
-        )
-
-        info["version"] = (
-            str(certificate.version)
-        )
-
-        try:
-            san = certificate.extensions.get_extension_for_class(
-                x509.SubjectAlternativeName
-            )
-
-            info["san"] = [
-                str(value)
-                for value in san.value
-            ]
-
-        except Exception:
-            info["san"] = []
-
-        not_before = (
-            certificate.not_valid_before_utc
-            if hasattr(
-                certificate,
-                "not_valid_before_utc",
-            )
-            else certificate.not_valid_before.replace(
-                tzinfo=timezone.utc
-            )
-        )
-
-        not_after = (
-            certificate.not_valid_after_utc
-            if hasattr(
-                certificate,
-                "not_valid_after_utc",
-            )
-            else certificate.not_valid_after.replace(
-                tzinfo=timezone.utc
-            )
-        )
-
-        info["not_before"] = (
-            not_before.isoformat()
-        )
-
-        info["not_after"] = (
-            not_after.isoformat()
-        )
-
-        now = datetime.now(timezone.utc)
-
-        days = (
-            not_after - now
-        ).days
-
-        info["days_to_expiry"] = days
-        info["expired"] = days < 0
-
-        info["self_signed"] = (
-            certificate.subject
-            == certificate.issuer
-        )
-
-    except Exception as exc:
-        info["cert_error"] = str(exc)
-
-    return info
-
-
-# ---------------------------------------------------------------------
-# Onion reconnaissance
-# ---------------------------------------------------------------------
-
-
-def _parse_onion_target(
-    target: str,
-    port: int = 443,
-    use_ssl: bool = True,
-) -> Dict[str, Any]:
-
-    target = target.strip()
-
-    if "://" in target:
-        parsed = urllib.parse.urlsplit(
-            target
-        )
-
-        host = parsed.hostname
-
-        if not host:
-            raise ValueError(
-                "Unable to parse hostname."
-            )
-
-        scheme = parsed.scheme.lower()
-
-        use_ssl = scheme == "https"
-
-        actual_port = (
-            parsed.port
-            or (443 if use_ssl else 80)
-        )
-
-        path = parsed.path or "/"
-
-        if parsed.query:
-            path += f"?{parsed.query}"
-
-        return {
-            "host": host.lower(),
-            "port": actual_port,
-            "scheme": scheme,
-            "path": path,
-        }
-
-    parsed = urllib.parse.urlsplit(
-        f"//{target}",
-    )
-
-    host = parsed.hostname
-
-    if not host:
-        raise ValueError(
-            "Unable to parse hostname."
-        )
-
-    actual_port = (
-        parsed.port
-        or port
-    )
-
-    path = parsed.path or "/"
-
-    if parsed.query:
-        path += f"?{parsed.query}"
-
-    return {
-        "host": host.lower(),
-        "port": actual_port,
-        "scheme": (
-            "https"
-            if use_ssl
-            else "http"
-        ),
-        "path": path,
-    }
-
-
-def grab_onion_banner(
-    onion: str,
-    port: int = 443,
-    use_ssl: bool = True,
-    timeout: float = DEFAULT_TIMEOUT,
-    max_body: int = MAX_HTTP_BODY,
-) -> Dict[str, Any]:
-
-    result: Dict[str, Any] = {
-        "target": onion,
-        "host": None,
-        "port": port,
-        "scheme": (
-            "https"
-            if use_ssl
-            else "http"
-        ),
-        "reachable": False,
-        "tls": None,
-        "http": None,
-        "title": None,
-        "security": None,
-        "technologies": [],
-        "iocs": None,
-        "error": None,
-        "timestamp": utc_now(),
-    }
-
-    if not SOCKS_AVAILABLE:
-        result["error"] = (
-            "pysocks not installed."
-        )
-        return result
-
-    try:
-        parsed = _parse_onion_target(
-            onion,
-            port=port,
-            use_ssl=use_ssl,
-        )
-
-        host = parsed["host"]
-        actual_port = parsed["port"]
-        scheme = parsed["scheme"]
-        path = parsed["path"]
-
-        result["host"] = host
-        result["port"] = actual_port
-        result["scheme"] = scheme
-
-        if not (
-            ONION_V3_REGEX.fullmatch(host)
-            or ONION_V2_REGEX.fullmatch(host)
-        ):
-            result["error"] = (
-                f"Invalid onion hostname: {host}"
-            )
-            return result
-
-        sock = _tor_socket(timeout)
-
-        try:
-            sock.connect(
-                (host, actual_port)
-            )
-
-            result["reachable"] = True
-
-            stream = sock
-
-            if scheme == "https":
-                context = (
-                    ssl.create_default_context()
-                )
-
-                context.check_hostname = False
-                context.verify_mode = (
-                    ssl.CERT_NONE
-                )
-
-                stream = context.wrap_socket(
-                    sock,
-                    server_hostname=host,
-                )
-
-                tls = {
-                    "version": stream.version(),
-                    "cipher": stream.cipher(),
-                }
-
-                try:
-                    der = (
-                        stream.getpeercert(
-                            binary_form=True
-                        )
-                    )
-
-                    if der:
-                        tls.update(
-                            _parse_tls_certificate(
-                                der
-                            )
-                        )
-
-                except Exception as exc:
-                    tls["cert_error"] = str(
-                        exc
-                    )
-
-                result["tls"] = tls
-
-            request = (
-                f"GET {path} HTTP/1.1\r\n"
-                f"Host: {host}\r\n"
-                f"User-Agent: {USER_AGENT}\r\n"
-                "Accept: text/html,application/xhtml+xml,"
-                "application/xml;q=0.9,*/*;q=0.8\r\n"
-                "Connection: close\r\n"
-                "\r\n"
-            )
-
-            stream.sendall(
-                request.encode()
-            )
-
-            chunks = []
-            total = 0
-
-            while total < max_body:
-                try:
-                    chunk = stream.recv(
-                        min(8192, max_body - total)
-                    )
-                except socket.timeout:
-                    break
-
-                if not chunk:
-                    break
-
-                chunks.append(chunk)
-                total += len(chunk)
-
-            raw = b"".join(chunks)
-
-            if b"\r\n\r\n" not in raw:
-                result["http"] = {
-                    "raw_size": len(raw),
-                    "error": (
-                        "No HTTP header delimiter."
-                    ),
-                }
-                return result
-
-            header_bytes, body = raw.split(
-                b"\r\n\r\n",
-                1,
-            )
-
-            (
-                status_line,
-                status_code,
-                headers,
-            ) = _parse_http_headers(
-                header_bytes
-            )
-
-            # Don't expose complete cookies.
-            safe_headers = dict(headers)
-
-            if "set-cookie" in safe_headers:
-                safe_headers["set-cookie"] = (
-                    "[redacted]"
-                )
-
-            http_info = {
-                "status": status_line,
-                "status_code": status_code,
-                "headers": safe_headers,
-                "body_size": len(body),
-                "content_type": headers.get(
-                    "content-type"
-                ),
-                "server": headers.get(
-                    "server"
-                ),
-                "location": headers.get(
-                    "location"
-                ),
-            }
-
-            result["http"] = http_info
-
-            result["title"] = _extract_title(
-                body
-            )
-
-            result["security"] = (
-                _security_header_analysis(
-                    headers,
-                    scheme,
-                )
-            )
-
-            result["technologies"] = (
-                _technology_fingerprint(
-                    body,
-                    headers,
-                )
-            )
-
-            result["iocs"] = extract_iocs(
-                body.decode(
-                    "utf-8",
-                    errors="ignore",
-                )
-            )
-
-        finally:
-            try:
-                sock.close()
-            except Exception:
-                pass
-
-    except Exception as exc:
-        result["error"] = (
-            f"{type(exc).__name__}: {exc}"
-        )
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# Redirect analysis
-# ---------------------------------------------------------------------
-
-
-def analyze_redirects(
-    target: str,
-    timeout: float = DEFAULT_TIMEOUT,
-    max_redirects: int = MAX_REDIRECTS,
-    through_tor: bool = False,
-) -> Dict[str, Any]:
-
-    result = {
-        "target": target,
-        "chain": [],
-        "final_url": None,
-        "redirect_count": 0,
-        "error": None,
-    }
-
-    if not REQUESTS_AVAILABLE:
-        result["error"] = (
-            "requests not installed."
-        )
-        return result
-
-    proxies = (
-        {
-            "http": TOR_HTTP_PROXY,
-            "https": TOR_HTTP_PROXY,
-        }
-        if through_tor and SOCKS_AVAILABLE
-        else None
-    )
-
-    current = target
-
-    for _ in range(max_redirects + 1):
-        try:
-            response = requests.get(
-                current,
-                timeout=timeout,
-                allow_redirects=False,
-                proxies=proxies,
-                headers={
-                    "User-Agent": USER_AGENT
-                },
-            )
-
-            location = response.headers.get(
-                "location"
-            )
-
-            entry = {
-                "url": current,
-                "status_code": response.status_code,
-                "location": location,
-            }
-
-            result["chain"].append(entry)
-
-            if not location:
-                result["final_url"] = current
-                break
-
-            current = urllib.parse.urljoin(
-                current,
-                location,
-            )
-
-            result["redirect_count"] += 1
-
-        except Exception as exc:
-            result["error"] = str(exc)
-            break
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# Domain / DNS intelligence
-# ---------------------------------------------------------------------
-
-
-def domain_intelligence(
-    domain: str,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> Dict[str, Any]:
-
-    domain = normalize_domain(domain)
-
-    result: Dict[str, Any] = {
-        "domain": domain,
-        "valid": bool(
-            DOMAIN_REGEX.fullmatch(domain)
-        ),
-        "records": {},
-        "error": None,
-        "timestamp": utc_now(),
-    }
-
-    if not result["valid"]:
-        result["error"] = (
-            "Invalid domain."
-        )
-        return result
-
-    if not DNS_AVAILABLE:
-        result["error"] = (
-            "dnspython not installed."
-        )
-        return result
-
-    record_types = (
-        "A",
-        "AAAA",
-        "MX",
-        "NS",
-        "TXT",
-        "CNAME",
-        "SOA",
-    )
-
-    resolver = dns.resolver.Resolver()
-    resolver.timeout = timeout
-    resolver.lifetime = timeout
-
-    for record_type in record_types:
-        try:
-            answers = resolver.resolve(
-                domain,
-                record_type,
-            )
-
-            values = []
-
-            for answer in answers:
-                values.append(
-                    str(answer)
-                )
-
-            result["records"][
-                record_type
-            ] = values
-
-        except Exception:
-            result["records"][
-                record_type
-            ] = []
-
-    txt_records = result[
-        "records"
-    ].get("TXT", [])
-
-    txt_joined = " ".join(
-        txt_records
-    ).lower()
-
-    result["email_security"] = {
-        "spf": "v=spf1" in txt_joined,
-        "dmarc_hint": False,
-    }
-
-    try:
-        dmarc = resolver.resolve(
-            f"_dmarc.{domain}",
-            "TXT",
-        )
-
-        result["email_security"][
-            "dmarc_hint"
-        ] = any(
-            "v=dmarc1"
-            in str(record).lower()
-            for record in dmarc
-        )
-
-    except Exception:
-        pass
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# Email intelligence
-# ---------------------------------------------------------------------
-
-
-def email_intelligence(
-    email: str,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> Dict[str, Any]:
-
-    email = email.strip().lower()
-
-    detection = detect_target_type(
-        email
-    )
-
-    if detection["type"] != "email":
-        return {
-            "email": email,
-            "valid": False,
-            "error": "Invalid email address.",
-        }
-
-    domain = detection[
-        "metadata"
-    ]["domain"]
-
-    result = {
-        "email": email,
-        "valid": True,
-        "domain": domain,
-        "disposable": (
-            domain in DISPOSABLE_DOMAINS
-        ),
-        "domain_intelligence": None,
-        "timestamp": utc_now(),
-    }
-
-    result["domain_intelligence"] = (
-        domain_intelligence(
-            domain,
-            timeout=timeout,
-        )
-    )
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# Ahmia
-# ---------------------------------------------------------------------
-
-
-def ahmia_search(
-    query: str,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> Dict[str, Any]:
-
-    if not REQUESTS_AVAILABLE:
-        return {
-            "error": (
-                "requests not installed."
-            )
-        }
-
-    query = query.strip()
-
-    if not query:
-        return {
-            "error": "Empty search query."
-        }
-
-    try:
-        response = requests.get(
-            AHMIA_SEARCH
-            + urllib.parse.quote_plus(query),
-            timeout=timeout,
-            headers={
-                "User-Agent": USER_AGENT
-            },
-        )
-
-        if response.status_code != 200:
-            return {
-                "error": (
-                    f"Ahmia returned HTTP "
-                    f"{response.status_code}"
-                )
-            }
-
-        links = extract_onion_links(
-            response.text
-        )
-
-        return {
-            "query": query,
-            "v3_links": links["v3"][:50],
-            "v2_links": links["v2"][:50],
-            "total": links["total"],
-            "source": "ahmia.fi",
-            "timestamp": utc_now(),
-        }
-
-    except Exception as exc:
-        return {
-            "error": (
-                f"Ahmia request failed: {exc}"
-            )
-        }
-
-
-# ---------------------------------------------------------------------
-# BTC intelligence
-# ---------------------------------------------------------------------
-
-
-def btc_first_seen(
-    address: str,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> Dict[str, Any]:
-
-    result: Dict[str, Any] = {
-        "address": address,
-        "valid": False,
-        "first_seen": None,
-        "first_seen_timestamp": None,
-        "first_seen_block": None,
-        "last_seen": None,
-        "tx_count": None,
-        "total_received_btc": None,
-        "total_sent_btc": None,
-        "balance_btc": None,
-        "age_days": None,
-        "age_years": None,
-        "source": None,
-        "error": None,
-        "timestamp": utc_now(),
-    }
-
-    address = address.strip()
-
-    if not validate_btc_address(address):
-        result["error"] = (
-            "Invalid BTC address."
-        )
-        return result
-
-    result["valid"] = True
-
-    if not REQUESTS_AVAILABLE:
-        result["error"] = (
-            "requests not installed."
-        )
-        return result
-
-    proxies = (
-        {
-            "http": TOR_HTTP_PROXY,
-            "https": TOR_HTTP_PROXY,
-        }
-        if SOCKS_AVAILABLE
-        else None
-    )
-
-    headers = {
-        "User-Agent": USER_AGENT
-    }
-
-    def set_age(timestamp: int) -> None:
-        age_days = max(
-            0,
-            int(
-                (
-                    time.time()
-                    - timestamp
-                )
-                / 86400
-            ),
-        )
-
-        result["age_days"] = age_days
-        result["age_years"] = round(
-            age_days / 365.25,
-            2,
-        )
-
-    # Blockchair
-    try:
-        response = requests.get(
-            f"{BLOCKCHAIR_API}/dashboards/address/"
-            f"{address}",
-            timeout=timeout,
-            proxies=proxies,
-            headers=headers,
-        )
-
-        if response.status_code == 200:
-            payload = response.json()
-
-            data = payload.get(
-                "data",
-                {},
-            ).get(
-                address,
-                {},
-            )
-
-            address_meta = data.get(
-                "address",
-                {},
-            )
-
-            chain = data.get(
-                "chain_stats",
-                {},
-            )
-
-            first_seen = address_meta.get(
-                "first_seen_receiving"
-            )
-
-            if first_seen:
-                result["first_seen"] = (
-                    first_seen
-                )
-
-                try:
-                    parsed = datetime.strptime(
-                        first_seen,
-                        "%Y-%m-%d %H:%M:%S",
-                    ).replace(
-                        tzinfo=timezone.utc
-                    )
-
-                    timestamp = int(
-                        parsed.timestamp()
-                    )
-
-                    result[
-                        "first_seen_timestamp"
-                    ] = timestamp
-
-                    set_age(timestamp)
-
-                except Exception:
-                    pass
-
-            result["last_seen"] = (
-                address_meta.get(
-                    "last_seen_receiving"
-                )
-            )
-
-            funded = (
-                chain.get(
-                    "funded_txo_sum"
-                )
-                or 0
-            )
-
-            spent = (
-                chain.get(
-                    "spent_txo_sum"
-                )
-                or 0
-            )
-
-            result["tx_count"] = (
-                chain.get("tx_count")
-            )
-
-            result[
-                "total_received_btc"
-            ] = funded / 1e8
-
-            result[
-                "total_sent_btc"
-            ] = spent / 1e8
-
-            result[
-                "balance_btc"
-            ] = (funded - spent) / 1e8
-
-            result["source"] = (
-                "blockchair"
-            )
-
-            return result
-
-    except Exception:
-        pass
-
-    # Blockstream
-    try:
-        first_tx = None
-        cursor = None
-
-        for _ in range(20):
-            url = (
-                f"{BLOCKSTREAM_API}/address/"
-                f"{address}/txs"
-            )
-
-            if cursor:
-                url += (
-                    f"/chain/{cursor}"
-                )
-
-            response = requests.get(
-                url,
-                timeout=timeout,
-                proxies=proxies,
-                headers=headers,
-            )
-
-            if response.status_code != 200:
-                break
-
-            transactions = response.json()
-
-            if not transactions:
-                break
-
-            first_tx = transactions[-1]
-
-            if len(transactions) < 25:
-                break
-
-            cursor = transactions[
-                -1
-            ].get("txid")
-
-            if not cursor:
-                break
-
-        if first_tx:
-            status = first_tx.get(
-                "status",
-                {},
-            )
-
-            block_time = status.get(
-                "block_time"
-            )
-
-            if block_time:
-                result[
-                    "first_seen_timestamp"
-                ] = block_time
-
-                result["first_seen"] = (
-                    datetime.fromtimestamp(
-                        block_time,
-                        timezone.utc,
-                    ).isoformat()
-                )
-
-                set_age(block_time)
-
-            result[
-                "first_seen_block"
-            ] = status.get(
-                "block_height"
-            )
-
-        response = requests.get(
-            f"{BLOCKSTREAM_API}/address/"
-            f"{address}",
-            timeout=timeout,
-            proxies=proxies,
-            headers=headers,
-        )
-
-        if response.status_code == 200:
-            stats = response.json()
-
-            chain = stats.get(
-                "chain_stats",
-                {},
-            )
-
-            funded = (
-                chain.get(
-                    "funded_txo_sum"
-                )
-                or 0
-            )
-
-            spent = (
-                chain.get(
-                    "spent_txo_sum"
-                )
-                or 0
-            )
-
-            result["tx_count"] = (
-                chain.get("tx_count")
-            )
-
-            result[
-                "total_received_btc"
-            ] = funded / 1e8
-
-            result[
-                "total_sent_btc"
-            ] = spent / 1e8
-
-            result[
-                "balance_btc"
-            ] = (funded - spent) / 1e8
-
-            result["source"] = (
-                "blockstream"
-            )
-
-            return result
-
-    except Exception:
-        pass
-
-    # Blockchain.info
-    try:
-        response = requests.get(
-            f"{BLOCKCHAIN_INFO}/rawaddr/"
-            f"{address}?limit=50",
-            timeout=timeout,
-            proxies=proxies,
-            headers=headers,
-        )
-
-        if response.status_code == 200:
-            data = response.json()
-
-            transactions = data.get(
-                "txs",
-                [],
-            )
-
-            if transactions:
-                first_tx = transactions[-1]
-
-                timestamp = first_tx.get(
-                    "time"
-                )
-
-                if timestamp:
-                    result[
-                        "first_seen_timestamp"
-                    ] = timestamp
-
-                    result["first_seen"] = (
-                        datetime.fromtimestamp(
-                            timestamp,
-                            timezone.utc,
-                        ).isoformat()
-                    )
-
-                    set_age(timestamp)
-
-                result[
-                    "first_seen_block"
-                ] = (
-                    first_tx.get(
-                        "block_index"
-                    )
-                    or first_tx.get(
-                        "block_height"
-                    )
-                )
-
-            result[
-                "total_received_btc"
-            ] = (
-                data.get(
-                    "total_received",
-                    0,
-                )
-                / 1e8
-            )
-
-            result[
-                "total_sent_btc"
-            ] = (
-                data.get(
-                    "total_sent",
-                    0,
-                )
-                / 1e8
-            )
-
-            result[
-                "balance_btc"
-            ] = (
-                data.get(
-                    "final_balance",
-                    0,
-                )
-                / 1e8
-            )
-
-            result["tx_count"] = data.get(
-                "n_tx",
-                0,
-            )
-
-            result["source"] = (
-                "blockchain.info"
-            )
-
-            return result
-
-    except Exception:
-        pass
-
-    result["error"] = (
-        "All BTC APIs failed."
-    )
-
-    return result
-
-
-# ---------------------------------------------------------------------
-# Risk scoring
-# ---------------------------------------------------------------------
-
-
-def score_btc_risk(
-    btc_data: Dict[str, Any],
-) -> Dict[str, Any]:
-
-    risk = {
-        "score": 0,
-        "level": "LOW",
-        "confidence": 50,
-        "factors": [],
-    }
-
-    if not btc_data.get("valid"):
-        risk["level"] = "UNKNOWN"
-        risk["confidence"] = 0
-        return risk
-
-    age = btc_data.get(
-        "age_days"
-    )
-
-    tx_count = (
-        btc_data.get("tx_count")
-        or 0
-    )
-
-    balance = (
-        btc_data.get("balance_btc")
-        or 0
-    )
-
-    if age is not None:
-        if age < 1:
-            risk["score"] += 30
-            risk["factors"].append(
-                "Address first observed less than 1 day ago."
-            )
-
-        elif age < 7:
-            risk["score"] += 15
-            risk["factors"].append(
-                "Very recently observed address."
-            )
-
-        elif age < 30:
-            risk["score"] += 5
-            risk["factors"].append(
-                "Recently observed address."
-            )
-
-    if tx_count == 0:
-        risk["score"] += 5
-        risk["factors"].append(
-            "No observed transactions."
-        )
-
-    elif tx_count > 1000:
-        risk["score"] -= 10
-        risk["factors"].append(
-            "High transaction volume; "
-            "could represent a service or exchange."
-        )
-
-    if balance > 10 and tx_count < 5:
-        risk["score"] += 10
-        risk["factors"].append(
-            "High balance with low transaction count."
-        )
-
-    risk["score"] = max(
-        0,
-        min(
-            100,
-            risk["score"],
-        ),
-    )
-
-    if risk["score"] >= 60:
-        risk["level"] = "HIGH"
-
-    elif risk["score"] >= 30:
-        risk["level"] = "MEDIUM"
-
-    else:
-        risk["level"] = "LOW"
-
-    risk["confidence"] = min(
-        95,
-        50 + len(
-            risk["factors"]
-        ) * 10,
-    )
-
-    return risk
-
-
-def calculate_target_risk(
-    detection: Dict[str, Any],
-    recon: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
-
-    score = 0
-    factors: List[str] = []
-
-    if not detection.get("valid"):
-        return {
-            "score": 0,
-            "level": "UNKNOWN",
-            "confidence": 0,
-            "factors": [],
-        }
-
-    target_type = detection.get(
-        "type"
-    )
-
-    warnings = detection.get(
-        "warnings",
-        [],
-    )
-
-    score += min(
-        len(warnings) * 5,
-        20,
-    )
-
-    factors.extend(
-        warnings
-    )
-
-    if target_type == "onion":
-        score += 10
-        factors.append(
-            "Target is a Tor onion service."
-        )
-
-        if detection.get(
-            "subtype"
-        ) == "v2":
-            score += 20
-            factors.append(
-                "Deprecated onion v2 service."
-            )
-
-    elif target_type == "email":
-        if detection.get(
-            "metadata",
-            {},
-        ).get("disposable"):
-            score += 25
-            factors.append(
-                "Disposable email domain."
-            )
-
-    elif target_type == "domain":
-        tld = detection.get(
-            "metadata",
-            {},
-        ).get("tld")
-
-        if tld in SUSPICIOUS_TLDS:
-            score += 15
-            factors.append(
-                f"Abuse-prone TLD: .{tld}"
-            )
-
-    if recon:
-        security = recon.get(
-            "security"
-        )
-
-        if security:
-            security_score = (
-                security.get(
-                    "score",
-                    100,
-                )
-            )
-
-            if security_score < 50:
-                score += 15
-                factors.append(
-                    "Weak HTTP security-header posture."
-                )
-
-        tls = recon.get("tls")
-
-        if tls and tls.get("expired"):
-            score += 20
-            factors.append(
-                "Expired TLS certificate."
-            )
-
-    score = max(
-        0,
-        min(
-            100,
-            score,
-        ),
-    )
-
-    if score >= 60:
-        level = "HIGH"
-    elif score >= 30:
-        level = "MEDIUM"
-    else:
-        level = "LOW"
-
-    return {
-        "score": score,
-        "level": level,
-        "confidence": min(
-            95,
-            50 + len(factors) * 8,
-        ),
-        "factors": factors,
-    }
-
-
-# ---------------------------------------------------------------------
-# Full target reconnaissance
-# ---------------------------------------------------------------------
-
-
-def full_recon(
-    target: str,
-    timeout: float = DEFAULT_TIMEOUT,
-    perform_network: bool = True,
-) -> Dict[str, Any]:
-
-    started = time.time()
-
-    detection = detect_target_type(
-        target
-    )
-
-    report: Dict[str, Any] = {
-        "tool": "SpectraScan",
-        "module": MODULE_NAME,
-        "module_version": MODULE_VERSION,
-        "timestamp": utc_now(),
-        "target": target,
-        "detection": detection,
-        "recon": {},
-        "iocs": None,
-        "risk": None,
-        "errors": [],
-    }
-
-    if not detection.get("valid"):
-        report["risk"] = {
-            "score": 0,
-            "level": "UNKNOWN",
-            "confidence": 0,
-            "factors": [
-                "Target could not be validated."
-            ],
-        }
-
-        return report
-
-    target_type = detection["type"]
-    subtype = detection.get("subtype")
-
-    if not perform_network:
-        report["risk"] = (
-            calculate_target_risk(
-                detection
-            )
-        )
-        return report
-
-    try:
-        if target_type == "onion":
-            report["recon"] = (
-                grab_onion_banner(
-                    target,
-                    timeout=timeout,
-                )
-            )
-
-        elif target_type == "domain":
-            report["recon"] = (
-                domain_intelligence(
-                    target,
-                    timeout=timeout,
-                )
-            )
-
-        elif target_type == "url":
-            report["recon"] = (
-                analyze_redirects(
-                    target,
-                    timeout=timeout,
-                )
-            )
-
-        elif target_type == "email":
-            report["recon"] = (
-                email_intelligence(
-                    target,
-                    timeout=timeout,
-                )
-            )
-
-        elif (
-            target_type == "crypto"
-            and subtype == "btc"
-        ):
-            btc = btc_first_seen(
-                target,
-                timeout=timeout,
-            )
-
-            report["recon"] = btc
-
-            report["risk"] = (
-                score_btc_risk(btc)
-            )
-
-        elif target_type in (
-            "hash",
-            "username",
-            "phone",
-            "ipv4",
-            "ipv6",
-            "pgp_key",
-        ):
-            report["recon"] = {
-                "note": (
-                    "Target recognized. "
-                    "No intrusive lookup performed."
-                )
-            }
-
-    except Exception as exc:
-        report["errors"].append(
-            f"{type(exc).__name__}: {exc}"
-        )
-
-    if report["risk"] is None:
-        report["risk"] = (
-            calculate_target_risk(
-                detection,
-                report.get("recon"),
-            )
-        )
-
-    report["duration_seconds"] = round(
-        time.time() - started,
-        3,
-    )
-
-    return report
-
-
-# ---------------------------------------------------------------------
-# JSON reporting
-# ---------------------------------------------------------------------
-
-
-def save_json_report(
-    report: Dict[str, Any],
-    output_path: str,
-) -> str:
-
-    output_path = os.path.abspath(
-        os.path.expanduser(
-            output_path
-        )
-    )
-
-    directory = os.path.dirname(
-        output_path
-    )
-
-    if directory:
-        os.makedirs(
-            directory,
-            exist_ok=True,
-        )
-
-    atomic_write_text(output_path, json.dumps(report, indent=2, ensure_ascii=False, default=str) + "\n")
-    return output_path
-
-
-# ---------------------------------------------------------------------
-# Display
-# ---------------------------------------------------------------------
-
-
-def display_detection(
-    detection: Dict[str, Any],
-) -> None:
-
-    if detection.get("type") == "empty":
-        console.print(
-            "[red]No target provided.[/red]"
-        )
-        return
-
-    target_type = detection.get(
-        "type",
-        "unknown",
-    )
-
-    if target_type == "unknown":
-        console.print(
-            Panel(
-                f"[red]Unknown target[/red]\n"
-                f"{detection.get('input', '')}",
-                title="Detection",
-                border_style="red",
-            )
-        )
-        return
-
-    colors = {
-        "onion": "magenta",
-        "crypto": "yellow",
-        "email": "cyan",
-        "ipv4": "blue",
-        "ipv6": "blue",
-        "hash": "green",
-        "domain": "cyan",
-        "url": "cyan",
-        "phone": "white",
-        "username": "white",
-        "pgp_key": "green",
-    }
-
-    color = colors.get(
-        target_type,
-        "white",
-    )
-
-    table = Table(
-        title="Target Detection",
-        border_style=color,
-        show_header=False,
-    )
-
-    table.add_column(
-        "Field",
-        style="bold",
-    )
-
-    table.add_column("Value")
-
-    label = target_type.upper()
-
-    if detection.get("subtype"):
-        label += (
-            f" ({detection['subtype'].upper()})"
-        )
-
-    table.add_row(
-        "Type",
-        f"[{color}]{label}[/{color}]",
-    )
-
-    table.add_row(
-        "Confidence",
-        f"{detection.get('confidence', 0)}%",
-    )
-
-    table.add_row(
-        "Valid",
-        (
-            "[green]YES[/green]"
-            if detection.get("valid")
-            else "[red]NO[/red]"
-        ),
-    )
-
-    if detection.get("normalized"):
-        table.add_row(
-            "Normalized",
-            detection["normalized"][:120],
-        )
-
-    for key, value in detection.get(
-        "metadata",
-        {},
-    ).items():
-
-        if isinstance(value, list):
-            value = ", ".join(
-                str(x)
-                for x in value[:5]
-            )
-
-        table.add_row(
-            key,
-            str(value)[:120],
-        )
-
-    for warning in detection.get(
-        "warnings",
-        [],
-    ):
-        table.add_row(
-            "[yellow]![/yellow]",
-            f"[yellow]{warning}[/yellow]",
-        )
-
-    console.print(table)
-
-
-def display_onion_banner(
-    banner: Dict[str, Any],
-) -> None:
-
-    if banner.get("error"):
-        console.print(
-            Panel(
-                f"[red]{banner['error']}[/red]",
-                title=(
-                    f"Onion {banner.get('host', '?')}"
-                ),
-                border_style="red",
-            )
-        )
-        return
-
-    table = Table(
-        title=(
-            f"Onion Recon — "
-            f"{banner.get('host', '?')}:"
-            f"{banner.get('port', '?')}"
-        ),
-        border_style="magenta",
-        show_header=False,
-    )
-
-    table.add_column(
-        "Field",
-        style="bold magenta",
-    )
-
-    table.add_column("Value")
-
-    table.add_row(
-        "Reachable",
-        (
-            "[green]YES[/green]"
-            if banner.get("reachable")
-            else "[red]NO[/red]"
-        ),
-    )
-
-    table.add_row(
-        "Scheme",
-        str(
-            banner.get(
-                "scheme",
-                "?",
-            )
-        ).upper(),
-    )
-
-    if banner.get("title"):
-        table.add_row(
-            "Title",
-            banner["title"],
-        )
-
-    tls = banner.get("tls")
-
-    if tls:
-        if tls.get("version"):
-            table.add_row(
-                "TLS",
-                str(tls["version"]),
-            )
-
-        if tls.get("cipher"):
-            table.add_row(
-                "Cipher",
-                str(tls["cipher"]),
-            )
-
-        if tls.get("sha256_fp"):
-            table.add_row(
-                "Certificate SHA-256",
-                tls["sha256_fp"],
-            )
-
-        if tls.get("subject"):
-            table.add_row(
-                "Subject",
-                tls["subject"][:100],
-            )
-
-        if tls.get("issuer"):
-            table.add_row(
-                "Issuer",
-                tls["issuer"][:100],
-            )
-
-        if tls.get("days_to_expiry") is not None:
-            days = tls[
-                "days_to_expiry"
-            ]
-
-            color = (
-                "red"
-                if days < 0
-                else "yellow"
-                if days < 30
-                else "green"
-            )
-
-            table.add_row(
-                "Certificate Expiry",
-                f"[{color}]{days} days[/{color}]",
-            )
-
-    http = banner.get("http")
-
-    if http:
-        status = http.get(
-            "status_code"
-        )
-
-        if status:
-            color = (
-                "green"
-                if 200 <= status < 300
-                else "yellow"
-                if 300 <= status < 400
-                else "red"
-            )
-
-            table.add_row(
-                "HTTP",
-                f"[{color}]{status}[/{color}]",
-            )
-
-        if http.get("server"):
-            table.add_row(
-                "Server",
-                str(
-                    http["server"]
-                )[:100],
-            )
-
-        if http.get("content_type"):
-            table.add_row(
-                "Content-Type",
-                str(
-                    http["content_type"]
-                )[:100],
-            )
-
-        table.add_row(
-            "Body Size",
-            f"{http.get('body_size', 0):,} bytes",
-        )
-
-    security = banner.get(
-        "security"
-    )
-
-    if security:
-        table.add_row(
-            "Security Score",
-            f"{security.get('score', 0)}/100",
-        )
-
-    console.print(table)
-
-    technologies = banner.get(
-        "technologies",
-        [],
-    )
-
-    if technologies:
-        tech_table = Table(
-            title="Technology Fingerprint",
-            border_style="cyan",
-        )
-
-        tech_table.add_column(
-            "Technology"
-        )
-
-        tech_table.add_column(
-            "Confidence"
-        )
-
-        for item in technologies:
-            tech_table.add_row(
-                item["technology"],
-                f"{item['confidence']}%",
-            )
-
-        console.print(
-            tech_table
-        )
-
-    iocs = banner.get("iocs")
-
-    if iocs:
-        display_ioc_summary(iocs)
-
-
-def display_ioc_summary(
-    iocs: Dict[str, Any],
-) -> None:
-
-    counts = iocs.get(
-        "counts",
-        {},
-    )
-
-    table = Table(
-        title="IOC Summary",
-        border_style="green",
-    )
-
-    table.add_column("IOC")
-    table.add_column("Count")
-
-    labels = (
-        ("URLs", "urls"),
-        ("Onion", "onions"),
-        ("Domains", "domains"),
-        ("IPv4", "ipv4"),
-        ("IPv6", "ipv6"),
-        ("Emails", "emails"),
-        ("BTC", "btc"),
-        ("ETH", "eth"),
-        ("XMR", "xmr"),
-        ("LTC", "ltc"),
-        ("Hashes", "hashes"),
-        ("PGP", "pgp_blocks"),
-    )
-
-    for label, key in labels:
-        count = counts.get(
-            key,
-            0,
-        )
-
-        if count:
-            table.add_row(
-                label,
-                str(count),
-            )
-
-    console.print(table)
-
-
-def display_btc(
-    data: Dict[str, Any],
-    risk: Optional[Dict[str, Any]] = None,
-) -> None:
-
-    if not data.get("valid"):
-        console.print(
-            Panel(
-                f"[red]{data.get('error', 'Invalid BTC address')}[/red]",
-                title="BTC Intelligence",
-                border_style="red",
-            )
-        )
-        return
-
-    table = Table(
-        title=(
-            f"BTC Intelligence — "
-            f"{data['address']}"
-        ),
-        border_style="yellow",
-        show_header=False,
-    )
-
-    table.add_column(
-        "Field",
-        style="bold yellow",
-    )
-
-    table.add_column("Value")
-
-    if data.get("first_seen"):
-        table.add_row(
-            "First Seen",
-            str(data["first_seen"]),
-        )
-
-    if data.get("first_seen_block"):
-        table.add_row(
-            "First Block",
-            f"#{data['first_seen_block']:,}",
-        )
-
-    if data.get("age_days") is not None:
-        table.add_row(
-            "Age",
-            f"{data['age_days']:,} days "
-            f"(~{data.get('age_years', 0)} years)",
-        )
-
-    table.add_row(
-        "Transactions",
-        f"{data.get('tx_count') or 0:,}",
-    )
-
-    table.add_row(
-        "Received",
-        f"{data.get('total_received_btc') or 0:.8f} BTC",
-    )
-
-    table.add_row(
-        "Sent",
-        f"{data.get('total_sent_btc') or 0:.8f} BTC",
-    )
-
-    table.add_row(
-        "Balance",
-        f"{data.get('balance_btc') or 0:.8f} BTC",
-    )
-
-    table.add_row(
-        "Source",
-        str(
-            data.get(
-                "source",
-                "unknown",
-            )
-        ),
-    )
-
-    console.print(table)
-
-    if risk:
-        color = {
-            "HIGH": "red",
-            "MEDIUM": "yellow",
-            "LOW": "green",
-        }.get(
-            risk.get("level"),
-            "white",
-        )
-
-        console.print(
-            Panel(
-                f"Score: [bold]{risk.get('score', 0)}/100[/bold]\n"
-                f"Level: [{color}]"
-                f"{risk.get('level', 'UNKNOWN')}"
-                f"[/{color}]\n"
-                f"Confidence: "
-                f"{risk.get('confidence', 0)}%",
-                title="BTC Risk Heuristics",
-                border_style=color,
-            )
-        )
-
-        for factor in risk.get(
-            "factors",
-            [],
-        ):
-            console.print(
-                f"  [yellow]•[/yellow] {factor}"
-            )
-
-
-# ---------------------------------------------------------------------
-# Menu helpers
-# ---------------------------------------------------------------------
-
-
-def _prompt(
-    text: str,
-    default: str = "",
-) -> str:
-
-    value = Prompt.ask(
-        f"[cyan]{text}[/cyan]",
-        default=default,
-    )
-
-    return value.strip()
-
-
-def _save_report_interactive(
-    report: Dict[str, Any],
-) -> None:
-
-    path = _prompt(
-        "Output JSON path",
-        "spectrascan_darkweb_report.json",
-    )
-
-    try:
-        saved = save_json_report(
-            report,
-            path,
-        )
-
-        console.print(
-            f"[green]Report saved:[/green] "
-            f"{saved}"
-        )
-
-    except Exception as exc:
-        console.print(
-            f"[red]Unable to save report: "
-            f"{exc}[/red]"
-        )
-
-
-# ---------------------------------------------------------------------
-# Interactive menu
-# ---------------------------------------------------------------------
-
-
-def run_darkweb_menu() -> None:
-    """
-    Main Dark Web Intelligence interactive menu.
-    """
-
-    console.print(
-        Panel(
-            f"[bold magenta]"
-            f"SPECTRASCAN DARK WEB INTELLIGENCE"
-            f"[/bold magenta]\n"
-            f"[dim]Module {MODULE_VERSION}[/dim]",
-            border_style="magenta",
-        )
-    )
-
-    if not SOCKS_AVAILABLE:
-        console.print(
-            "[yellow]![/yellow] "
-            "PySocks unavailable — "
-            "Tor operations disabled."
-        )
-
-    if not REQUESTS_AVAILABLE:
-        console.print(
-            "[yellow]![/yellow] "
-            "Requests unavailable — "
-            "HTTP/API operations disabled."
-        )
-
-    if not DNS_AVAILABLE:
-        console.print(
-            "[yellow]![/yellow] "
-            "dnspython unavailable — "
-            "DNS intelligence disabled."
-        )
-
-    while True:
-        console.print(
-            Panel(
-                """
-[bold magenta]DARK WEB INTELLIGENCE[/bold magenta]
-
-[green]1.[/green]  Auto Detect Target
-[green]2.[/green]  Full Recon
-[green]3.[/green]  Onion Banner / Web Recon
-[green]4.[/green]  Extract IOCs
-[green]5.[/green]  BTC Intelligence
-[green]6.[/green]  Domain / DNS Intelligence
-[green]7.[/green]  Email Intelligence
-[green]8.[/green]  Ahmia Search
-[green]9.[/green]  Redirect Analysis
-[green]10.[/green] Tor Connectivity
-[green]11.[/green] Save JSON Report
-[red]12.[/red] Exit
-                """,
-                border_style="magenta",
-            )
-        )
-
-        choice = Prompt.ask(
-            "[bold magenta]Select option[/bold magenta]",
-            choices=[
-                "1",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-                "10",
-                "11",
-                "12",
-            ],
-            default="1",
-        )
-
-        try:
-            # ---------------------------------------------------------
-            # Detection
-            # ---------------------------------------------------------
-
-            if choice == "1":
-                target = _prompt(
-                    "Target"
-                )
-
-                if target:
-                    display_detection(
-                        detect_target_type(
-                            target
-                        )
-                    )
-
-            # ---------------------------------------------------------
-            # Full recon
-            # ---------------------------------------------------------
-
-            elif choice == "2":
-                target = _prompt(
-                    "Target"
-                )
-
-                if not target:
-                    continue
-
-                with console.status(
-                    "[magenta]Running full reconnaissance...[/magenta]"
-                ):
-                    report = full_recon(
-                        target
-                    )
-
-                display_detection(
-                    report["detection"]
-                )
-
-                if report[
-                    "detection"
-                ]["type"] == "onion":
-                    display_onion_banner(
-                        report["recon"]
-                    )
-
-                elif (
-                    report[
-                        "detection"
-                    ]["subtype"]
-                    == "btc"
-                ):
-                    display_btc(
-                        report["recon"],
-                        report["risk"],
-                    )
-
-                else:
-                    console.print(
-                        Panel(
-                            json.dumps(
-                                report[
-                                    "recon"
-                                ],
-                                indent=2,
-                                default=str,
-                            )[:10000],
-                            title="Recon Result",
-                            border_style="cyan",
-                        )
-                    )
-
-                risk = report.get(
-                    "risk"
-                )
-
-                if risk:
-                    console.print(
-                        Panel(
-                            f"Risk: "
-                            f"[bold]{risk.get('level')}[/bold]\n"
-                            f"Score: "
-                            f"{risk.get('score')}/100\n"
-                            f"Confidence: "
-                            f"{risk.get('confidence')}%",
-                            title="Risk",
-                            border_style=(
-                                "red"
-                                if risk.get(
-                                    "level"
-                                ) == "HIGH"
-                                else "yellow"
-                            ),
-                        )
-                    )
-
-                if Confirm.ask(
-                    "Save JSON report?",
-                    default=False,
-                ):
-                    _save_report_interactive(
-                        report
-                    )
-
-            # ---------------------------------------------------------
-            # Onion
-            # ---------------------------------------------------------
-
-            elif choice == "3":
-                if not SOCKS_AVAILABLE:
-                    console.print(
-                        "[red]PySocks required.[/red]"
-                    )
-                    continue
-
-                target = _prompt(
-                    "Onion URL / hostname"
-                )
-
-                if not target:
-                    continue
-
-                with console.status(
-                    "[magenta]Performing onion reconnaissance...[/magenta]"
-                ):
-                    result = (
-                        grab_onion_banner(
-                            target
-                        )
-                    )
-
-                display_onion_banner(
-                    result
-                )
-
-            # ---------------------------------------------------------
-            # IOC
-            # ---------------------------------------------------------
-
-            elif choice == "4":
-                console.print(
-                    "[dim]Paste text. "
-                    "Press Enter twice to finish.[/dim]"
-                )
-
-                lines = []
-                empty_lines = 0
-
-                while True:
-                    try:
-                        line = input()
-                    except EOFError:
-                        break
-
-                    if not line:
-                        empty_lines += 1
-
-                        if empty_lines >= 2:
-                            break
-
-                        continue
-
-                    empty_lines = 0
-                    lines.append(line)
-
-                iocs = extract_iocs(
-                    "\n".join(lines)
-                )
-
-                display_ioc_summary(
-                    iocs
-                )
-
-                if Confirm.ask(
-                    "Show extracted values?",
-                    default=True,
-                ):
-                    console.print(
-                        Panel(
-                            json.dumps(
-                                iocs,
-                                indent=2,
-                                ensure_ascii=False,
-                            ),
-                            title="Extracted IOCs",
-                            border_style="green",
-                        )
-                    )
-
-            # ---------------------------------------------------------
-            # BTC
-            # ---------------------------------------------------------
-
-            elif choice == "5":
-                address = _prompt(
-                    "BTC address"
-                )
-
-                if not address:
-                    continue
-
-                with console.status(
-                    "[yellow]Querying public blockchain data...[/yellow]"
-                ):
-                    data = btc_first_seen(
-                        address
-                    )
-
-                risk = (
-                    score_btc_risk(data)
-                    if data.get("valid")
-                    else None
-                )
-
-                display_btc(
-                    data,
-                    risk,
-                )
-
-            # ---------------------------------------------------------
-            # Domain
-            # ---------------------------------------------------------
-
-            elif choice == "6":
-                domain = _prompt(
-                    "Domain"
-                )
-
-                if not domain:
-                    continue
-
-                with console.status(
-                    "[cyan]Resolving DNS records...[/cyan]"
-                ):
-                    result = (
-                        domain_intelligence(
-                            domain
-                        )
-                    )
-
-                console.print(
-                    Panel(
-                        json.dumps(
-                            result,
-                            indent=2,
-                            default=str,
-                        ),
-                        title="Domain Intelligence",
-                        border_style="cyan",
-                    )
-                )
-
-            # ---------------------------------------------------------
-            # Email
-            # ---------------------------------------------------------
-
-            elif choice == "7":
-                email = _prompt(
-                    "Email"
-                )
-
-                if not email:
-                    continue
-
-                with console.status(
-                    "[cyan]Analyzing email domain...[/cyan]"
-                ):
-                    result = (
-                        email_intelligence(
-                            email
-                        )
-                    )
-
-                console.print(
-                    Panel(
-                        json.dumps(
-                            result,
-                            indent=2,
-                            default=str,
-                        ),
-                        title="Email Intelligence",
-                        border_style="cyan",
-                    )
-                )
-
-            # ---------------------------------------------------------
-            # Ahmia
-            # ---------------------------------------------------------
-
-            elif choice == "8":
-                query = _prompt(
-                    "Ahmia search"
-                )
-
-                if not query:
-                    continue
-
-                with console.status(
-                    "[cyan]Searching Ahmia...[/cyan]"
-                ):
-                    result = (
-                        ahmia_search(
-                            query
-                        )
-                    )
-
-                if result.get("error"):
-                    console.print(
-                        f"[red]{result['error']}[/red]"
-                    )
-                    continue
-
-                console.print(
-                    f"[green]Found "
-                    f"{result['total']} "
-                    f".onion indicators.[/green]"
-                )
-
-                if result["v3_links"]:
-                    console.print(
-                        Panel(
-                            "\n".join(
-                                result[
-                                    "v3_links"
-                                ]
-                            ),
-                            title="Onion v3",
-                            border_style="magenta",
-                        )
-                    )
-
-                if result["v2_links"]:
-                    console.print(
-                        Panel(
-                            "\n".join(
-                                result[
-                                    "v2_links"
-                                ]
-                            ),
-                            title="Onion v2",
-                            border_style="red",
-                        )
-                    )
-
-            # ---------------------------------------------------------
-            # Redirects
-            # ---------------------------------------------------------
-
-            elif choice == "9":
-                target = _prompt(
-                    "HTTP/HTTPS URL"
-                )
-
-                if not target:
-                    continue
-
-                with console.status(
-                    "[cyan]Analyzing redirects...[/cyan]"
-                ):
-                    result = (
-                        analyze_redirects(
-                            target
-                        )
-                    )
-
-                table = Table(
-                    title="Redirect Chain",
-                    border_style="cyan",
-                )
-
-                table.add_column(
-                    "#"
-                )
-
-                table.add_column(
-                    "Status"
-                )
-
-                table.add_column(
-                    "URL"
-                )
-
-                for index, item in enumerate(
-                    result["chain"],
-                    start=1,
-                ):
-                    table.add_row(
-                        str(index),
-                        str(
-                            item[
-                                "status_code"
-                            ]
-                        ),
-                        item["url"][:150],
-                    )
-
-                console.print(
-                    table
-                )
-
-                if result.get(
-                    "final_url"
-                ):
-                    console.print(
-                        f"[green]Final URL:[/green] "
-                        f"{result['final_url']}"
-                    )
-
-                if result.get("error"):
-                    console.print(
-                        f"[red]{result['error']}[/red]"
-                    )
-
-            # ---------------------------------------------------------
-            # Tor
-            # ---------------------------------------------------------
-
-            elif choice == "10":
-                with console.status(
-                    "[magenta]Testing Tor SOCKS connectivity...[/magenta]"
-                ):
-                    result = (
-                        check_tor_connection()
-                    )
-
-                if result.get(
-                    "tor_working"
-                ):
-                    console.print(
-                        Panel(
-                            f"[green]Tor connection operational[/green]\n"
-                            f"SOCKS: "
-                            f"{TOR_SOCKS_HOST}:"
-                            f"{TOR_SOCKS_PORT}\n"
-                            f"Exit IP: "
-                            f"[cyan]"
-                            f"{result.get('exit_ip')}"
-                            f"[/cyan]",
-                            title="Tor",
-                            border_style="green",
-                        )
-                    )
-                else:
-                    console.print(
-                        Panel(
-                            f"[red]Tor unavailable[/red]\n"
-                            f"{result.get('error')}",
-                            title="Tor",
-                            border_style="red",
-                        )
-                    )
-
-            # ---------------------------------------------------------
-            # JSON report
-            # ---------------------------------------------------------
-
-            elif choice == "11":
-                target = _prompt(
-                    "Target"
-                )
-
-                if not target:
-                    continue
-
-                with console.status(
-                    "[cyan]Building report...[/cyan]"
-                ):
-                    report = full_recon(
-                        target
-                    )
-
-                _save_report_interactive(
-                    report
-                )
-
-            # ---------------------------------------------------------
-            # Exit
-            # ---------------------------------------------------------
-
-            elif choice == "12":
-                console.print(
-                    "[dim]Leaving Dark Web Intelligence module.[/dim]"
-                )
-                break
-
-        except KeyboardInterrupt:
-            console.print(
-                "\n[yellow]Operation cancelled.[/yellow]"
-            )
-
-        except Exception as exc:
-            console.print(
-                f"[red]Error: "
-                f"{type(exc).__name__}: "
-                f"{exc}[/red]"
-            )
-
-
-# ---------------------------------------------------------------------
-# Backwards compatibility
-# ---------------------------------------------------------------------
-
-
-def darkweb_menu() -> None:
-    return run_darkweb_menu()
-
-
-# ---------------------------------------------------------------------
-# Module entry point
-# ---------------------------------------------------------------------
-
-
-
-# ============== Configuration ==============
 COMMON_PORTS = {
     21: "FTP",
     22: "SSH",
@@ -4292,6 +163,8 @@ BLUE = "\033[94m"
 MAGENTA = "\033[95m"
 RESET = "\033[0m"
 BOLD = "\033[1m"
+
+# ============== Report Manager ==============
 
 # ============== Report Manager ==============
 class ReportManager:
@@ -4393,7 +266,7 @@ def normalize_target(target: str) -> str:
 
 
 def resolve_host(hostname: str) -> str:
-    """Resolve an IP, hostname, host:port, or HTTP(S) URL for legacy IPv4 probes."""
+    """Resolve an IP, hostname, host:port, or HTTP(S) URL to IPv4 or IPv6."""
     target = normalize_target(hostname)
     if not target:
         raise ValueError("Target cannot be empty")
@@ -4422,26 +295,54 @@ def resolve_host(hostname: str) -> str:
         else:
             raise ValueError(f"CIDR network detected: {network}")
     try:
-        return socket.gethostbyname(host)
+        addresses = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        if not addresses:
+            raise socket.gaierror("No address records returned")
+        # Prefer the resolver's first usable address; the scanner selects its socket family.
+        for family, _socktype, _proto, _canonname, sockaddr in addresses:
+            if family in (socket.AF_INET, socket.AF_INET6):
+                return str(ipaddress.ip_address(sockaddr[0]))
+        raise socket.gaierror("No IPv4 or IPv6 address returned")
     except socket.gaierror as exc:
         raise ValueError(f"Cannot resolve target host: {host}") from exc
+
+
+def target_hostname(value: str) -> str:
+    """Extract a host from an IP, hostname, host:port, or HTTP(S) URL."""
+    candidate = str(value or "").strip()
+    if not candidate:
+        raise ValueError("Target cannot be empty")
+    for literal in (candidate, candidate[1:-1] if candidate.startswith("[") and candidate.endswith("]") else candidate):
+        try:
+            return str(ipaddress.ip_address(literal))
+        except ValueError:
+            pass
+    parsed = urllib.parse.urlsplit(candidate if "://" in candidate else f"//{candidate}")
+    if not parsed.hostname:
+        raise ValueError("Target does not contain a valid hostname")
+    return parsed.hostname
+
+
 def reverse_dns(ip: str) -> str:
-    """Reverse DNS lookup"""
+    """Return a hostname string or Unknown when reverse lookup is unavailable."""
     try:
-        return socket.gethostbyaddr(ip)
-    except:
+        return socket.gethostbyaddr(ip)[0]
+    except (OSError, socket.herror, socket.gaierror):
         return "Unknown"
 
 def get_local_ip() -> str:
-    """Get local IP address"""
+    """Return the local IPv4 address selected for the default route."""
+    sock = None
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        local_ip = s.getsockname()
-        s.close()
-        return local_ip
-    except:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2.0)
+        sock.connect(("8.8.8.8", 80))
+        return str(sock.getsockname()[0])
+    except OSError:
         return "127.0.0.1"
+    finally:
+        if sock is not None:
+            sock.close()
 
 def generate_decoys(count: int) -> list:
     """Generate random decoy IP addresses"""
@@ -4458,22 +359,30 @@ def generate_decoys(count: int) -> list:
     return decoys
 
 def grab_banner(ip: str, port: int, timeout: float = 3.0) -> str:
-    """Grab banner from service"""
+    """Read a bounded service banner using the address family returned by the resolver."""
+    tls_ports = {443, 465, 636, 853, 989, 990, 992, 993, 994, 995, 8443, 9443, 10443}
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
-        sock.connect((ip, port))
-        probes = {
-            22: b"SSH-2.0-OpenSSH_8.0\r\n",
-            80: b"HEAD / HTTP/1.0\r\n\r\n",
-            443: b"HEAD / HTTP/1.0\r\n\r\n",
-        }
-        if port in probes:
-            sock.send(probes[port])
-        banner = sock.recv(1024).decode("utf-8", errors="ignore").strip()
-        sock.close()
-        return banner if banner else ""
-    except:
+        with socket.create_connection((ip, port), timeout=timeout) as raw:
+            raw.settimeout(timeout)
+            stream = raw
+            if port in tls_ports:
+                context = ssl.create_default_context()
+                stream = context.wrap_socket(raw, server_hostname=ip)
+            try:
+                probes = {
+                    22: b"SSH-2.0-SpectraScan\r\n",
+                    80: b"HEAD / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                    8080: b"HEAD / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                }
+                probe = probes.get(port)
+                if probe:
+                    stream.sendall(probe)
+                banner = stream.recv(4096).decode("utf-8", errors="replace").strip()
+                return banner[:4096]
+            finally:
+                if stream is not raw:
+                    stream.close()
+    except (OSError, ssl.SSLError, ValueError):
         return ""
 
 def identify_service(banner: str) -> Dict:
@@ -4591,215 +500,403 @@ class SYNScan:
 
 # ============== UDP Scanner ==============
 class UDPScan:
+    """Conservative UDP probes; unsupported services remain open|filtered."""
     __slots__ = ("common_udp_ports",)
-    
+
     def __init__(self):
         self.common_udp_ports = {
-            53: ("DNS", "DNS Query"),
-            67: ("DHCP", "DHCP Server"),
-            68: ("DHCP", "DHCP Client"),
-            69: ("TFTP", "Trivial FTP"),
-            123: ("NTP", "Network Time Protocol"),
-            161: ("SNMP", "Simple Network Management"),
-            162: ("SNMPTRAP", "SNMP Trap"),
-            389: ("LDAP", "Lightweight Directory Access"),
-            500: ("ISAKMP", "Internet Security"),
-            514: ("Syslog", "System Logging"),
-            520: ("RIP", "Routing Information"),
-            1194: ("OpenVPN", "VPN"),
-            1701: ("L2TP", "Layer 2 Tunneling"),
-            1812: ("RADIUS", "Authentication"),
-            1813: ("RADIUS", "Accounting"),
-            4500: ("IPSec", "NAT Traversal"),
+            53: ("DNS", "DNS Query"), 67: ("DHCP", "DHCP Server"),
+            68: ("DHCP", "DHCP Client"), 69: ("TFTP", "Trivial FTP"),
+            123: ("NTP", "Network Time Protocol"), 161: ("SNMP", "Simple Network Management"),
+            162: ("SNMPTRAP", "SNMP Trap"), 389: ("LDAP", "Lightweight Directory Access"),
+            500: ("ISAKMP", "Internet Security"), 514: ("Syslog", "System Logging"),
+            520: ("RIP", "Routing Information"), 1194: ("OpenVPN", "VPN"),
+            1701: ("L2TP", "Layer 2 Tunneling"), 1812: ("RADIUS", "Authentication"),
+            1813: ("RADIUS", "Accounting"), 4500: ("IPSec", "NAT Traversal"),
+            5060: ("SIP", "Session Initiation Protocol"),
         }
 
     def scan(self, target_ip: str, port: int, timeout: float = 3.0) -> Dict:
-        svc_tuple = self.common_udp_ports.get(port, ("unknown", ""))
+        service = self.common_udp_ports.get(port, ("unknown", ""))
         result = {
-            "port": port,
-            "protocol": "udp",
-            "state": "open|filtered",
-            "service": svc_tuple,
-            "info": svc_tuple,
+            "port": port, "protocol": "udp", "state": "open|filtered",
+            "service": service, "info": service, "probe": None,
         }
+        request_id = random.randint(1, 65535)
+        expected_oid = "1.3.6.1.2.1.1.1.0"
+        community = "public"
+        probe = None
+        validator = None
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.settimeout(timeout)
-            probes = {
-                53: b"\x00\x00\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x06google\x03com\x00\x00\x01\x00\x01",
-                161: b"\x30\x00\x00\x00\x02\x01\x00\x04\x06public\xa0\x1f\x02\x01\x00\x02\x01\x00\x30\x14",
-            }
-            sock.sendto(probes.get(port, b"\x00"), (target_ip, port))
-            try:
-                data, _ = sock.recvfrom(1024)
-                result["state"] = "open"
-                result["response"] = data.hex()[:100]
-            except socket.timeout:
-                result["state"] = "open|filtered"
-            sock.close()
-        except socket.error as e:
-            result["state"] = "error"
-            result["error"] = str(e)
+            if port == 53:
+                qname = b"\x07example\x03com\x00"
+                probe = struct.pack(">HHHHHH", request_id, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">HH", 1, 1)
+                result["probe"] = "dns-a-query"
+                validator = lambda data: (
+                    len(data) >= 12 and struct.unpack_from(">H", data, 0)[0] == request_id
+                    and bool(struct.unpack_from(">H", data, 2)[0] & 0x8000)
+                )
+            elif port == 161:
+                probe = SNMPEnumerator._build_get_request(community, expected_oid, request_id)
+                result["probe"] = "snmpv2c-get"
+                validator = lambda data: _parse_snmp_response(
+                    data, expected_oid, request_id, community
+                )
+            elif port == 123:
+                probe = b"\x1b" + b"\x00" * 47  # NTP client mode 3 request.
+                result["probe"] = "ntp-client"
+                validator = lambda data: (
+                    len(data) >= 48 and ((data[0] & 0x07) in (4, 5))
+                )
+            elif port == 5060:
+                probe = SIPEnumerator._request(target_ip, port, "UDP")
+                result["probe"] = "sip-options"
+                validator = _parse_sip_response
+            else:
+                result["observations"] = [
+                    "No protocol-safe probe is configured for this UDP service; silence is inconclusive."
+                ]
+                return result
+
+            family = socket.AF_INET6 if ":" in target_ip else socket.AF_INET
+            with socket.socket(family, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(timeout)
+                sock.sendto(probe, (target_ip, port))
+                data, peer = sock.recvfrom(65535)
+            parsed = validator(data)
+            if parsed is False or parsed is None:
+                raise ValueError("UDP response did not match the probe")
+            result["state"] = "open"
+            result["response"] = data.hex()[:512]
+            result["responder"] = peer[0]
+            if isinstance(parsed, dict):
+                result["protocol_response"] = parsed
+            elif isinstance(parsed, str):
+                result["protocol_response"] = parsed
+            elif port == 123:
+                result["ntp"] = {
+                    "leap": (data[0] >> 6) & 0x03,
+                    "version": (data[0] >> 3) & 0x07,
+                    "mode": data[0] & 0x07,
+                    "stratum": data[1],
+                }
+        except socket.timeout:
+            result["state"] = "open|filtered"
+        except (OSError, ValueError, struct.error) as exc:
+            result["state"] = "error" if isinstance(exc, OSError) else "open|filtered"
+            result["error"] = f"{type(exc).__name__}: {exc}"
         return result
+
 
 # ============== OS Fingerprinting ==============
 class OSFingerprint:
+    """Conservative TTL-based fingerprinting with explicit confidence limits."""
     @staticmethod
     def get_ttl(ip: str) -> Optional[int]:
         try:
-            cmd = (
-                ["ping", "-n", "1", "-w", "100", ip]
-                if sys.platform == "win32"
-                else ["ping", "-c", "1", "-W", "2", ip]
+            if sys.platform == "win32":
+                cmd = ["ping", "-n", "1", "-w", "1500", ip]
+            elif sys.platform == "darwin":
+                cmd = ["ping", "-c", "1", "-W", "1500", ip]
+            else:
+                cmd = ["ping", "-c", "1", "-W", "2", ip]
+            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=3).decode(
+                "utf-8", errors="replace"
             )
-            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL).decode()
-            match = re.search(r"ttl=(\d+)", output, re.IGNORECASE)
+            match = re.search(r"ttl[= ](\d+)", output, re.IGNORECASE)
             return int(match.group(1)) if match else None
-        except:
+        except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
     @staticmethod
     def detect_os(ip: str) -> Dict:
-        result = {"os": "Unknown", "confidence": 0, "ttl": None, "details": []}
+        result = {
+            "os": "Unknown", "confidence": 0, "ttl": None,
+            "details": [], "method": "icmp-ttl-heuristic",
+        }
         ttl = OSFingerprint.get_ttl(ip)
-        if ttl:
-            result["ttl"] = ttl
-            result["details"].append(f"TTL: {ttl}")
-            if ttl <= 64:
-                result["os"] = "Linux/Unix/MacOS"
-                result["confidence"] = 70
-            elif ttl <= 128:
-                result["os"] = "Windows"
-                result["confidence"] = 70
-            else:
-                result["os"] = "Network Device/Unix"
-                result["confidence"] = 50
-        try:
-            start = time.time()
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(3)
-            sock.connect((ip, 80))
-            sock.close()
-            response_time = time.time() - start
-            result["details"].append(f"Response: {response_time*1000:.1f}ms")
-            result["details"].append(
-                "Fast response: Likely Linux/Unix"
-                if response_time < 0.1
-                else "Slow response: Possibly Windows"
-            )
-        except:
-            pass
+        if ttl is None:
+            result["details"].append("No ICMP TTL evidence was available.")
+            return result
+        result["ttl"] = ttl
+        result["details"].append(f"Observed IP TTL: {ttl}")
+        if 1 <= ttl <= 64:
+            result["os"] = "Linux/Unix/macOS (heuristic)"
+            result["confidence"] = 45
+            result["details"].append("The observed TTL is consistent with a common initial TTL of 64.")
+        elif 65 <= ttl <= 128:
+            result["os"] = "Windows (heuristic)"
+            result["confidence"] = 45
+            result["details"].append("The observed TTL is consistent with a common initial TTL of 128.")
+        elif 129 <= ttl <= 255:
+            result["os"] = "Network device / Unix (heuristic)"
+            result["confidence"] = 30
+            result["details"].append("The observed TTL is consistent with a high initial TTL such as 255.")
+        else:
+            result["details"].append("The TTL value is outside expected IP ranges.")
+        result["details"].append(
+            "TTL alone cannot identify an operating system; routing distance and network devices affect this estimate."
+        )
         return result
+
 
 # ============== SSL/TLS Analyzer ==============
 class SSLAnalyzer:
+    """Verified TLS inspection with leaf-certificate and negotiated-suite details."""
     @staticmethod
-    def analyze(ip: str, port: int = 443, timeout: float = 5.0) -> Dict:
+    def _connect_tls(ip: str, port: int, timeout: float, server_hostname: str, context):
+        raw = socket.create_connection((ip, port), timeout=timeout)
+        raw.settimeout(timeout)
+        try:
+            return context.wrap_socket(raw, server_hostname=server_hostname)
+        except Exception:
+            raw.close()
+            raise
+
+    @staticmethod
+    def analyze(
+        ip: str, port: int = 443, timeout: float = 5.0,
+        server_hostname: Optional[str] = None, enumerate_ciphers: bool = False,
+    ) -> Dict:
+        hostname = server_hostname or ip
         result = {
-            "supports_ssl": False,
-            "versions": [],
-            "cipher_suites": [],
-            "certificate": {},
-            "vulnerabilities": [],
-            "grade": "N/A",
+            "target": ip, "port": port, "server_hostname": hostname,
+            "supports_ssl": False, "verified": False, "versions": [],
+            "cipher_suites": [], "negotiated_cipher": None,
+            "certificate": {}, "certificate_chain_count": None,
+            "chain_note": None, "vulnerabilities": [], "errors": [],
+            "observations": [], "grade": "N/A",
         }
         try:
             context = ssl.create_default_context()
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-            with socket.create_connection((ip, port), timeout=timeout) as sock:
-                with context.wrap_socket(sock, server_hostname=ip) as ssock:
-                    result["supports_ssl"] = True
-                    result["versions"] = ssock.version()
-                    if ssock.cipher():
-                        result["certificate"] = {"cipher": ssock.cipher()}
-                    version = ssock.version()
-                    if version in ["SSLv2", "SSLv3"]:
-                        result["vulnerabilities"].append(
-                            f"Deprecated {version} protocol"
-                        )
-                    result["grade"] = (
-                        "A+"
-                        if "TLSv1.3" in str(result["versions"])
-                        else (
-                            "A"
-                            if "TLSv1.2" in str(result["versions"])
-                            else "C" if "TLSv1.0" in str(result["versions"]) else "F"
-                        )
-                    )
-        except:
-            pass
+            with SSLAnalyzer._connect_tls(ip, port, min(max(timeout, 0.2), 10.0), hostname, context) as tls:
+                result["supports_ssl"] = True
+                result["verified"] = True
+                version = tls.version()
+                result["versions"] = [version] if version else []
+                cipher = tls.cipher()
+                if cipher:
+                    result["negotiated_cipher"] = {
+                        "name": cipher[0], "protocol": cipher[1], "bits": cipher[2],
+                    }
+                    result["cipher_suites"] = [cipher[0]]
+                certificate = tls.getpeercert() or {}
+                result["certificate"] = {
+                    "subject": certificate.get("subject", ()),
+                    "issuer": certificate.get("issuer", ()),
+                    "subject_alt_name": certificate.get("subjectAltName", ()),
+                    "not_before": certificate.get("notBefore"),
+                    "not_after": certificate.get("notAfter"),
+                    "serial_number": certificate.get("serialNumber"),
+                    "sha256_fingerprint": hashlib.sha256(
+                        tls.getpeercert(binary_form=True) or b""
+                    ).hexdigest(),
+                }
+                not_after = certificate.get("notAfter")
+                if not_after:
+                    try:
+                        expiry_epoch = ssl.cert_time_to_seconds(not_after)
+                        days_remaining = int((expiry_epoch - time.time()) // 86400)
+                        result["certificate"]["days_until_expiry"] = days_remaining
+                        if days_remaining < 0:
+                            result["vulnerabilities"].append({
+                                "name": "TLS certificate is expired",
+                                "severity": "HIGH", "cve": "N/A",
+                            })
+                        elif days_remaining <= 30:
+                            result["observations"].append(
+                                f"TLS certificate expires in {days_remaining} days."
+                            )
+                    except (ValueError, OverflowError):
+                        result["observations"].append("Certificate expiry date could not be parsed.")
+
+                chain_getter = getattr(tls, "get_verified_chain", None)
+                if callable(chain_getter):
+                    try:
+                        chain = chain_getter()
+                        result["certificate_chain_count"] = len(chain) if chain is not None else 0
+                    except Exception:
+                        result["chain_note"] = "The TLS runtime did not expose the verified certificate chain."
+                else:
+                    result["certificate_chain_count"] = 1
+                    result["chain_note"] = "This Python/OpenSSL runtime exposes the verified leaf certificate only."
+        except ssl.SSLCertVerificationError as exc:
+            result["supports_ssl"] = True
+            result["verified"] = False
+            result["errors"].append({
+                "category": "certificate_verification_failed",
+                "message": str(exc)[:300],
+            })
+        except (OSError, ssl.SSLError, ValueError) as exc:
+            result["errors"].append({
+                "category": "tls_handshake_failed",
+                "message": f"{type(exc).__name__}: {exc}",
+            })
+
+        # Probe each current TLS protocol version independently; certificate
+        # verification remains enabled for every handshake.
+        if result["supports_ssl"]:
+            for version_name in ("TLSv1_2", "TLSv1_3"):
+                version_value = getattr(ssl.TLSVersion, version_name, None)
+                if version_value is None:
+                    continue
+                try:
+                    probe_context = ssl.create_default_context()
+                    probe_context.minimum_version = version_value
+                    probe_context.maximum_version = version_value
+                    with SSLAnalyzer._connect_tls(
+                        ip, port, min(max(timeout, 0.2), 2.0), hostname, probe_context
+                    ) as probe_tls:
+                        negotiated = probe_tls.version()
+                        if negotiated and negotiated not in result["versions"]:
+                            result["versions"].append(negotiated)
+                        if probe_tls.cipher():
+                            name = probe_tls.cipher()[0]
+                            if name not in result["cipher_suites"]:
+                                result["cipher_suites"].append(name)
+                except (OSError, ssl.SSLError, ValueError):
+                    continue
+
+        if enumerate_ciphers and result["supports_ssl"]:
+            candidate_context = ssl.create_default_context()
+            candidates = [
+                cipher["name"] for cipher in candidate_context.get_ciphers()
+                if cipher.get("protocol") == "TLSv1.2"
+            ][:8]
+            for cipher_name in candidates:
+                try:
+                    cipher_context = ssl.create_default_context()
+                    cipher_context.minimum_version = ssl.TLSVersion.TLSv1_2
+                    cipher_context.maximum_version = ssl.TLSVersion.TLSv1_2
+                    cipher_context.set_ciphers(cipher_name)
+                    with SSLAnalyzer._connect_tls(
+                        ip, port, min(max(timeout, 0.2), 1.0), hostname, cipher_context
+                    ) as cipher_tls:
+                        selected = cipher_tls.cipher()
+                        if selected and selected[0] not in result["cipher_suites"]:
+                            result["cipher_suites"].append(selected[0])
+                except (OSError, ssl.SSLError, ValueError):
+                    continue
+
+        if "TLSv1.3" in result["versions"]:
+            result["grade"] = "A"
+        elif "TLSv1.2" in result["versions"]:
+            result["grade"] = "B"
+        elif result["supports_ssl"]:
+            result["grade"] = "C"
+            result["vulnerabilities"].append({
+                "name": "Legacy TLS protocol negotiated",
+                "severity": "MEDIUM", "cve": "N/A",
+            })
+        if result["supports_ssl"] and not result["verified"]:
+            result["grade"] = "F"
         return result
+
 
 # ============== HTTP Enumerator ==============
 class HTTPEnumerator:
+    """HTTP metadata and safe-method/path discovery (GET, HEAD and OPTIONS only)."""
+    HTTP_PATHS = (
+        "admin", "login", "dashboard", "api", "api/v1", "health",
+        "robots.txt", "sitemap.xml", ".well-known/security.txt",
+        "backup", "uploads", "static", "assets", "docs", "status",
+    )
+    SECURITY_HEADERS = (
+        "Strict-Transport-Security", "Content-Security-Policy",
+        "X-Frame-Options", "X-Content-Type-Options",
+        "Referrer-Policy", "Permissions-Policy",
+    )
+
     @staticmethod
-    def get_headers(ip: str, port: int = 80, use_ssl: bool = False) -> Dict:
+    def _url(ip: str, port: int, use_ssl: bool = False, path: str = "/") -> str:
+        scheme = "https" if use_ssl else "http"
+        host = f"[{ip}]" if ":" in ip and not ip.startswith("[") else ip
+        return f"{scheme}://{host}:{port}{path if path.startswith('/') else '/' + path}"
+
+    @staticmethod
+    def get_headers(
+        ip: str, port: int = 80, use_ssl: bool = False, timeout: float = 5.0
+    ) -> Dict:
+        import requests
         result = {
-            "server": "Unknown",
-            "content_type": None,
-            "security_headers": {},
-            "methods": [],
-            "status_code": None,
+            "server": "Unknown", "content_type": None,
+            "security_headers": {}, "methods": [], "allow_header": [],
+            "status_code": None, "final_url": None, "error": None,
         }
-        protocol = "https" if use_ssl else "http"
-        url = f"{protocol}://{ip}:{port}/"
         try:
-            req = Request(url, method="GET")
-            req.add_header("User-Agent", "Mozilla/5.0 (Port Scanner)")
-            with urlopen(req, timeout=5) as response:
-                result["status_code"] = response.status
+            response = requests.get(
+                HTTPEnumerator._url(ip, port, use_ssl), timeout=timeout,
+                allow_redirects=False, verify=True, stream=True,
+                headers={"User-Agent": "SpectraScan/2.4.0"},
+            )
+            try:
+                result["status_code"] = response.status_code
+                result["final_url"] = response.url
                 result["server"] = response.headers.get("Server", "Unknown")
                 result["content_type"] = response.headers.get("Content-Type")
                 result["security_headers"] = {
-                    "X-Frame-Options": response.headers.get("X-Frame-Options"),
-                    "X-Content-Type": response.headers.get("X-Content-Type-Options"),
-                    "CSP": response.headers.get("Content-Security-Policy"),
-                    "HSTS": response.headers.get("Strict-Transport-Security"),
+                    name: response.headers.get(name) for name in HTTPEnumerator.SECURITY_HEADERS
                 }
-        except:
-            pass
+                result["allow_header"] = [
+                    value.strip().upper() for value in response.headers.get("Allow", "").split(",")
+                    if value.strip()
+                ]
+            finally:
+                response.close()
+            result["methods"] = HTTPEnumerator.check_methods(ip, port, use_ssl, timeout)
+        except requests.RequestException as exc:
+            result["error"] = f"{type(exc).__name__}: {exc}"
         return result
 
     @staticmethod
-    def check_methods(ip: str, port: int = 80, use_ssl: bool = False) -> List[str]:
-        methods = []
-        protocol = "https" if use_ssl else "http"
-        url = f"{protocol}://{ip}:{port}/"
-        http_methods = ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"]
-        for method in http_methods:
+    def check_methods(
+        ip: str, port: int = 80, use_ssl: bool = False, timeout: float = 3.0
+    ) -> List[str]:
+        import requests
+        supported = []
+        url = HTTPEnumerator._url(ip, port, use_ssl)
+        for method in ("GET", "HEAD", "OPTIONS"):
             try:
-                req = Request(url, method=method)
-                req.add_header("User-Agent", "Port Scanner")
-                with urlopen(req, timeout=3) as response:
-                    if response.status and response.status < 400:
-                        methods.append(method)
-            except:
-                pass
-        return methods
+                response = requests.request(
+                    method, url, timeout=timeout, allow_redirects=False,
+                    verify=True, stream=True,
+                    headers={"User-Agent": "SpectraScan/2.4.0"},
+                )
+                try:
+                    if response.status_code not in {405, 501}:
+                        supported.append(method)
+                finally:
+                    response.close()
+            except requests.RequestException:
+                continue
+        return supported
 
     @staticmethod
-    def enumerate_paths(ip: str, port: int = 80, use_ssl: bool = False) -> List[Dict]:
+    def enumerate_paths(
+        ip: str, port: int = 80, use_ssl: bool = False,
+        paths: Optional[List[str]] = None, timeout: float = 3.0,
+    ) -> List[Dict]:
+        import requests
         found = []
-        protocol = "https" if use_ssl else "http"
-        for path in HTTP_PATHS:
-            url = f"{protocol}://{ip}:{port}{path}"
+        for path in paths or HTTPEnumerator.HTTP_PATHS:
             try:
-                req = Request(url, method="GET")
-                req.add_header("User-Agent", "Port Scanner")
-                with urlopen(req, timeout=3) as response:
-                    found.append(
-                        {
-                            "path": path,
-                            "status": response.status,
+                response = requests.get(
+                    HTTPEnumerator._url(ip, port, use_ssl, path),
+                    timeout=timeout, allow_redirects=False, verify=True, stream=True,
+                    headers={"User-Agent": "SpectraScan/2.4.0"},
+                )
+                try:
+                    if response.status_code in {200, 201, 202, 204, 301, 302, 307, 308, 401, 403}:
+                        found.append({
+                            "path": path, "status": response.status_code,
                             "size": response.headers.get("Content-Length", "Unknown"),
-                        }
-                    )
-            except HTTPError as e:
-                found.append({"path": path, "status": e.code, "size": 0})
-            except:
-                pass
+                        })
+                finally:
+                    response.close()
+            except requests.RequestException:
+                continue
         return found
+
 
 # ============== DNS Enumerator ==============
 class DNSEnumerator:
@@ -4902,147 +999,188 @@ class ServiceEnumerator:
 
 # ============== Firewall Detector ==============
 class FirewallDetector:
+    """Collect ICMP/TCP reachability evidence without claiming firewall certainty."""
     @staticmethod
-    def detect(ip: str, port: int = 80) -> Dict:
-        result = {"has_firewall": "Unknown", "evidence": [], "stealth_score": 0}
+    def detect(ip: str, port: int = 80, timeout: float = 2.0) -> Dict:
+        result = {
+            "has_firewall": "Unknown", "evidence": [],
+            "icmp_reachable": None, "tcp_reachable": None,
+            "assessment": "indeterminate",
+        }
         try:
             if sys.platform == "win32":
-                cmd = ["ping", "-n", "1", "-w", "100", ip]
+                cmd = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), ip]
+            elif sys.platform == "darwin":
+                cmd = ["ping", "-c", "1", "-W", str(int(timeout * 1000)), ip]
             else:
-                cmd = ["ping", "-c", "1", "-W", "1", ip]
-            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL).decode()
-            if "TTL=" in output or "ttl=" in output:
-                result["evidence"].append("Host responds to ICMP")
-            else:
-                result["evidence"].append("No ICMP response - possible firewall")
-                result["stealth_score"] += 30
-        except:
-            result["evidence"].append("ICMP blocked - likely firewall")
-            result["stealth_score"] += 40
+                cmd = ["ping", "-c", "1", "-W", str(max(1, int(timeout))), ip]
+            proc = subprocess.run(cmd, capture_output=True, timeout=timeout + 1, check=False)
+            result["icmp_reachable"] = proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            result["evidence"].append("ICMP probe was unavailable on this platform.")
+        if result["icmp_reachable"] is True:
+            result["evidence"].append("The target responded to ICMP echo.")
+        elif result["icmp_reachable"] is False:
+            result["evidence"].append("No ICMP echo response was observed; filtering and host policy are both possible.")
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(3)
-            sock.connect((ip, port))
-            sock.close()
-            result["evidence"].append("TCP connection successful")
-        except:
-            result["evidence"].append("TCP connection blocked")
-            result["stealth_score"] += 20
-        if result["stealth_score"] >= 50:
-            result["has_firewall"] = "Likely"
-        elif result["stealth_score"] >= 30:
+            with socket.create_connection((ip, port), timeout=timeout):
+                result["tcp_reachable"] = True
+                result["evidence"].append(f"TCP connection to port {port} succeeded.")
+        except OSError:
+            result["tcp_reachable"] = False
+            result["evidence"].append(f"TCP connection to port {port} did not succeed.")
+        if result["icmp_reachable"] is False and result["tcp_reachable"] is True:
+            result["assessment"] = "possible_icmp_filtering"
             result["has_firewall"] = "Possible"
+        elif result["icmp_reachable"] is True and result["tcp_reachable"] is True:
+            result["assessment"] = "no_filtering_observed"
+            result["has_firewall"] = "No evidence"
         else:
-            result["has_firewall"] = "Unlikely"
+            result["assessment"] = "indeterminate"
+        result["evidence"].append(
+            "These reachability checks cannot determine whether a firewall is present or identify its policy."
+        )
         return result
+
 
 # ============== Ping Sweep ==============
 class PingSweep:
+    """Bounded cross-platform ICMP sweep; only responsive hosts are returned."""
     @staticmethod
-    def sweep(network: str, timeout: float = 1.0) -> List[Dict]:
-        hosts = []
+    def sweep(
+        network: str, timeout: float = 1.0,
+        max_hosts: int = 4096, workers: int = 64,
+    ) -> List[Dict]:
         try:
             net = ipaddress.ip_network(network, strict=False)
-            print(f"{CYAN}[*] Scanning {network} for live hosts...")
-            def ping_host(ip):
-                try:
-                    cmd = (
-                        ["ping", "-n", "1", "-w", str(int(timeout * 1000)), str(ip)]
-                        if sys.platform == "win32"
-                        else ["ping", "-c", "1", "-W", str(int(timeout)), str(ip)]
-                    )
-                    result = subprocess.run(
-                        cmd, capture_output=True, timeout=timeout + 1
-                    )
-                    if result.returncode == 0:
-                        return {"ip": str(ip), "alive": True}
-                except:
-                    pass
-                return {"ip": str(ip), "alive": False}
-            if net.num_addresses > 4096:
-                raise ValueError(f"Network contains {net.num_addresses} addresses; the ping-sweep hard limit is 4096.")
-            if net.num_addresses > 256 and not Confirm.ask(f"Scan {net.num_addresses} addresses?", default=False):
-                print(f"{YELLOW}[*] Ping sweep cancelled.{RESET}")
-                return hosts
-            with concurrent.futures.ThreadPoolExecutor(max_workers=50) as executor:
-                iterator = iter(net.hosts())
-                pending = set()
-                for _ in range(min(100, net.num_addresses)):
-                    try:
-                        pending.add(executor.submit(ping_host, next(iterator)))
-                    except StopIteration:
-                        break
-                while pending:
-                    done, pending = concurrent.futures.wait(pending, return_when=concurrent.futures.FIRST_COMPLETED)
-                    for future in done:
-                        res = future.result()
-                        if res["alive"]:
-                            hosts.append(res)
-                            print(f"{GREEN}[+] Host found: {res['ip']}{RESET}")
-                        try:
-                            pending.add(executor.submit(ping_host, next(iterator)))
-                        except StopIteration:
-                            pass
-        except Exception as e:
-            print(f"{RED}[-] Error: {e}{RESET}")
-        return hosts
+        except ValueError as exc:
+            raise ValueError(f"Invalid network: {exc}") from exc
+        if not math.isfinite(float(timeout)) or not 0.1 <= float(timeout) <= 10:
+            raise ValueError("timeout must be between 0.1 and 10 seconds")
+        if isinstance(max_hosts, bool) or not 1 <= int(max_hosts) <= 65536:
+            raise ValueError("max_hosts must be between 1 and 65536")
+        if isinstance(workers, bool) or not 1 <= int(workers) <= 128:
+            raise ValueError("workers must be between 1 and 128")
+        if net.num_addresses > int(max_hosts):
+            raise ValueError(
+                f"Network contains {net.num_addresses} addresses; configured maximum is {max_hosts}."
+            )
+
+        def ping_host(address):
+            try:
+                if sys.platform == "win32":
+                    cmd = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), str(address)]
+                elif sys.platform == "darwin":
+                    cmd = ["ping", "-c", "1", "-W", str(int(timeout * 1000)), str(address)]
+                else:
+                    cmd = ["ping", "-c", "1", "-W", str(max(1, int(timeout))), str(address)]
+                proc = subprocess.run(
+                    cmd, capture_output=True, timeout=timeout + 1, check=False
+                )
+                return {"ip": str(address), "alive": proc.returncode == 0}
+            except (OSError, subprocess.SubprocessError):
+                return {"ip": str(address), "alive": False}
+
+        addresses = list(net.hosts())
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=min(int(workers), max(1, len(addresses)))
+        ) as executor:
+            rows = list(executor.map(ping_host, addresses))
+        return [row for row in rows if row["alive"]]
+
 
 # ============== ARP Scanner ==============
 class ARPScanner:
+    """Read the local ARP/neighbor cache with platform-independent command lookup."""
     @staticmethod
     def scan(network: str) -> List[Dict]:
-        hosts = []
         try:
-            try:
-                network_obj = ipaddress.ip_network(network, strict=False)
-            except ValueError:
-                network_obj = None
-
-            cmd = ["arp", "-a"] if sys.platform == "win32" else ["arp", "-a", "-n"]
-            output = subprocess.check_output(cmd, stderr=subprocess.DEVNULL).decode(errors="replace")
-            for line in output.splitlines():
-                match = re.search(
-                    r"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f:-]+)\s+(\w+)",
-                    line,
-                    re.IGNORECASE,
-                )
+            network_obj = ipaddress.ip_network(network, strict=False)
+        except ValueError as exc:
+            raise ValueError(f"Invalid network: {exc}") from exc
+        if network_obj.version != 4:
+            raise ValueError("ARP cache scanning is IPv4-only; use an IPv4 CIDR")
+        executable = shutil.which("arp")
+        if executable:
+            cmd = [executable, "-a"] if sys.platform == "win32" else [executable, "-an"]
+        elif sys.platform.startswith("linux") and shutil.which("ip"):
+            cmd = [shutil.which("ip"), "neigh", "show"]
+        else:
+            raise RuntimeError("No supported ARP/neighbor-cache command was found")
+        try:
+            output = subprocess.check_output(
+                cmd, stderr=subprocess.DEVNULL, text=True, timeout=5
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"ARP cache query failed: {type(exc).__name__}") from exc
+        results = []
+        patterns = (
+            re.compile(r"(?P<ip>\d{1,3}(?:\.\d{1,3}){3})\s+(?P<mac>[0-9a-f:-]{11,})\s+(?P<state>\w+)", re.I),
+            re.compile(r"\((?P<ip>\d{1,3}(?:\.\d{1,3}){3})\)\s+at\s+(?P<mac>[0-9a-f:]{11,})", re.I),
+            re.compile(r"(?P<ip>\d{1,3}(?:\.\d{1,3}){3})\s+dev\s+\S+\s+lladdr\s+(?P<mac>[0-9a-f:]{11,})", re.I),
+        )
+        seen = set()
+        for line in output.splitlines():
+            for pattern in patterns:
+                match = pattern.search(line)
                 if not match:
                     continue
-                ip, mac, iface = match.groups()
-                if network_obj is not None:
-                    try:
-                        if ipaddress.ip_address(ip) not in network_obj:
-                            continue
-                    except ValueError:
-                        continue
-                elif not ip.startswith(".".join(network.split(".")[:3]) + "."):
-                    continue
-                hosts.append({"ip": ip, "mac": mac, "interface": iface})
-        except Exception as exc:
-            print(f"{RED}[-] ARP scan error: {type(exc).__name__}{RESET}")
-        return hosts
+                ip = match.group("ip")
+                try:
+                    if ipaddress.ip_address(ip) not in network_obj:
+                        break
+                except ValueError:
+                    break
+                mac = match.group("mac")
+                if ip not in seen:
+                    seen.add(ip)
+                    results.append({"ip": ip, "mac": mac, "state": match.groupdict().get("state")})
+                break
+        return sorted(results, key=lambda row: ipaddress.ip_address(row["ip"]))
+
 
 # ============== Traceroute ==============
-def traceroute(target: str, max_hops: int = 30) -> List[Dict]:
-    hops = []
-    print(f"{CYAN}[*] Traceroute to {target}...")
-    for ttl in range(1, max_hops + 1):
-        try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.settimeout(2.0)
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
-            sock.sendto(b"traceroute", (target, 33434 + ttl))
-            data, addr = sock.recvfrom(512)
-            hop_ip = addr if isinstance(addr, tuple) else addr
-            hops.append({"ttl": ttl, "ip": hop_ip, "hostname": reverse_dns(hop_ip)})
-            sock.close()
-            if hop_ip == target:
-                break
-        except socket.timeout:
-            hops.append({"ttl": ttl, "ip": "*", "hostname": "Timeout"})
-        except:
-            break
+def traceroute(target: str, max_hops: int = 30, timeout: float = 2.0) -> List[Dict]:
+    """Trace IPv4/IPv6 hops with raw ICMP receive sockets and normalized peer IPs."""
+    if isinstance(max_hops, bool) or not 1 <= int(max_hops) <= 64:
+        raise ValueError("max_hops must be between 1 and 64")
+    if not math.isfinite(float(timeout)) or not 0.1 <= float(timeout) <= 10:
+        raise ValueError("timeout must be between 0.1 and 10 seconds")
+    try:
+        info = socket.getaddrinfo(target, None, type=socket.SOCK_DGRAM)[0]
+    except OSError as exc:
+        return [{"ttl": 0, "ip": None, "error": f"DNS resolution failed: {type(exc).__name__}"}]
+    family, destination = info[0], info[4][0]
+    protocol = socket.IPPROTO_ICMP if family == socket.AF_INET else socket.IPPROTO_ICMPV6
+    ttl_option = socket.IP_TTL if family == socket.AF_INET else socket.IPV6_UNICAST_HOPS
+    destination_port = 33434
+    hops: List[Dict] = []
+    try:
+        with socket.socket(family, socket.SOCK_RAW, protocol) as receiver, socket.socket(
+            family, socket.SOCK_DGRAM, socket.IPPROTO_UDP
+        ) as sender:
+            receiver.settimeout(timeout)
+            for ttl in range(1, int(max_hops) + 1):
+                sender.setsockopt(socket.IPPROTO_IP if family == socket.AF_INET else socket.IPPROTO_IPV6, ttl_option, ttl)
+                try:
+                    sender.sendto(b"SpectraScan-traceroute", (destination, destination_port + ttl))
+                    packet, address = receiver.recvfrom(2048)
+                    hop_ip = address[0] if isinstance(address, tuple) else str(address)
+                    hops.append({
+                        "ttl": ttl, "ip": hop_ip,
+                        "hostname": None,
+                        "destination_reached": ipaddress.ip_address(hop_ip) == ipaddress.ip_address(destination),
+                    })
+                    if hops[-1]["destination_reached"]:
+                        break
+                except socket.timeout:
+                    hops.append({"ttl": ttl, "ip": "*", "hostname": "Timeout", "destination_reached": False})
+    except PermissionError:
+        return [{"ttl": 0, "ip": None, "error": "Traceroute requires permission to create raw ICMP sockets."}]
+    except OSError as exc:
+        return [{"ttl": 0, "ip": None, "error": f"{type(exc).__name__}: {exc}"}]
     return hops
+
 
 # ============== Main Port Scanner ==============
 class PortScanner:
@@ -5055,6 +1193,8 @@ class PortScanner:
         "ports",
         "decoys",
         "check_vulns",
+        "http_enum",
+        "tls_scan",
         "rate_limit",
         "resolved_ip",
         "results",
@@ -5073,6 +1213,8 @@ class PortScanner:
         self.ports = kwargs.get("ports", list(COMMON_PORTS.keys()))
         self.decoys = kwargs.get("decoys", [])
         self.check_vulns = kwargs.get("check_vulns", False)
+        self.http_enum = bool(kwargs.get("http_enum", False))
+        self.tls_scan = bool(kwargs.get("tls_scan", False))
         self.rate_limit = kwargs.get("rate_limit", 0)
         self.resolved_ip = None
         self.results = []
@@ -5105,6 +1247,37 @@ class PortScanner:
             print(f"{YELLOW}[*] Rate Limit: {self.rate_limit} pps")
         print(f"{CYAN}{'='*60}{RESET}\n")
 
+    def _enrich_open_result(self, result: Dict) -> None:
+        """Attach requested HTTP/TLS evidence to an open TCP port."""
+        port = int(result["port"])
+        try:
+            parsed = urllib.parse.urlsplit(
+                self.target if "://" in self.target else f"//{self.target}"
+            )
+            server_hostname = parsed.hostname or self.target
+        except ValueError:
+            server_hostname = self.resolved_ip or self.target
+
+        if self.http_enum and port in {80, 443, 8000, 8080, 8081, 8443, 8888, 9443}:
+            use_ssl = port in {443, 8443, 9443}
+            http_result = HTTPEnumerator.get_headers(
+                self.resolved_ip, port, use_ssl=use_ssl, timeout=min(self.timeout, 5.0)
+            )
+            http_result["paths"] = HTTPEnumerator.enumerate_paths(
+                self.resolved_ip, port, use_ssl=use_ssl, timeout=min(self.timeout, 3.0)
+            )
+            result["http"] = http_result
+
+        tls_ports = {
+            443, 465, 636, 853, 989, 990, 992, 993, 994, 995,
+            8443, 9443, 10443,
+        }
+        if self.tls_scan and port in tls_ports:
+            result["tls"] = SSLAnalyzer.analyze(
+                self.resolved_ip, port, timeout=min(self.timeout, 5.0),
+                server_hostname=server_hostname, enumerate_ciphers=True,
+            )
+
     def scan_port(self, port: int) -> Dict:
         if self.rate_limiter:
             self.rate_limiter.wait()
@@ -5135,6 +1308,7 @@ class PortScanner:
                     result["vulnerabilities"] = check_vulnerabilities(port, service_value, result["banner"])
                     with self.result_lock:
                         self.vulnerabilities.extend(result["vulnerabilities"])
+                self._enrich_open_result(result)
             return result
         result = {
             "port": port, "protocol": "tcp", "state": "closed",
@@ -5144,15 +1318,19 @@ class PortScanner:
         }
         sock = None
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            family = socket.AF_INET6 if ipaddress.ip_address(self.resolved_ip).version == 6 else socket.AF_INET
+            sock = socket.socket(family, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
-            if sock.connect_ex((self.resolved_ip, port)) == 0:
+            address = (self.resolved_ip, port, 0, 0) if family == socket.AF_INET6 else (self.resolved_ip, port)
+            if sock.connect_ex(address) == 0:
                 result["state"] = "open"
                 result["banner"] = grab_banner(self.resolved_ip, port, self.timeout)
                 result["version_info"] = identify_service(result["banner"])
                 if self.check_vulns:
                     result["vulnerabilities"] = check_vulnerabilities(port, result["service"], result["banner"])
-                    self.vulnerabilities.extend(result["vulnerabilities"])
+                    with self.result_lock:
+                        self.vulnerabilities.extend(result["vulnerabilities"])
+                self._enrich_open_result(result)
         except socket.timeout:
             result["state"] = "filtered"
         except OSError as exc:
@@ -5271,6 +1449,8 @@ class PortScanner:
             "duration": (time.time() - self.start_time) if self.start_time else 0.0,
             "open_ports": self.results,
             "vulnerabilities": self.vulnerabilities,
+            "http_enumeration_enabled": self.http_enum,
+            "tls_analysis_enabled": self.tls_scan,
         }
 
     def export_json(self, filename: str):
@@ -5556,7 +1736,7 @@ class DomainScanner:
     security headers, technology/CDN hints, robots.txt, sitemap and scoring.
     """
 
-    VERSION = "2.0.0"
+    VERSION = "2.4.0"
     HTTP_TIMEOUT = 12
     DNS_TIMEOUT = 4
     CT_TIMEOUT = 20
@@ -6149,33 +2329,35 @@ class IPScanner:
 
 # ============== Phone Scanner ==============
 class PhoneScanner:
-    """Integrates SpectraScan Phone Scanner features"""
+    """Run the provider-backed phone lookup and propagate its real outcome."""
     @staticmethod
-    def scan(phone: str, report_manager: ReportManager):
+    def scan(phone: str, report_manager: ReportManager) -> bool:
         report_manager.write(f"\nScan of {phone}\n")
         report_manager.write("Gathering Information...")
         report_manager.write(f"\n[*] PHONE {phone}")
         report_manager.write("-------------------------------------------------------------------------------")
-
-        # Uses the external python script from the original codebase
         script_path = os.path.join(os.path.dirname(__file__), "modules", "phone_locator.py")
-        if os.path.exists(script_path):
-            try:
-                result = subprocess.run(
-                    [sys.executable, script_path, phone],
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
+        if not os.path.isfile(script_path):
+            report_manager.write("Phone lookup module not found.")
+            return False
+        try:
+            result = subprocess.run(
+                [sys.executable, script_path, phone],
+                capture_output=True, text=True, timeout=60, check=False,
+            )
+            if result.stdout:
                 report_manager.write(result.stdout)
-                if result.stderr:
-                    report_manager.write(f"Stderr: {result.stderr}")
-            except Exception as e:
-                report_manager.write(f"Error running phone scanner: {e}")
-        else:
-            report_manager.write("Phone scanner module not found (modules/phone_scanner.py).")
+            if result.stderr:
+                report_manager.write(result.stderr[:1500])
+            if result.returncode != 0:
+                report_manager.write(f"Phone lookup failed (exit code {result.returncode}).")
+                return False
+            report_manager.write("\n[*] DONE")
+            return True
+        except (OSError, subprocess.SubprocessError) as exc:
+            report_manager.write(f"Phone lookup failed: {type(exc).__name__}")
+            return False
 
-        report_manager.write("\n[*] DONE")
 
 # ============== Email Scanner ==============
 class EmailScanner:
@@ -6222,35 +2404,37 @@ class EmailScanner:
 
 # ============== Image Scanner ==============
 class ImageScanner:
-    """Integrates SpectraScan Image EXIF Scanner features"""
+    """Cross-platform image metadata extraction through tools found on PATH."""
     @staticmethod
     def scan(image_path: str, report_manager: ReportManager):
         report_manager.write(f"\nEXIF data from: {image_path}")
-        if not os.path.exists(image_path):
+        if not os.path.isfile(image_path):
             report_manager.write(f"[-] File not found: {image_path}")
             report_manager.write("\n[*] DONE")
-            return
+            return False
+        tool = shutil.which("exiv2") or shutil.which("exiftool")
+        if not tool:
+            report_manager.write("No EXIF tool found on PATH (install exiv2 or exiftool).")
+            report_manager.write("\n[*] DONE")
+            return False
         try:
-            # Try exiv2 first, then exiftool
-            exiv2_path = "/usr/bin/exiv2" if sys.platform != "win32" else r"C:\Program Files\exiv2\exiv2.exe"
-            exiftool_path = "/usr/bin/exiftool" if sys.platform != "win32" else r"C:\Windows\exiftool.exe"
-            if os.path.exists(exiv2_path):
-                result = subprocess.run(
-                    ["exiv2", image_path], capture_output=True, text=True, timeout=30
-                )
-                report_manager.write(result.stdout)
-            elif os.path.exists(exiftool_path):
-                result = subprocess.run(
-                    ["exiftool", image_path], capture_output=True, text=True, timeout=30
-                )
-                report_manager.write(result.stdout)
-            else:
-                report_manager.write("No EXIF tool found (exiv2 or exiftool required).")
-        except FileNotFoundError:
-            report_manager.write("No EXIF tool found (exiv2 or exiftool required).")
-        except Exception as e:
-            report_manager.write(f"Error reading EXIF: {e}")
-        report_manager.write("\n[*] DONE")
+            command = [tool, image_path] if os.path.basename(tool).lower().startswith("exiv2") else [tool, "-json", image_path]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+            if result.returncode != 0:
+                report_manager.write(f"Metadata tool failed with exit code {result.returncode}.")
+                if result.stderr:
+                    report_manager.write(result.stderr[:1000])
+                return False
+            report_manager.write(result.stdout or "No metadata fields were returned.")
+            if result.stderr:
+                report_manager.write(result.stderr[:1000])
+            report_manager.write("\n[*] DONE")
+            return True
+        except (OSError, subprocess.SubprocessError) as exc:
+            report_manager.write(f"Error reading metadata: {type(exc).__name__}")
+            report_manager.write("\n[*] DONE")
+            return False
+
 
 # ============== Link Scanner ==============
 class LinkScanner:
@@ -6724,6 +2908,7 @@ def _cli_parser():
         description="SpectraScan — authorized network reconnaissance and reporting",
         allow_abbrev=False,
     )
+    parser.add_argument("--version", action="version", version="SpectraScan 2.4.0")
     targets = parser.add_mutually_exclusive_group(required=False)
     targets.add_argument("-t", "--target", help="IP address, hostname, URL, or CIDR network")
     targets.add_argument("-d", "--domain", help="Run passive-first domain intelligence")
@@ -6742,8 +2927,18 @@ def _cli_parser():
     parser.add_argument("--vuln-scan", action="store_true", help="Enable built-in service/port vulnerability heuristics")
     parser.add_argument("--cve-correlate", action="store_true", help="Query NVD for version/CPE correlation on a bounded number of detected services") 
     parser.add_argument("--max-cve-lookups", type=int, default=3, help="Maximum distinct product/version NVD lookups (1-20)")
-    parser.add_argument("--os-detect", action="store_true", help="Record TTL-based OS fingerprint evidence")
-    parser.add_argument("--web-enum", action="store_true", help="Enumerate web paths using --wordlist")
+    parser.add_argument("--os-detect", action="store_true", help="Collect conservative OS fingerprint evidence")
+    parser.add_argument("--http-enum", action="store_true", help="Collect HTTP headers, safe methods and common paths on open web ports")
+    parser.add_argument("--tls-scan", action="store_true", help="Inspect verified TLS versions, certificate details and cipher suites")
+    parser.add_argument("--web-enum", action="store_true", help="Run bounded recursive web path enumeration using --wordlist")
+    parser.add_argument("--web-recursive-depth", type=int, default=1, help="Maximum web-enumeration recursion depth (0-5)")
+    parser.add_argument("--web-request-rate", type=float, default=10.0, help="Maximum web-enumeration request rate per second (0.1-100)")
+    parser.add_argument("--web-max-paths", type=int, default=2000, help="Maximum total web paths to request (1-10000)")
+    parser.add_argument("--web-threads", type=int, default=20, help="Web-enumeration workers (1-64)")
+    parser.add_argument("--ping-sweep", action="store_true", help="Ping-sweep a CIDR using --target")
+    parser.add_argument("--arp-scan", action="store_true", help="Read the local ARP cache for an IPv4 CIDR using --target")
+    parser.add_argument("--traceroute", action="store_true", help="Trace network hops to --target (raw ICMP privileges may be required)")
+    parser.add_argument("--firewall-check", action="store_true", help="Collect ICMP/TCP reachability evidence for --target")
     parser.add_argument("--wordlist", help="Wordlist for --web-enum")
     parser.add_argument("-l", "--links", action="store_true", help="Collect links for a domain target")
     parser.add_argument("--shodan", action="store_true", help="Request Shodan enrichment (requires -i/--ip and SHODAN_API_KEY)")
@@ -6891,7 +3086,9 @@ def main(argv: Optional[List[str]] = None):
         port_options = (
             option_was_provided("-p", "--ports", "-T", "--timing", "--timeout",
                                 "--async-scan", "--async-concurrency", "--async-timeout",
-                                "--scan-type", "--vuln-scan", "--cve-correlate", "--max-cve-lookups", "--os-detect", "--web-enum",
+                                "--scan-type", "--vuln-scan", "--cve-correlate", "--max-cve-lookups", "--os-detect",
+                                "--http-enum", "--tls-scan", "--web-enum", "--web-recursive-depth",
+                                "--web-request-rate", "--web-max-paths", "--web-threads",
                                 "--max-targets", "--exclude")
         )
         non_port_target = any((args.domain, args.ip, args.email, args.phone, args.image))
@@ -6902,10 +3099,39 @@ def main(argv: Optional[List[str]] = None):
             parser.error("port-scan options cannot be combined with SMB/LDAP/credential-validation modes")
         if args.web_enum and not args.target:
             parser.error("--web-enum requires -t/--target")
+        if any((args.http_enum, args.tls_scan)) and not args.target:
+            parser.error("--http-enum and --tls-scan require -t/--target")
+        if (args.http_enum or args.tls_scan) and args.scan_type == "udp":
+            parser.error("--http-enum and --tls-scan require a TCP scan")
+        if not 0 <= args.web_recursive_depth <= 5:
+            parser.error("--web-recursive-depth must be between 0 and 5")
+        if not math.isfinite(args.web_request_rate) or not 0.1 <= args.web_request_rate <= 100:
+            parser.error("--web-request-rate must be between 0.1 and 100 requests per second")
+        if not 1 <= args.web_max_paths <= 10000:
+            parser.error("--web-max-paths must be between 1 and 10000")
+        if not 1 <= args.web_threads <= 64:
+            parser.error("--web-threads must be between 1 and 64")
+        if any((args.web_recursive_depth != 1, args.web_request_rate != 10.0,
+                args.web_max_paths != 2000, args.web_threads != 20)) and not args.web_enum:
+            parser.error("web-enumeration limits require --web-enum")
+        discovery_modes = [args.ping_sweep, args.arp_scan, args.traceroute, args.firewall_check]
+        if sum(bool(value) for value in discovery_modes) > 1:
+            parser.error("Choose only one network-discovery operation per invocation")
+        discovery_requested = any(discovery_modes)
+        if discovery_requested and not args.target:
+            parser.error("Network-discovery options require -t/--target")
+        if discovery_requested and any(option_was_provided(
+            "-p", "--ports", "-T", "--timing", "--timeout", "--async-scan",
+            "--scan-type", "--vuln-scan", "--cve-correlate", "--os-detect",
+            "--http-enum", "--tls-scan", "--web-enum"
+        )):
+            parser.error("Network-discovery operations cannot be combined with port-scan options")
         if args.web_enum and args.brute_force:
             parser.error("--web-enum and --brute-force must run separately")
         if args.vuln_scan and args.async_scan:
             parser.error("--vuln-scan is not supported by --async-scan yet")
+        if (args.http_enum or args.tls_scan) and args.async_scan:
+            parser.error("--http-enum and --tls-scan currently require the legacy TCP scanner")
         if args.cve_correlate and args.async_scan:
             parser.error("--cve-correlate requires legacy service/version detection; remove --async-scan")
         if not 1 <= args.max_cve_lookups <= 20:
@@ -6978,6 +3204,28 @@ def main(argv: Optional[List[str]] = None):
                 console.print(json.dumps(report, indent=2, ensure_ascii=False, default=str), markup=False)
             return 0
 
+        if discovery_requested:
+            if args.ping_sweep:
+                report = {
+                    "module": "Ping Sweep", "target": args.target,
+                    "hosts": PingSweep.sweep(args.target, max_hosts=args.max_targets),
+                }
+            elif args.arp_scan:
+                report = {
+                    "module": "ARP Cache Scan", "target": args.target,
+                    "hosts": ARPScanner.scan(args.target),
+                }
+            elif args.traceroute:
+                trace_target = target_hostname(args.target)
+                report = {"module": "Traceroute", "target": args.target, "hops": traceroute(trace_target)}
+            else:
+                firewall_target = target_hostname(args.target)
+                report = {
+                    "module": "Firewall Reachability Check", "target": args.target,
+                    "evidence": FirewallDetector.detect(firewall_target),
+                }
+            return finish_report(report)
+
         if args.email:
             EmailScanner.scan(args.email, manager)
             return finish_report({
@@ -6985,13 +3233,15 @@ def main(argv: Optional[List[str]] = None):
                 "timestamp": datetime.now().isoformat(), "output": manager._buffer,
             })
         if args.phone:
-            PhoneScanner.scan(args.phone, manager)
+            if not PhoneScanner.scan(args.phone, manager):
+                return 2
             return finish_report({
                 "module": "Phone Intelligence", "target": args.phone,
                 "timestamp": datetime.now().isoformat(), "output": manager._buffer,
             })
         if args.image:
-            ImageScanner.scan(args.image, manager)
+            if not ImageScanner.scan(args.image, manager):
+                return 2
             return finish_report({
                 "module": "Image Metadata", "target": args.image,
                 "timestamp": datetime.now().isoformat(), "output": manager._buffer,
@@ -7090,6 +3340,7 @@ def main(argv: Optional[List[str]] = None):
             "scan_type": args.scan_type,
             "timing": "custom",
             "ports": ports, "decoys": [], "check_vulns": args.vuln_scan, "rate_limit": 0,
+            "http_enum": args.http_enum, "tls_scan": args.tls_scan,
         }
         if is_network and args.cve_correlate:
             parser.error("--cve-correlate is restricted to a single host to bound NVD API requests")
@@ -7126,8 +3377,8 @@ def main(argv: Optional[List[str]] = None):
             else:
                 try:
                     resolved_ip = resolve_host(target)
-                    if ipaddress.ip_address(resolved_ip).version == 6:
-                        parser.error("single IPv6 targets require --async-scan; legacy TCP/SYN/UDP scanners are IPv4-only")
+                    if args.scan_type == "syn" and ipaddress.ip_address(resolved_ip).version == 6:
+                        parser.error("--scan-type syn currently supports IPv4 only; use tcp, udp, or --async-scan for IPv6")
                 except ValueError as exc:
                     parser.error(str(exc))
                 scanner = PortScanner(target, **scan_kwargs)
@@ -7141,20 +3392,30 @@ def main(argv: Optional[List[str]] = None):
                     api_key=os.environ.get("NVD_API_KEY"),
                 )
             if args.os_detect:
-                try:
-                    report["os_fingerprint_ttl"] = OSFingerprint.get_ttl(resolved_ip)
-                    report["os_fingerprint_note"] = "TTL heuristic only; not definitive OS identification."
-                except Exception:
-                    report["os_fingerprint_ttl"] = None
+                report["os_fingerprint"] = OSFingerprint.detect_os(resolved_ip)
             if args.web_enum:
-                base_url = target if target.lower().startswith(("http://", "https://")) else "http://" + target
-                report["web_enumeration"] = WebEnumerator(base_url, args.wordlist).run()
+                if target.lower().startswith(("http://", "https://")):
+                    base_url = target
+                else:
+                    web_host = f"[{target}]" if ":" in target and not target.startswith("[") else target
+                    base_url = "http://" + web_host
+                enumerator = WebEnumerator(
+                    base_url, args.wordlist, max_threads=args.web_threads,
+                    max_depth=args.web_recursive_depth, request_rate=args.web_request_rate,
+                    max_paths=args.web_max_paths,
+                )
+                report["web_enumeration"] = enumerator.run()
+                report["web_enumeration_errors"] = enumerator.errors
         if args.output:
             saved = _write_cli_report(report, args.output, args.format)
             console.print(f"[green][+] Report saved: {saved}[/green]")
         elif args.scan_type == "udp":
             console.print("[yellow]UDP silence is reported as open|filtered; it is not proof of an open port.[/yellow]")
-        return 0
+        wordlist_failed = any(
+            error.get("category") == "wordlist_error"
+            for error in report.get("web_enumeration_errors", [])
+        )
+        return 2 if wordlist_failed else 0
 
     print_banner()
     while True:

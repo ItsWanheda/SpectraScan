@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**", "fix/**"]
+    branches: [main, "feat/**", "fix/**", "release/**"]
   pull_request:
     branches: [main]
 
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.10", "3.11", "3.12"]
     steps:
       - name: Checkout
@@ -35,7 +35,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py"
       - name: Static security checks for hardened modules
         if: runner.os == 'Linux'
-        run: bandit -r modules/async_scanner.py modules/brute_forcer.py modules/vuln_scanner.py modules/report_store.py modules/snmp_enum.py modules/mongodb_enum.py modules/redis_enum.py modules/database_enum.py modules/nfs_enum.py modules/rdp_enum.py modules/rtsp_enum.py modules/smtp_enum.py modules/network_services.py -ll
+        run: bandit -r modules/async_scanner.py modules/brute_forcer.py modules/vuln_scanner.py modules/report_store.py modules/snmp_enum.py modules/mongodb_enum.py modules/redis_enum.py modules/database_enum.py modules/nfs_enum.py modules/rdp_enum.py modules/rtsp_enum.py modules/smtp_enum.py modules/network_services.py modules/vnc_enum.py modules/sip_enum.py modules/ldap_enum.py modules/dns_zone.py modules/smb_enum.py -ll
       - name: Dependency vulnerability audit
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         run: pip-audit -r requirements.txt
