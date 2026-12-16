@@ -2843,15 +2843,18 @@ def run_network_port_scan(
                     scanner = PortScanner(ip_text, **bounded_scan_kwargs)
                     scanner.resolved_ip = ip_text
                     scanner.scan()
+                    host_ports = list(getattr(scanner, "results", []) or [])
+                    host_errors = list(getattr(scanner, "errors", []) or [])
+                    host_status = getattr(scanner, "status", "completed")
                     with result_lock:
                         results.append({
                             "ip": ip_text,
-                            "ports": scanner.results,
-                            "errors": scanner.errors,
-                            "status": scanner.status,
+                            "ports": host_ports,
+                            "errors": host_errors,
+                            "status": host_status,
                         })
-                    if scanner.results:
-                        print(f"{GREEN}[+] {ip_text}: {len(scanner.results)} responsive ports")
+                    if host_ports:
+                        print(f"{GREEN}[+] {ip_text}: {len(host_ports)} responsive ports")
                 except ScanControlError as exc:
                     with result_lock:
                         errors.append({"target": ip_text, "category": "scan_control", "message": str(exc)})

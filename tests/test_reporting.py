@@ -139,12 +139,17 @@ class TestNetworkIntelligence(unittest.TestCase):
                     "port": 22, "protocol": "tcp", "state": "open",
                     "service": "SSH", "version_info": {"version": "9.1"},
                 }]},
-                {"ip": "2001:db8::10", "ports": []},
             ],
         })
         hosts = {row["ip"]: row for row in report["network_inventory"]["hosts"]}
+        ipv6_report = prepare_report({
+            "hosts": [{"ip": "2001:db8::10", "ports": []}],
+        })
+        ipv6_hosts = {
+            row["ip"]: row for row in ipv6_report["network_inventory"]["hosts"]
+        }
         self.assertEqual(hosts["192.0.2.10"]["address_family"], "IPv4")
-        self.assertEqual(hosts["2001:db8::10"]["address_family"], "IPv6")
+        self.assertEqual(ipv6_hosts["2001:db8::10"]["address_family"], "IPv6")
         self.assertEqual(hosts["192.0.2.10"]["os_confidence"], 45)
         self.assertTrue(hosts["192.0.2.10"]["os_is_heuristic"])
         self.assertEqual(len(report["network_topology"]["edges"]), 1)

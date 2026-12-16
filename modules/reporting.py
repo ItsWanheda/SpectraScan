@@ -533,7 +533,7 @@ def write_report(report: Dict[str, Any], output_path: Any, report_format: Option
         writer.writerow([
             "service", safe_csv_cell(row.get("target")), safe_csv_cell(row.get("port")),
             safe_csv_cell(row.get("protocol") or prepared.get("scan_type")),
-            safe_csv_cell(row.get("service")), "", "", "", "", "",
+            safe_csv_cell(row.get("service")), "", "", "", "", "", "",
         ])
     for row in prepared["findings"]:
         writer.writerow([
