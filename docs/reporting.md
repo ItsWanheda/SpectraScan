@@ -1,5 +1,7 @@
 # Reporting
 
+This document describes the reporting contract in the SpectraScan 2.6.0 development snapshot. The report schema identifier remains `spectrascan-report` version `1.0.0`; application versioning and report-schema versioning are independent.
+
 All file exports use `modules.reporting.write_report()` and `prepare_report()`. The normalizer creates a versioned report with stable scan identity, UTC generation time, scan status, an executive summary, a deduplicated canonical `findings` collection, evidence, remediation, errors and network inventory.
 
 The current schema identifier is `spectrascan-report`, version `1.0.0`, defined in `schemas/report-v1.schema.json`.
