@@ -1,15 +1,15 @@
-## [2.6.0] — Bug Bounty Workbench (Unreleased)
+## [2.6.0] — Bug Bounty Workbench (pre-release snapshot)
 
-> **Status:** Implementation is in progress on `feat/bug-bounty-workbench-2.6.0`. This remains an unreleased development record; the canonical `VERSION` stays `2.5.0` until all implementation, regression, security, and release gates pass.
+> **Status:** This entry documents the 2.6.0 source snapshot on the `2.6.0` branch. It is not an official stable release. Publication remains blocked until implementation review, full regression and cross-platform CI, security/dependency audits, and release metadata validation pass. Update `VERSION` and package metadata together only as part of that validated release.
 
-### Implemented in the feature branch (verification pending)
+### Implemented in the 2.6.0 snapshot (release verification pending)
 - Add shared typed models for scan status/results, structured errors, service observations, and normalized vulnerability findings; integrate them into the legacy and asynchronous scanner paths.
 - Reject fractional, boolean, and string-coerced port, timeout, concurrency, and target-count inputs at scanner/configuration API boundaries.
 - Extend deterministic fuzz regressions to target, port-expression, and report-output validators.
 - Generate a resolver-backed universal `uv.lock`; test clean locked installs on the existing Python 3.10–3.12 Ubuntu/Windows/macOS matrix.
 - Gate release publication on matching tag/\`VERSION\`/changelog metadata, locked installation, regression tests, schema validation, and dependency auditing.
 
-### Additional implementation in the feature branch (verification pending)
+### Additional implementation in the 2.6.0 snapshot (release verification pending)
 - Add optional hard per-process memory limits using POSIX `RLIMIT_AS` and Windows Job Objects, with strict CLI/config validation.
 - Add a shared `--osint-timeout` deadline for one-shot domain, IP, email, phone and link lookups, including DNS zone-transfer operations; propagate the same bounded context into interactive OSINT routes.
 - Bound DNS, WHOIS, HTTP, TLS and socket operations by remaining time; preserve partial/cancelled scan status and close response/socket resources.
@@ -52,7 +52,7 @@
 - Generate a genuine dependency lockfile using a resolver and validate it across supported platforms.
 - Add release automation, report-schema versioning/compatibility policy, and clean-install tests on supported operating systems.
 - Preserve `modules/brute_forcer.py` unchanged.
-- Keep all 2.6.0 work on `feat/bug-bounty-workbench-2.6.0`; do not modify `main`.
+- Keep the clean 2.6.0 snapshot isolated from `main`; retain the original feature branch as the development and recovery reference.
 
 ### Release gates
 - Complete implementation and documentation that matches actual CLI behavior.
@@ -61,9 +61,9 @@
 
 ---
 
-## [2.5.0] — Scan-engine reliability and reporting (Unreleased)
+## [2.5.0] — Scan-engine reliability and reporting (historical source line)
 
-> **Release status:** Continuation of the 2.4.0 release line. This work is prepared on \`feat/scan-engine-reliability-2.5.0\`; publish the tag and GitHub Release only after review, merge, and cross-platform CI validation.
+> **Release status:** This entry records the 2.5.0 source line. Do not treat it as an official published release unless a matching GitHub tag and Release entry exist. The 2.6.0 snapshot is the current development line.
 
 ### Added
 
