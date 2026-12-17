@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate tagged source before publishing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - name: Verify tag, VERSION and changelog
+        shell: bash
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          file_version="$(tr -d '[:space:]' < VERSION)"
+          project_version="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")"
+          test "$tag_version" = "$file_version"
+          test "$tag_version" = "$project_version"
+          grep -Fq "## [$tag_version]" CHANGELOG.md
+      - name: Install exact locked dependencies
+        run: uv sync --locked --group dev
+      - name: Compile and run regression tests
+        run: |
+          uv run python -m compileall -q SpectraScan.py modules tests
+          uv run python -m unittest discover -s tests -p "test_*.py"
+      - name: Verify report schema
+        run: |
+          uv run python -c "import json; s=json.load(open('schemas/report-v1.schema.json', encoding='utf-8')); assert s.get('title') == 'SpectraScan Report'; assert s.get('properties', {}).get('report_schema')"
+      - name: Audit locked dependencies
+        run: uv run pip-audit
+
+  publish:
+    name: Publish GitHub Release
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+      - name: Create release from changelog
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("node:fs");
+            const tag = context.ref.replace(/^refs\/tags\//, "");
+            const version = tag.replace(/^v/, "");
+            const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
+            const heading = "## [" + version + "]";
+            const start = changelog.indexOf(heading);
+            if (start < 0) {
+              core.setFailed("CHANGELOG.md does not contain " + heading);
+              return;
+            }
+            const next = changelog.indexOf("\n## [", start + heading.length);
+            const section = changelog.slice(start, next < 0 ? undefined : next).trim();
+            if (/\(Unreleased\)/i.test(section) || /Unreleased/i.test(section.slice(0, 250))) {
+              core.setFailed("The " + version + " changelog entry is still marked Unreleased");
+              return;
+            }
+            await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              name: "SpectraScan " + version,
+              body: section,
+              draft: false,
+              prerelease: /(?:alpha|beta|rc)/i.test(version)
+            });

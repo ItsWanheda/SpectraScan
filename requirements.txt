@@ -1,0 +1,38 @@
+# ============================================================
+# SpectraScan — Core Dependencies
+# ============================================================
+
+dnspython
+colorama
+prettytable
+scapy
+python-nmap
+paramiko
+requests
+fpdf
+pyyaml
+rich>=13.0
+aiohttp>=3.9
+impacket>=0.10.0
+
+
+# ============================================================
+# Domain Intelligence / OSINT
+# ============================================================
+
+# WHOIS registration intelligence
+python-whois
+
+
+# ============================================================
+# Dark Web Recon Module (modules/darkweb.py)
+# ============================================================
+
+# Tor SOCKS5 support for .onion resolution
+# and hidden-service banner collection.
+#
+# Clearnet functionality such as Ahmia,
+# PGP, BTC and email reputation does not
+# require Tor.
+pysocks
+cryptography>=41.0

@@ -1,0 +1,54 @@
+name: Generate dependency lockfile
+
+on:
+  push:
+    branches:
+      - feat/bug-bounty-workbench-2.6.0
+    paths:
+      - pyproject.toml
+      - .github/workflows/lockfile.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spectrascan-2-6-lockfile
+  cancel-in-progress: false
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/bug-bounty-workbench-2.6.0
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.14"
+          enable-cache: true
+
+      - name: Resolve universal dependency lock
+        run: uv lock
+
+      - name: Commit generated lockfile
+        shell: bash
+        run: |
+          git add uv.lock
+          if git diff --cached --quiet -- uv.lock; then
+            echo "uv.lock is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: generate resolver-backed dependency lock"
+          git push origin HEAD:feat/bug-bounty-workbench-2.6.0
