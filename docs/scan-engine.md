@@ -1,5 +1,7 @@
 # Scan engine and resource limits
 
+This document describes the scan-control and resource-management behavior in the SpectraScan 2.6.0 development snapshot. The snapshot is pre-release; verify the matching branch and tests before relying on behavior in production.
+
 SpectraScan keeps scan-wide control state in `modules.scan_config.ScanContext`. A context records its monotonic start time, global deadline, cancellation event and stop reason. Use one context for all work that belongs to the same scan.
 
 ## Lifecycle
