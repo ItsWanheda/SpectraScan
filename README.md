@@ -10,7 +10,7 @@
   </a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
-  <img src="https://img.shields.io/badge/Release-2.5.0-2ea44f.svg" alt="Release 2.5.0">
+  <img src="https://img.shields.io/badge/Snapshot-2.6.0-blue.svg" alt="SpectraScan 2.6.0 development snapshot">
   <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
@@ -45,7 +45,7 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Current version | `2.5.0` |
+| 🏷️ Development snapshot | `2.6.0` (pre-release) |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
@@ -158,81 +158,46 @@ Default report location:
 
 Set `SPECTRASCAN_HOME` to use a different directory.
 
-## 🆕 What's new in 2.5.0?
+## 🆕 What's new in 2.6.0?
 
-This release continues the 2.4.0 line with scan-engine reliability, evidence-driven results, and report intelligence.
+**SpectraScan 2.6.0 — Bug Bounty Workbench**
 
-- ⏱️ **Global scan deadlines:** one scan-wide time budget is shared across legacy port scanning, web enumeration, and NVD correlation.
-- 🛑 **Cooperative cancellation:** queued work stops when a scan is cancelled or times out; completed results remain labelled as partial.
-- 🧵 **Bounded execution:** fixed worker pools, bounded queues, and per-worker HTTP sessions prevent unbounded task and connection growth.
-- 🧾 **Structured results:** unique scan IDs, status values, normalized errors, evidence, confidence, and remediation metadata.
-- 🔍 **Lower false-positive risk:** port-number-only vulnerability heuristics are disabled; service reachability is recorded as an observation.
-- 🎛️ **Scan profiles:** `quick`, `standard`, `deep`, and `custom`, with effective configuration in reports.
-- 📊 **Professional reports:** JSON schema `1.0.0`, HTML, Markdown, and CSV with executive summaries and service inventory.
-- 🧭 **Network intelligence:** IPv4/IPv6 inventory, OS-fingerprint confidence, DNS relationships, and service-graph data.
-- 🔁 **Scan comparisons:** compare service and DNS relationship changes against an earlier JSON report.
-- 🧪 **Quality gates:** expanded protocol regressions, deterministic malformed-input fuzz cases, coverage reporting, and the 9-job cross-platform CI matrix.
+This snapshot expands the scan engine, protocol reliability, reporting, validation, and operational safety. It is the current 2.6.0 development snapshot; it is not an official stable release until the release gates pass and a GitHub Release is published.
 
-The SSH/FTP credential-validation module is intentionally unchanged in this release.
+### Scan engine and reliability
+- ⏱️ Shared scan-wide deadlines and cooperative cancellation across supported scan workflows.
+- 🧾 Structured scan results, stable scan identifiers, explicit completion states, normalized errors, and partial-result preservation.
+- 🧵 Bounded concurrency, connection usage, queues, and configurable resource limits.
+- 🛑 Predictable handling of timeouts, cancellation, interrupted operations, and adapter failures.
 
-See [CHANGELOG.md](CHANGELOG.md) for release details.
+### Security and validation
+- 🔐 Strict validation for scan configuration, targets, ports, timeouts, concurrency, target counts, and report destinations.
+- 🧪 Deterministic malformed-input and protocol regression coverage.
+- 🧠 Optional per-process memory limits using platform-specific operating-system controls.
+- 🧅 Shared OSINT and Dark Web deadlines, bounded HTTP response handling, and cleanup of network resources.
 
-## 🧭 2.6.0 development
+### Protocol and network integration
+- 🌐 Bounded protocol dispatch with explicit outcomes for completed, failed, skipped, timed-out, and cancelled operations.
+- 🔬 Expanded protocol parser and loopback integration tests, including malformed and interrupted responses.
+- 🔗 More consistent timeout propagation and structured adapter results.
 
-**SpectraScan 2.6.0 — Bug Bounty Workbench (Unreleased)**
+### Reporting and findings
+- 📊 Consistent JSON, HTML, Markdown, and CSV report exports.
+- 🔎 Severity filtering, searchable HTML reports, canonical findings, evidence, confidence, and remediation metadata.
+- 🗃️ Atomic report storage, output-size limits, safe paths, and overwrite protection.
+- 🧭 Host/service inventory and observed DNS relationships, with conservative interpretation of scan comparisons.
 
-This is the continuation of the 2.4.0 development line. Implementation is in progress on the dedicated feature branch; individual capabilities are considered complete only when their regression tests and release gates pass. The canonical version remains `2.5.0` until the 2.6.0 release is ready.
+### CLI, configuration, and delivery
+- 🖥️ JSON scan configuration and quiet, verbose, severity, and explicit overwrite controls.
+- 📦 Reproducible source-release archive tooling and package smoke tests.
+- 📚 Expanded documentation, examples, benchmarks, regression tests, and CI validation.
 
-### Highest-priority improvements
-
-| Priority | Area | Requirement |
-|---|---|---|
-| Critical | Scan engine | Global scan deadline, cooperative cancellation, and predictable handling of timed-out work |
-| Critical | Reliability | Consistent error handling, structured results, explicit scan status, and partial-result reporting |
-| Critical | Performance | Bounded concurrency, connection pooling, and resource limits |
-| High | Protocol reliability | Regression tests for protocol parsers, malformed responses, interrupted operations, and failure paths |
-| High | Reporting | Consistent JSON, HTML, Markdown, and CSV reports |
-| High | Validation | Strict target, input, and output-path validation |
-| High | Configuration | Centralized configuration and consistent CLI validation |
-| Medium | User experience | Progress indicators, useful scan summaries, and clearer actionable errors |
-
-### Findings and vulnerability intelligence
-
-- Keep service observations separate from vulnerability findings; an open port or detected service is not itself a vulnerability.
-- Use evidence-backed findings with stable identifiers, affected service/target, evidence, confidence, remediation guidance, and deduplication.
-- Support the confidence classifications **Confirmed**, **Likely**, and **Informational**.
-- Require explicit verification evidence for **Confirmed** findings. Treat version/CPE/CVE correlations as leads unless sufficient evidence supports a stronger conclusion.
-- Avoid unsupported vulnerability claims and preserve uncertainty in reports.
-
-### Scan profiles
-
-Provide named **Quick**, **Standard**, **Deep**, and **Custom** profiles. Profiles must use validated settings, expose their effective configuration, and respect target scope, concurrency, timeout, and resource limits.
-
-### Network inventory and change intelligence
-
-- Build host and service inventory from observed scan results.
-- Include IPv4/IPv6 awareness and DNS relationships.
-- Include conservative OS-identification hints with confidence and limitations.
-- Represent observed topology relationships without implying an authoritative routed-network map.
-- Compare compatible historical reports to identify host, service, and DNS relationship changes; absence from a later scan must not automatically be interpreted as proof that a service was closed.
-
-### Architecture and quality
-
-- Keep a layered architecture with shared configuration, result, finding, and reporting models.
-- Add meaningful automated coverage and fuzz testing for parsers, validators, and malformed protocol inputs.
-- Produce a real, resolver-generated dependency lockfile and verify it across supported platforms; do not invent pinned transitive versions.
-- Add release automation and a versioned report schema with compatibility rules.
-- Test clean installation and execution on supported operating systems and Python versions.
-
-### Release and safety requirements
-
-- Keep `modules/brute_forcer.py` unchanged throughout this work.
-- Preserve backward compatibility where practical and document any intentional behavior changes.
-- Run the full regression suite, coverage and fuzz checks, dependency/security audits, and supported cross-platform CI before release.
-- Keep this work isolated to `feat/bug-bounty-workbench-2.6.0`; do not commit these changes to `main`.
-- Update the canonical version and publish a 2.6.0 tag/release only after implementation, review, and validation are complete.
-
-**Status:** No 2.6.0 release artifact is published. Until the implementation and release gates are complete, use the currently published version and do not treat this roadmap as available functionality.
+### Compatibility and release status
+- Python **3.10 or newer** is required.
+- Linux, Windows, and macOS are covered by the project's cross-platform CI matrix.
+- `modules/brute_forcer.py` remains unchanged in this development scope.
+- The canonical `VERSION` and package metadata remain unchanged until release validation is complete.
+- See [SECURITY.md](SECURITY.md) for supported release lines and the security-support policy, and [CHANGELOG.md](CHANGELOG.md) for the detailed change record.
 
 ---
 
