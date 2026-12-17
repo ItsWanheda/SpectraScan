@@ -1,47 +1,98 @@
-# Contributing to Spectra Scan
+# Contributing to SpectraScan
 
-Welcome to Spectra Scan! We are thrilled that you're interested in contributing to our mission of building a professional, Go-based network security research tool.
+Thank you for helping improve SpectraScan, a Python-based network reconnaissance and security-assessment toolkit. Contributions should preserve the project's focus on authorized testing, bounded operations, evidence-based results, and cross-platform reliability.
 
-By contributing to this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md).
+By contributing, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## How to Contribute
+## Before opening an issue
 
-### 1. Issues and Bug Reports
-- **Search first:** Before opening a new issue, check if it has already been reported.
-- **Use templates:** Use the provided issue templates for bugs, feature requests, or security discussions.
-- **Be clear:** Provide as much detail as possible (logs, Go version, OS, reproduction steps).
+- Search existing issues and discussions for duplicates.
+- Use the issue templates where applicable.
+- Include the affected commit/version, Python version, operating system, relevant command/module, expected behavior, actual behavior, and concise reproduction steps.
+- Remove API keys, passwords, tokens, personal information, and sensitive target details from logs.
 
-### 2. Pull Requests
-We follow a standard professional workflow. All contributions must go through the Pull Request (PR) process.
+## Development environment
 
-#### Development Workflow
-1. **Fork** the repository and create your feature branch: `git checkout -b feat/your-feature-name`.
-2. **Follow Go standards:**
-   - Run `go fmt ./...` before committing.
-   - Ensure all code passes `go vet` and `staticcheck`.
-3. **Tests are mandatory:**
-   - All new features and bug fixes **must** include unit tests.
-   - Run `go test ./...` to ensure no regressions.
-4. **Conventional Commits:** We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
-   - `feat:` for new features
-   - `fix:` for bug fixes
-   - `docs:` for changes to documentation
-   - `refactor:` for code changes that neither fix a bug nor add a feature
-   - `test:` for adding missing tests
+- Python **3.10 or newer**.
+- Work in a virtual environment.
+- Install project dependencies with `python -m pip install -r requirements.txt`.
+- For locked development dependencies, use the repository's `uv.lock` and the documented `uv` workflow.
 
-#### Security-First Development
-Since Spectra Scan is a security tool, please adhere to these rules:
-- **No Hardcoded Secrets:** Never include API keys, passwords, or tokens in your code.
-- **Memory Safety:** When dealing with network buffers or raw packets, be mindful of potential buffer overflows.
-- **Input Validation:** Always sanitize inputs. If your feature handles user-provided URLs or IPs, ensure it is protected against **SSRF** and **Injection** attacks.
-- **No Malicious Payloads:** Do not include or suggest payloads that could be used for malicious exploitation in the codebase. We focus on detection and analysis.
+Example setup:
 
-### 3. Review Process
-- Maintainers will review your code. We prioritize readability, maintainability, and security.
-- Be prepared to answer questions or make changes based on the review.
-- Once approved, your PR will be merged.
+```bash
+python -m venv .venv
+```
 
-### 4. License
-By submitting a pull request, you agree that your contributions will be licensed under the project's license (to be added).
+Linux/macOS:
 
+```bash
+source .venv/bin/activate
+```
 
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+## Development expectations
+
+- Keep changes focused and avoid unrelated refactors.
+- Preserve the existing public CLI and module interfaces unless a change is intentional and documented.
+- Validate targets, configuration, numeric limits, file paths, and remote protocol data at trust boundaries.
+- Bound socket, subprocess, HTTP, parser, collection, and output operations.
+- Propagate finite timeouts and shared cancellation context where supported.
+- Close sockets, responses, files, sessions, and subprocess resources reliably.
+- Return structured errors; do not silently turn failures into successful or complete scan results.
+- Keep service observations separate from vulnerability findings. A port, banner, or version match alone is not proof of a vulnerability.
+- Do not add secrets, live credentials, or real target data to the repository.
+- Keep active testing limited to systems you own or are explicitly authorized to assess.
+
+## Tests and quality checks
+
+Run the complete regression suite before submitting a pull request:
+
+```bash
+python -m compileall -q SpectraScan.py modules tests
+python -m unittest discover -s tests -p "test_*.py"
+```
+
+Run the focused tests relevant to your change as well. For security-sensitive changes, run the available Bandit and dependency-audit checks used by CI. Do not claim cross-platform compatibility based only on a local run; CI must validate the supported operating-system/Python matrix.
+
+Tests should be deterministic and should not require public internet access or third-party services. Use fake sockets, local loopback services, fixtures, and mocked provider responses where practical.
+
+## Protocol and scanner changes
+
+For protocol adapters and parsers, add tests for:
+
+- Valid frames and representative server responses
+- Truncated, malformed, oversized, and inconsistent messages
+- Invalid lengths, identifiers, and response correlation
+- Timeouts, interrupted connections, cancellation, and cleanup
+- Bounded resource use and structured failure results
+
+Adapters should use supplied finite timeouts for every network operation and should check shared cancellation context between operations when supported.
+
+## Pull requests
+
+- Explain the problem, implementation, compatibility impact, and security considerations.
+- List the tests and checks actually run, including any checks not run.
+- Update README, CHANGELOG, SECURITY, or the technical documentation when behavior, support policy, CLI usage, or security assumptions change.
+- Keep release metadata consistent. Do not update `VERSION`, package metadata, tags, or release claims before the release gates are approved.
+- Keep changes on the appropriate feature/release branch. Do not push development work directly to `main` unless explicitly authorized by the maintainers.
+
+## Commit messages
+
+Use clear Conventional Commit prefixes where practical:
+
+- `feat:` for user-facing capabilities
+- `fix:` for bug fixes
+- `docs:` for documentation changes
+- `refactor:` for behavior-preserving code restructuring
+- `test:` for tests
+- `chore:` for maintenance and tooling
+
+## License
+
+By submitting a contribution, you agree that it may be distributed under the project's MIT License.
