@@ -1,5 +1,7 @@
 # Protocol module interface
 
+This document describes the protocol adapter contract in the SpectraScan 2.6.0 development snapshot. Adapter APIs may evolve before the stable 2.6.0 release; keep adapters and regression tests aligned.
+
 Protocol implementations live under `modules/`. The service registry in `modules.network_services.SERVICE_MAP` maps supported ports to concrete adapter callables. A registry entry with no callable is intentionally marked `skipped`; it is not a substitute for a protocol implementation.
 
 ## Adapter expectations
