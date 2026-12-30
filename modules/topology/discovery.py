@@ -776,9 +776,13 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             net = ipaddress.ip_interface(f"{address.address}/{address.prefix_length}").network
             network_id = add_node("subnet", str(net), str(net), evidence,
                                   {"ip_version": net.version, "prefix_length": net.prefixlen})
-            address_id = add_node("host", address.address, address.address, evidence,
+            local_identity = ("mac:" + interface.mac_address.casefold()
+                              if interface.mac_address else "ip:" + address.address)
+            address_id = add_node("host", local_identity, address.address, evidence,
                                   {"ip_version": net.version, "interface": interface.name,
-                                   "prefix_length": address.prefix_length}, 1.0)
+                                   "prefix_length": address.prefix_length,
+                                   "mac_address": interface.mac_address,
+                                   "addresses": [address.address]}, 1.0)
             edge_id = stable_entity_id("connected", f"{interface_id}:{network_id}")
             add_edge(NetworkEdge(edge_id, interface_id, network_id, "attached_to",
                                          evidence=(evidence,)))
@@ -798,8 +802,13 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                 add_edge(NetworkEdge(edge_id, interface_id, gateway_id, "default_gateway",
                                              evidence=(evidence,)))
     from .scan_engine import IdentityCandidate, correlate_identities
+    local_mac_by_address = {
+        address.address: interface.mac_address
+        for interface in result.interfaces if interface.mac_address
+        for address in interface.addresses
+    }
     candidates = tuple(IdentityCandidate(
-        item.address, item.mac_address, item.hostname,
+        item.address, item.mac_address or local_mac_by_address.get(item.address), item.hostname,
         dhcp_client_id=item.dhcp_client_id,
         machine_id=item.machine_id,
         certificate_fingerprint=item.certificate_fingerprint,
