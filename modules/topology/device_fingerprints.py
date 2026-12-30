@@ -24,7 +24,9 @@ def classify_device_fingerprint(*, hostname: Optional[str] = None,
     mac_vendor = None
     if len(normalized_mac) == 12 and oui_vendors:
         prefix = normalized_mac[:6].upper()
-        mac_vendor = oui_vendors.get(prefix) or oui_vendors.get(prefix.lower())
+        normalized_ouis = {re.sub(r"[^0-9a-f]", "", str(key)).upper()[:6]: value
+                           for key, value in oui_vendors.items() if isinstance(value, str)}
+        mac_vendor = normalized_ouis.get(prefix)
     vendor_text = " ".join(str(x) for x in (vendor, mac_vendor) if x).lower()
     host_text = str(hostname or "").lower()
     service_text = " ".join(str(x).lower() for x in services)
