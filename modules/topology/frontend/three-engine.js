@@ -4,7 +4,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
  let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
- const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),arrowQuaternion=new THREE.Quaternion(),arrowGeometry=arrowGeometry;
+ const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),arrowQuaternion=new THREE.Quaternion(),arrowGeometry=new THREE.ConeGeometry(.075,.22,6);
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
  const evidenceColors={observed:0xffffff,validated:0x83b8ff,inferred:0xf2bd66,historical:0x8290a0,unidentified:0x91a1b5};
  function fail(reason){state.state="fallback";state.reason=String(reason||"WebGL unavailable").slice(0,240);canvas.hidden=true;}
