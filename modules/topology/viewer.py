@@ -178,10 +178,19 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
             raise ValueError("topology contains duplicate node IDs")
         if node.get("kind") not in allowed_kinds or node.get("classification") not in allowed_classes:
             raise ValueError("topology node kind or classification is invalid")
-        if not isinstance(node.get("label"), str) or not node["label"]:
-            raise ValueError("topology node label must be non-empty text")
+        if not isinstance(node.get("label"), str) or not node["label"] or len(node["label"]) > 300:
+            raise ValueError("topology node label must be non-empty text of at most 300 characters")
         if not isinstance(node.get("attributes", {}), Mapping):
             raise ValueError("topology node attributes must be an object")
+        node_evidence = node.get("evidence")
+        if not isinstance(node_evidence, list):
+            raise ValueError("topology node evidence must be an array")
+        if node.get("classification") == "observed" and not node_evidence:
+            raise ValueError("observed topology nodes require evidence")
+        if any(not isinstance(item, Mapping) or not isinstance(item.get("source"), str)
+               or not isinstance(item.get("method"), str) or
+               not isinstance(item.get("details", {}), Mapping) for item in node_evidence):
+            raise ValueError("topology node evidence records are malformed")
         confidence_value = node.get("confidence")
         if not _valid_confidence(confidence_value):
             raise ValueError("topology node confidence must be null or a finite value from 0 to 1")
@@ -196,18 +205,31 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
             raise ValueError("topology contains duplicate edge IDs")
         if edge.get("classification") not in {"observed", "inferred"}:
             raise ValueError("topology edge classification is invalid")
-        if not isinstance(edge.get("relationship"), str) or not edge["relationship"]:
-            raise ValueError("topology edge relationship must be non-empty text")
+        if not isinstance(edge.get("relationship"), str) or not edge["relationship"] or len(edge["relationship"]) > 80:
+            raise ValueError("topology edge relationship must be non-empty text of at most 80 characters")
+        if not isinstance(edge.get("attributes", {}), Mapping):
+            raise ValueError("topology edge attributes must be an object")
+        edge_evidence = edge.get("evidence")
+        if not isinstance(edge_evidence, list):
+            raise ValueError("topology edge evidence must be an array")
+        if edge.get("classification") == "observed" and not edge_evidence:
+            raise ValueError("observed topology edges require evidence")
+        if any(not isinstance(item, Mapping) or not isinstance(item.get("source"), str)
+               or not isinstance(item.get("method"), str) or
+               not isinstance(item.get("details", {}), Mapping) for item in edge_evidence):
+            raise ValueError("topology edge evidence records are malformed")
         confidence_value = edge.get("confidence")
         if confidence_value is not None and (isinstance(confidence_value, bool) or
                 not isinstance(confidence_value, (int, float)) or
                 not math.isfinite(confidence_value) or not 0 <= confidence_value <= 1):
             raise ValueError("topology edge confidence must be null or a finite value from 0 to 1")
         edge_ids.add(edge["id"])
-        if edge.get("source") not in ids and edge.get("source") not in {n.get("id") for n in raw_nodes}:
+        if not isinstance(edge.get("source"), str) or edge["source"] not in ids:
             raise ValueError("topology edge references an unknown source node")
-        if edge.get("target") not in ids and edge.get("target") not in {n.get("id") for n in raw_nodes}:
+        if not isinstance(edge.get("target"), str) or edge["target"] not in ids:
             raise ValueError("topology edge references an unknown target node")
+        if edge["source"] == edge["target"]:
+            raise ValueError("topology self-referencing edges are not supported")
     normalized = {
         "topology": dict(topology),
         "services": payload.get("services", []),
@@ -218,6 +240,10 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
     for key in ("services", "findings", "network_overlaps"):
         if not isinstance(normalized[key], list):
             raise ValueError(f"{key} must be an array")
+    if any(not isinstance(item, Mapping) for item in normalized["services"]):
+        raise ValueError("service entries must be objects")
+    if any(not isinstance(item, Mapping) for item in normalized["findings"]):
+        raise ValueError("finding entries must be objects")
     if not isinstance(normalized["device_fingerprints"], Mapping):
         raise ValueError("device_fingerprints must be an object")
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
@@ -266,9 +292,20 @@ def write_topology_html(source: Any, destination: os.PathLike[str] | str, *,
             os.replace(temporary, target)
             temporary = None
         else:
-            # Hard-link creation is atomic and fails if another process won the race.
-            os.link(temporary, target)
-            os.unlink(temporary)
+            # Prefer atomic hard-link creation; fall back to exclusive creation
+            # on filesystems that do not support hard links.
+            try:
+                os.link(temporary, target)
+            except FileExistsError:
+                raise
+            except OSError:
+                descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+                    handle.write(content)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            else:
+                os.unlink(temporary)
             temporary = None
     finally:
         if temporary is not None:
