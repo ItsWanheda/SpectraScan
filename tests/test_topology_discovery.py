@@ -202,6 +202,10 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await discover_hosts(["192.0.2.1"], ports=(0,))
 
+    async def test_rate_limit_configuration_is_validated(self):
+        with self.assertRaises(ValueError):
+            await discover_hosts(["127.0.0.1/32"], ports=(9,), rate_per_second=0)
+
 
 if __name__ == "__main__":
     unittest.main()
