@@ -599,14 +599,19 @@ def _security_graph(payload):
     if not isinstance(raw, dict):
         raise ValueError("topology payload must contain an object")
     def evidence(rows):
-        if not isinstance(rows, list):
-            raise ValueError("topology evidence must be an array")
+        if not isinstance(rows, list) or any(not isinstance(item, dict) for item in rows):
+            raise ValueError("topology evidence must be an array of objects")
         return tuple(ObservationEvidence(
             str(item.get("source", "imported topology")),
             str(item.get("method", "imported evidence")),
             item.get("observed_at"),
             item.get("details", {}),
-        ) for item in rows if isinstance(item, dict))
+        ) for item in rows)
+    raw_nodes, raw_edges = raw.get("nodes"), raw.get("edges")
+    if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
+        raise ValueError("topology nodes and edges must be arrays")
+    if any(not isinstance(item, dict) for item in raw_nodes + raw_edges):
+        raise ValueError("topology nodes and edges must contain objects")
     nodes = tuple(NetworkNode(
         item["id"], item["kind"], item["label"],
         item.get("classification", "observed"), item.get("confidence"),
@@ -623,11 +628,9 @@ def _security_graph(payload):
 
 
 def _security(args):
+    from .models import ObservationEvidence
     from .threat import ThreatIndicator, CommunicationObservation
-    from .security_intelligence import (
-        SuppressionRule, analyze_security_surface,
-        export_security_intelligence_report,
-    )
+    from .security_intelligence import SuppressionRule, analyze_security_surface
     topology = _security_graph(_json_file(args.topology, 32 * 1024 * 1024))
     previous = _security_graph(_json_file(args.previous_topology, 32 * 1024 * 1024)) if args.previous_topology else None
     validation = _json_file(args.validation, 32 * 1024 * 1024) if args.validation else None
@@ -641,20 +644,28 @@ def _security(args):
         return value
     indicators = []
     for item in rows(args.indicators, "indicators"):
-        evidence = tuple(
-            __import__("modules.topology.models", fromlist=["ObservationEvidence"]).ObservationEvidence(
-                str(x.get("source", "imported indicator")), str(x.get("method", "feed")),
-                x.get("observed_at"), x.get("details", {}))
-            for x in item.get("evidence", []) if isinstance(x, dict))
+        evidence_rows = item.get("evidence", [])
+        if not isinstance(evidence_rows, list) or any(not isinstance(x, dict) for x in evidence_rows):
+            raise ValueError("indicator evidence must be an array of objects")
+        evidence = tuple(ObservationEvidence(
+            str(x.get("source", "imported indicator")), str(x.get("method", "feed")),
+            x.get("observed_at"), x.get("details", {})) for x in evidence_rows)
         indicators.append(ThreatIndicator(
             item["indicator_type"], item["value"], item["source"],
             item.get("confidence", .5), item.get("first_seen"), item.get("last_seen"),
             item.get("expires_at"), item.get("reference"), evidence))
-    communications = [CommunicationObservation(
-        item["source"], item["destination"], item["timestamp"],
-        item.get("protocol", "tcp"), item.get("destination_port"),
-        item.get("bytes_sent", 0), item.get("dns_query"), ())
-        for item in rows(args.communications, "communications")]
+    communications = []
+    for item in rows(args.communications, "communications"):
+        evidence_rows = item.get("evidence", [])
+        if not isinstance(evidence_rows, list) or any(not isinstance(x, dict) for x in evidence_rows):
+            raise ValueError("communication evidence must be an array of objects")
+        evidence = tuple(ObservationEvidence(
+            str(x.get("source", "imported flow")), str(x.get("method", "flow record")),
+            x.get("observed_at"), x.get("details", {})) for x in evidence_rows)
+        communications.append(CommunicationObservation(
+            item["source"], item["destination"], item["timestamp"],
+            item.get("protocol", "tcp"), item.get("destination_port"),
+            item.get("bytes_sent", 0), item.get("dns_query"), evidence))
     baseline = _json_file(args.communication_baseline) if args.communication_baseline else None
     suppressions = [SuppressionRule(**item) for item in rows(args.suppressions, "suppressions")]
     feed = rows(args.vulnerability_intelligence, "vulnerabilities")
