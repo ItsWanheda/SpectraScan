@@ -30,7 +30,16 @@ def _html():
                                "diff": {"summary": {"nodes_added": 1}}}],
         "services": [{"address": "192.0.2.20", "port": 443, "protocol": "tcp",
                       "transport": "tcp", "service": "https", "state": "open",
-                      "exposure": "internet-facing"}],
+                      "exposure": "internet-facing", "vantage": "external",
+                      "evidence": [{"source": "synthetic-browser-test",
+                                    "method": "authorized external vantage service observation",
+                                    "details": {"vantage": "external"}}]},
+                     {"address": "192.0.2.21", "port": 22, "protocol": "tcp",
+                      "transport": "tcp", "service": "ssh", "state": "open",
+                      "exposure": "network-reachable", "vantage": "internal",
+                      "evidence": [{"source": "synthetic-browser-test",
+                                    "method": "internal service observation",
+                                    "details": {"vantage": "internal"}}]}],
         "traffic_flows": [{"source": "192.0.2.20", "destination": "192.0.2.21",
                            "protocol": "tcp", "source_port": 51514,
                            "destination_port": 443, "bytes": 4096,
@@ -41,7 +50,9 @@ def _html():
         "findings": [{"id": "finding:browser-risk", "title": "Synthetic high-risk fixture",
                       "severity": "high", "risk_score": 0,
                       "description": "Exercise severity-based risk visualization.",
-                      "entities": ["host:" + "a" * 24], "evidence": []}],
+                      "entities": ["host:" + "a" * 24], "evidence": [{"source": "synthetic-browser-test",
+                      "method": "service finding correlation",
+                      "details": {"reason": "fixture evidence"}}]}],
     })
 
 
@@ -585,5 +596,67 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("No subnet attributes supplied.", text)
                 self.assertIn("do not establish segmentation, reachability, utilization", text)
                 self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k25_attack_surface_separates_external_vantage_from_network_reachability(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#attackSurfaceToggle").click()
+                page.wait_for_function("document.querySelector('.attack-surface-metrics') !== null")
+                body = page.locator("#attackSurfacePane").inner_text()
+                self.assertIn("Attack surface", body)
+                self.assertIn("External vantage verified", body)
+                self.assertIn("External-facing label", body)
+                self.assertIn("vantage unspecified", body)
+                self.assertIn("Evidence-backed leads", body)
+                self.assertIn("Potential vulnerability and security leads", body)
+                self.assertIn("not proof of Internet exposure", body)
+                metrics = page.locator(".attack-surface-metric").all_inner_texts()
+                self.assertIn("2", metrics[0])
+                self.assertIn("2", metrics[1])
+                self.assertIn("1", metrics[2])
+                self.assertIn("1", metrics[3])
+                self.assertIn("1", metrics[4])
+                page.locator(".attack-surface-filter").filter(has_text="External vantage").click()
+                self.assertEqual(page.locator("#attackSurfacePane .attack-surface-row").count(), 1)
+                self.assertIn("https", page.locator("#attackSurfacePane .attack-surface-row").inner_text())
+                page.locator(".attack-surface-filter").filter(has_text="With evidence-backed leads").click()
+                self.assertEqual(page.locator("#attackSurfacePane .attack-surface-row").count(), 1)
+                page.locator("#attackSurfaceQuery").fill("ssh")
+                self.assertEqual(page.locator("#attackSurfacePane .attack-surface-row").count(), 0)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k25_attack_surface_is_responsive_and_route_is_bookmarkable(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768, 1440):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    page.locator("#attackSurfaceToggle").click()
+                    self.assertEqual(page.evaluate("location.hash"), "#attack-surface")
+                    self.assertTrue(page.locator("#attackSurfacePane").is_visible())
+                    dimensions = page.locator("#attackSurfacePane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertGreater(dimensions["width"], 0)
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    self.assertFalse(errors, errors)
+                    page.close()
             finally:
                 browser.close()
