@@ -822,3 +822,73 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.close()
             finally:
                 browser.close()
+
+    def test_k27_historical_timeline_comparison_and_replay(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("[data-tab='history']").click()
+                self.assertTrue(page.locator("#historyPane").is_visible())
+                self.assertEqual(page.locator("#history-event-list .history-event").count(), 10)
+                event_text = page.locator("#historyPane").inner_text()
+                self.assertIn("2026-12-29T10:00:00Z", event_text)
+                self.assertIn("2026-12-29T10:05:00Z", event_text)
+                self.assertIn("Timestamp not supplied", event_text)
+                comparison = page.locator("#historyComparisonResults").inner_text()
+                self.assertIn("Assets added", comparison)
+                self.assertIn("Assets changed", comparison)
+                self.assertIn("Links added", comparison)
+                self.assertIn("Links changed", comparison)
+                metrics = page.locator(".history-compare-metric").all_inner_texts()
+                self.assertIn("1", metrics[0])
+                self.assertIn("1", metrics[2])
+                self.assertIn("1", metrics[3])
+                self.assertIn("1", metrics[5])
+                page.locator("#historyReplay").click()
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                 "k27-baseline")
+                page.wait_for_function(
+                    "window.SpectraScanWorkbench.getState().snapshotId === 'k27-current'",
+                    timeout=4000)
+                page.wait_for_function(
+                    "document.querySelector('#historyReplayStatus')?.textContent === 'Replay complete.'",
+                    timeout=4000)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k27_historical_timeline_mobile_overflow_and_archive_navigation(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768, 1440):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    page.locator("[data-tab='history']").click()
+                    page.wait_for_selector("#historyComparisonResults")
+                    dimensions = page.locator("#historyPane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertGreater(dimensions["width"], 0)
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    page.locator("#snapshotNext").click()
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                     "k27-current")
+                    page.locator("#snapshotPrevious").click()
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                     "k27-baseline")
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
