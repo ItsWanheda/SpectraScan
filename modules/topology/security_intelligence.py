@@ -182,8 +182,17 @@ def _validation_rows(validation: Any) -> tuple[list[Mapping[str, Any]], list[Map
     payload = validation.to_dict() if hasattr(validation, "to_dict") else validation
     if not isinstance(payload, Mapping):
         raise ValueError("validation must be a validation report or mapping")
-    if payload.get("schema") not in (None, "spectrascan-active-validation/1.0"):
-        raise ValueError("unsupported active validation report schema")
+    if payload.get("schema") != "spectrascan-active-validation/1.0":
+        raise ValueError("a versioned SpectraScan active-validation report is required")
+    authorization = payload.get("authorization")
+    audit = payload.get("audit")
+    if (not isinstance(authorization, Mapping) or
+            not all(isinstance(authorization.get(key), str) and authorization.get(key).strip()
+                    for key in ("authorized_by", "ticket", "expires_at"))):
+        raise ValueError("active validation report is missing authorization provenance")
+    if not isinstance(audit, list) or not {"authorization_validated", "validation_completed"}.issubset(
+            {item.get("event") for item in audit if isinstance(item, Mapping)}):
+        raise ValueError("active validation report is missing required audit events")
     services = payload.get("services", [])
     vulnerabilities = payload.get("vulnerabilities", [])
     if not isinstance(services, list) or not isinstance(vulnerabilities, list):
