@@ -103,7 +103,7 @@ def _workbench(args):
         schema=str(data.get("schema","unknown"))
         reports.append({"source":str(path),"schema":schema})
         candidates=[]
-        for key in ("findings","risk_findings","events","recommendations","vulnerabilities"):
+        for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths"):
             rows=data.get(key,[])
             if isinstance(rows,list): candidates.extend((key,x) for x in rows)
         for parent,key in (("posture","findings"),("compliance","findings"),("policy_report","findings"),("monitoring","events"),("response_plan","recommendations"),("controls","controls"),("attack_surface","assets")):
@@ -111,6 +111,15 @@ def _workbench(args):
             if isinstance(child,dict) and isinstance(child.get(key),list): candidates.extend((parent+"."+key,x) for x in child[key])
         for index,(source,item) in enumerate(candidates):
             if isinstance(item,dict): add_finding(item,source,index)
+        # Phase E diffs become explicit historical-change findings instead of
+        # disappearing when a snapshot comparison is opened in the 3D viewer.
+        for index,ident in enumerate(data.get("added_nodes",[]) if isinstance(data.get("added_nodes",[]),list) else []):
+            add_finding({"code":"historical_asset_added","severity":"medium","title":"Asset added in historical comparison","description":"The entity is present in the newer snapshot.","entities":[ident] if isinstance(ident,str) else []},"phase-e",index)
+        for index,change in enumerate(data.get("changed_nodes",[]) if isinstance(data.get("changed_nodes",[]),list) else []):
+            if isinstance(change,dict):
+                add_finding({"code":"historical_asset_changed","severity":"medium","title":"Asset attributes changed","description":json.dumps(change.get("changes",{}),ensure_ascii=False)[:1500],"entities":[change.get("id")] if isinstance(change.get("id"),str) else [],"evidence":[{"source":"Phase E snapshot comparison","method":"snapshot_diff","details":change}]},"phase-e-change",index)
+        for index,ident in enumerate(data.get("removed_nodes",[]) if isinstance(data.get("removed_nodes",[]),list) else []):
+            add_finding({"code":"historical_asset_not_observed","severity":"info","title":"Asset not observed in newer snapshot","description":"Absence is not proof of outage or deletion.","entities":[ident] if isinstance(ident,str) else []},"phase-e-removed",index,"info")
         if schema=="spectrascan-active-validation/1.0":
             for item in data.get("services",[]):
                 if isinstance(item,dict):
