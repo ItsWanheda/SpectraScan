@@ -1,6 +1,28 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** Phase A topology foundation, Phase B discovery primitives, Phase C network intelligence, and Phase D interactive 3D workbench are implemented on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. Phase C, Phase D, Phase E, and Phase F have separate validation workflows; Phase E and Phase F validation results must be confirmed from GitHub Actions before release.
+> **Status:** Phases A–J are implemented on the development branch, including the shared 3D workbench and authorized active validation. This is a development snapshot, not an official release; verify all phase and full-suite CI gates before publishing. The 2.6.0 branch and report schema remain isolated and unchanged.
+
+### Added — Phase J
+- Add explicitly authorized, scope-checked TCP reachability and bounded service fingerprint validation.
+- Add TLS 1.0–1.3 negotiation checks, certificate verification evidence, and cipher reporting where supported by the runtime.
+- Add authorized segmentation path tests and correlation against caller-supplied ingress/egress expectations.
+- Add conservative vulnerability exposure leads requiring reachable services and exact product/version evidence; findings remain suspected.
+- Add expiry, target/CIDR authorization, cancellation, probe budgets, concurrency/rate limits, and audit records.
+- Add a unified Phase A–J 3D workbench CLI that imports phase findings into a shared evidence review queue.
+- Add a core SpectraScan topology command family, documentation, tests, and cross-platform Phase J CI gate.
+
+### Added — Phase I
+- Add continuous topology snapshot monitoring, posture scoring, configurable compliance policies, attack-surface inventory, control verification, and a consolidated security-operations report.
+- Feed verified/failed/unknown control outcomes into posture scoring.
+- Add independent Phase I tests and cross-platform validation workflow.
+
+### Added — Phase H
+- Add evidence-linked defensive response planning, firewall-rule analysis, dependency-aware containment planning, remediation task tracking, and defensive snapshot validation.
+- Keep response planning simulation-only and require external approval for real control-plane changes.
+
+### Added — Phase G
+- Add behavioural network anomaly detection, threat-indicator correlation, suspicious communication analysis, explainable risk scoring, and a standalone threat-intelligence workbench.
+- Preserve observed versus inferred evidence and treat findings as leads rather than compromise verdicts.
 
 ### Added — Phase F
 - Add offline attack-path analysis between caller-designated entry points and sensitive assets, with observed/inferred separation, confidence, evidence, impact, priority, and explicit trust-boundary crossings.
