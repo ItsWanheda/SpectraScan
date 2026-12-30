@@ -531,13 +531,44 @@ SpectraScan/
 
 ## 🧭 3D network investigation workbench
 
-Generate an offline, interactive 3D topology viewer from a Phase A topology JSON file or Phase C intelligence report:
+Generate an offline, interactive 3D topology viewer from a Phase A topology JSON file, then aggregate additional Phase C–J reports through the unified topology CLI:
 
 ```bash
-python -m modules.topology.viewer topology-report.json --output network-workbench.html
+python SpectraScan.py topology 3d --topology topology.json --reports phase-c.json --reports phase-g.json --reports phase-i.json --reports phase-j.json --output network-workbench.html
 ```
 
 Open the generated HTML file in a modern browser. It includes searchable inventory, observed/inferred relationship styling, node and edge evidence inspection, findings and overview panels, camera rotation/zoom/pan, and JSON/PNG export. The viewer does not make network requests or initiate scans. See [Phase D documentation](docs/network-visualization-phase-d.md) for the API, controls, input limits, and security boundaries.
+
+
+### Phase J — Active Network Security Validation
+
+Phase J adds explicitly authorized TCP reachability and bounded service fingerprint checks, TLS protocol/certificate validation, segmentation path tests, firewall expectation correlation, and conservative vulnerability exposure leads. Every active run requires a time-limited authorization JSON file with exact targets and/or CIDR scope. The engine is capped by target, port, concurrency, rate, and timeout limits; it does not exploit, authenticate, brute-force, or change network configuration.
+
+Run the unified topology CLI through the main application entrypoint:
+
+```bash
+# Inspect topology commands
+python SpectraScan.py topology --help
+
+# Run authorized TCP/TLS and segmentation validation
+python SpectraScan.py topology validate \
+  --authorization ./authorization.json \
+  --config ./validation-job.json \
+  --timeout 2 --concurrency 8 --rate 4 \
+  --output ./reports/active-validation.html
+
+# Combine the canonical topology with Phase C–J reports in one 3D workbench
+python SpectraScan.py topology 3d \
+  --topology ./reports/topology.json \
+  --reports ./reports/intelligence.json \
+  --reports ./reports/threat.json \
+  --reports ./reports/defense.json \
+  --reports ./reports/security-operations.json \
+  --reports ./reports/active-validation.json \
+  --output ./reports/spectrascan-3d.html
+```
+
+See [Phase J documentation](docs/active-network-validation-phase-j.md). The 3D viewer is the shared visualization surface; imported phase findings are normalized into its evidence review queue. Active validation reports retain observed, inferred, and suspected distinctions.
 
 ## 🧪 Testing
 
