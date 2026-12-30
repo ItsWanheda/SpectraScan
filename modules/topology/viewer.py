@@ -181,6 +181,24 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:560px){.dashboard-pane{padding:14px 10px}.dashboard-head{display:block}.dashboard-actions{margin-top:12px}.dashboard-grid{gap:8px}.dashboard-card{padding:12px}.dashboard-health{grid-template-columns:minmax(0,1fr)}.dashboard-row{display:block}.dashboard-row time{display:block;margin-top:5px}}
 
 
+/* K24 — evidence-grounded network intelligence dashboard. */
+.dashboard-intelligence{max-width:1500px;margin:16px auto 0}
+.dashboard-intelligence-heading{font-size:16px;font-weight:750;margin:0 0 12px}
+.dashboard-intelligence-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dashboard-breakdown{display:grid;gap:2px}
+.dashboard-breakdown-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--ss-color-border)}
+.dashboard-breakdown-row:last-child{border-bottom:0}
+.dashboard-breakdown-row strong{font-size:11px;overflow-wrap:anywhere}
+.dashboard-breakdown-row small{display:block;margin-top:3px;color:var(--ss-color-text-muted);font-size:9px}
+.dashboard-breakdown-value{flex:none;font-size:13px;font-variant-numeric:tabular-nums}
+.dashboard-quality{max-width:1500px;margin:12px auto 24px}
+.dashboard-quality-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.dashboard-quality-grid .dashboard-health-item strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.dashboard-quality-grid .dashboard-health-item small{display:block;color:var(--ss-color-text-muted);font-size:9px;margin-top:4px}
+@media(max-width:1100px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:minmax(0,1fr)}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid .dashboard-health-item{padding:8px}}
+
 /* K17 — global search and command palette. */
 .command-dialog{width:min(720px,calc(100vw - 28px));max-width:none;max-height:min(760px,calc(100dvh - 36px));padding:0;border:1px solid var(--ss-color-border-strong);border-radius:14px;background:var(--ss-color-surface-overlay);color:var(--ss-color-text);box-shadow:0 28px 90px #000b}
 .command-dialog::backdrop{background:rgba(2,7,13,.72);backdrop-filter:blur(5px)}
