@@ -55,8 +55,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         errors = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         page.set_content(_html(), wait_until="domcontentloaded")
-                        self.assertEqual(page.evaluate("DATA.history_snapshots.length"), 2)
-                        self.assertEqual(page.evaluate("historySnapshots.length"), 2)
+                        self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
+                        self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
                         page.wait_for_function("document.querySelector('#scene').getBoundingClientRect().width > 0")
                         self.assertFalse(errors, errors)
 
@@ -204,7 +204,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page=browser.new_page(viewport={"width":1280,"height":800})
                 errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
                 page.set_content(_html(),wait_until="domcontentloaded")
-                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.wait_for_timeout(100)
+                self.assertEqual(page.locator("html").get_attribute("data-workbench-state"),"ready",f"Browser errors: {errors!r}")
                 self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"details")
                 page.locator('[data-tab="history"]').click()
                 self.assertEqual(page.evaluate("location.hash"),"#history")

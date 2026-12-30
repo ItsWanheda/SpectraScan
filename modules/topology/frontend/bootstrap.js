@@ -13,6 +13,10 @@ const PANEL_ROUTES=FRONTEND_PANEL_ROUTES;
 const panelRouter=createPanelRouter(window,PANEL_ROUTES,"details");
 const workbenchStore=createWorkbenchStore({selectedEntityId:null,activePanel:panelRouter.current(),snapshotId:activeTopology.snapshot_id,streamStatus:"idle",lifecycle:"booting"});
 const lifecycle=createLifecycle(window);
+window.SpectraScanWorkbench=Object.freeze({
+ getHistorySnapshotCount:()=>historySnapshots.length,
+ getState:()=>workbenchStore.getState()
+});
 lifecycle.defer(()=>panelRouter.dispose());
 function dispatchWorkbench(type,value){return workbenchStore.dispatch({type,value});}
 workbenchStore.subscribe(state=>{
