@@ -226,6 +226,7 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed.bridge_schema, BRIDGE_SCHEMA_VERSION)
         self.assertEqual(parsed.status, "completed")
         self.assertEqual(len(parsed.discovery.observations), 1)
+        self.assertIn("192.0.2.1/32", parsed.discovery.networks)
         observation = parsed.discovery.observations[0]
         self.assertEqual(observation.status, "responsive")
         self.assertEqual(observation.open_ports, (443,))
@@ -234,6 +235,8 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(item.method == "tls_handshake" for item in observation.evidence))
         self.assertEqual(len(parsed.services), 1)
         self.assertIn("nginx/1.24.0", parsed.services[0].banner)
+        self.assertTrue(any(item.method == "tls_handshake_result" for item in parsed.services[0].evidence))
+        self.assertTrue(any(item.method == "device_profile_inferred" for item in observation.evidence))
         self.assertTrue(parsed.events)
         intelligence = parsed.analyze()
         self.assertTrue(any(node.kind == "service" for node in intelligence.graph.nodes))
