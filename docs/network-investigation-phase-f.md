@@ -18,7 +18,9 @@ from modules.topology import investigate, analyze_attack_paths, analyze_segmenta
 from modules.topology import correlate_risks, compare_investigations, compare_segmentation, export_workbench
 
 report = investigate(graph, entry_points=[entry_node_id], sensitive_assets=[database_node_id], findings=phase_c_findings)
-assessment = compare_segmentation(graph, intended_allowed_pairs=[(\"users\", \"core\")])\nprint(assessment.to_dict())\nprint(report.to_json())
+assessment = compare_segmentation(graph, intended_allowed_pairs=[("users", "core")])
+print(assessment.to_dict())
+print(report.to_json())
 export_workbench(report, "investigation.html")
 ```
 
