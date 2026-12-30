@@ -9,6 +9,7 @@ Phase D turns Phase A–C topology and intelligence data into a self-contained, 
 - Four deterministic layout modes: hierarchical (tiered network layers), radial, network-clustered, and force-directed. Force-directed layout uses recorded graph relationships; above 1,200 entities it safely falls back to the scalable clustered layout to avoid quadratic browser work.
 - Perspective node rendering with stable deterministic placement across reloads.
 - Observed versus inferred visual semantics, type-aware node colors, relationship lines, selection highlighting, and depth cues.
+- Evidence-linked risk rings on affected assets, weighted by supplied numeric risk scores when present and otherwise by finding severity. Risk is not inferred for assets without linked findings.
 - Searchable inventory with entity-type and evidence-classification filters.
 - Node and relationship inspection, including stable IDs, confidence, attributes, adjacent entities, and complete evidence provenance.
 - Findings review queue with severity and confidence, plus an overview of entities, services, relationships, and findings.
