@@ -301,6 +301,29 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 f"Different banners were recorded for {item.address}:{item.port}/{item.transport}; service identity may have changed or been intermediated.",
                 0.65,(stable_entity_id("host",item.address),),evidence))
         else: seen[key]=item
+    # Infer co-residency only from explicit subnet membership. This is not a
+    # claim that two hosts can directly communicate; cap pair generation.
+    relationship_count = 0
+    relationship_edges_truncated = False
+    for network in networks:
+        members = sorted(address for address in observations
+            if ipaddress.ip_address(address).version == network.version and ipaddress.ip_address(address) in network)
+        for index, left in enumerate(members):
+            for right in members[index + 1:]:
+                if relationship_count >= 4096:
+                    relationship_edges_truncated = True
+                    break
+                left_id = stable_entity_id("host", left)
+                right_id = stable_entity_id("host", right)
+                edge_id = stable_entity_id("co-resident", f"{left_id}:{right_id}:{network}")
+                evidence = (ObservationEvidence("CIDR membership analysis", "shared subnet inference", details={"network": str(network), "left": left, "right": right}),)
+                if edge_id not in edges:
+                    edges[edge_id] = NetworkEdge(edge_id, left_id, right_id, "shares_subnet", "inferred", 0.4, evidence)
+                    relationship_count += 1
+            if relationship_edges_truncated:
+                break
+        if relationship_edges_truncated:
+            break
     # Link hosts to gateways only when their address is inside a locally observed subnet.
     for address, obs in observations.items():
         ip=ipaddress.ip_address(address)
@@ -320,7 +343,8 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 break
     graph=NetworkGraph(snapshot_id,tuple(nodes.values()),tuple(edges.values()),
         {**dict(base.metadata),"intelligence_version":"1.0.0","fingerprinted_devices":len(fingerprints),
-         "service_observations":len(service_intel),"service_dependencies":len(dependency_rows),"finding_count":len(findings)})
+         "service_observations":len(service_intel),"service_dependencies":len(dependency_rows),"inferred_peer_edges":relationship_count,
+         "relationship_edges_truncated":relationship_edges_truncated,"finding_count":len(findings)})
     return IntelligenceReport(graph,tuple(service_intel),tuple(findings),fingerprints,tuple(overlaps))
 
 def _finding(code,severity,title,description,confidence,entities,evidence):
