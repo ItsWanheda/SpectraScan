@@ -16,7 +16,7 @@ go run ./cmd/spectrascan-engine --check-config
 
 K1 provides validated configuration, component lifecycle management, bounded work admission, health aggregation, structured logging, and evidence-contract validation.
 
-K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence:
+K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic:
 
 ```sh
 go run ./cmd/spectrascan-engine discover \

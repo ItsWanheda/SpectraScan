@@ -35,6 +35,7 @@ type HostResult struct {
 	Vendor string `json:"vendor,omitempty"`
 	TCPResponses []TCPResponse `json:"tcp_responses"`
  Services []ServiceObservation `json:"services"`
+ DeviceProfile DeviceProfile `json:"device_profile"`
 	Evidence []contracts.EvidenceRecord `json:"evidence"`
 }
 type AuthorizationSummary struct {
@@ -178,7 +179,7 @@ dis:
 		}
 	}
 	if err:=scanCtx.Err();err!=nil{report.Status="partial"}
-	report.CompletedAt=s.clock().UTC();report.Topology=buildTopology(report)
+	report.CompletedAt=s.clock().UTC();for i:=range report.Targets{report.Targets[i].DeviceProfile=BuildDeviceProfile(report.Targets[i])};report.Topology=buildTopology(report)
 	if err:=scanCtx.Err();err!=nil{return report,err}
 	return report,nil
 }
@@ -212,7 +213,7 @@ func buildTopology(report Report)Topology{
 	nodes:=make([]TopologyNode,0)
 	for _,item:=range report.Targets{if item.Status!="responsive"&&item.Status!="neighbor_cache_only"{continue}
 		sum:=sha256.Sum256([]byte("host\x00"+strings.ToLower(item.Address)));label:=item.Hostname;if label==""{label=item.Address}
-		attributes:=map[string]any{"address":item.Address,"discovery_status":item.Status,"methods":item.Methods,"tcp_responses":item.TCPResponses,"services":item.Services}
+		attributes:=map[string]any{"address":item.Address,"discovery_status":item.Status,"methods":item.Methods,"tcp_responses":item.TCPResponses,"services":item.Services,"device_profile":item.DeviceProfile}
 		if item.MACAddress!=""{attributes["mac_address"]=item.MACAddress};if item.Vendor!=""{attributes["vendor"]=item.Vendor}
 		nodes=append(nodes,TopologyNode{ID:"host:"+hex.EncodeToString(sum[:])[:24],Kind:"host",Label:label,Classification:"observed",Identity:item.Address,Evidence:item.Evidence,Attributes:attributes})
 	}
