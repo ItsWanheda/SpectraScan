@@ -123,6 +123,25 @@ class NetworkDiscoveryTests(unittest.TestCase):
         self.assertEqual(device.classification, "inferred")
         self.assertEqual(device.confidence, 0.58)
 
+    def test_merge_preserves_all_duplicate_observation_evidence(self):
+        first = DiscoveryObservation(
+            "192.0.2.9", "unknown", "tcp-connect", 0.25,
+            evidence=(ObservationEvidence("run-a", "tcp-connect"),),
+        )
+        second = DiscoveryObservation(
+            "192.0.2.9", "responsive", "tcp-connect", 0.98,
+            evidence=(ObservationEvidence("run-b", "tcp-connect"),),
+            open_ports=(443,),
+        )
+        merged = merge_discovery_results(
+            DiscoveryResult(observations=(first,)),
+            DiscoveryResult(observations=(second,)),
+        )
+        observation = merged.observations[0]
+        self.assertEqual(observation.status, "responsive")
+        self.assertEqual(observation.open_ports, (443,))
+        self.assertEqual({item.source for item in observation.evidence}, {"run-a", "run-b"})
+
     def test_inferred_device_classification_does_not_claim_observation(self):
         evidence = ObservationEvidence("fixture", "hostname banner")
         result = DiscoveryResult(
