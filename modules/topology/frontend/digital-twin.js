@@ -202,7 +202,12 @@ function renderDigitalTwin(){
  previous.addEventListener("click",()=>digitalTwinLoadSnapshot(Math.max(0,index-1)));
  next.addEventListener("click",()=>digitalTwinLoadSnapshot(Math.min(snapshots.length-1,index+1)));
  load.addEventListener("click",()=>digitalTwinLoadSnapshot(Number(slider.value)));
- search.addEventListener("input",()=>{digitalTwinSearch=search.value;renderDigitalTwin();});
+ search.addEventListener("input",()=>{
+  const start=search.selectionStart,end=search.selectionEnd;
+  digitalTwinSearch=search.value;renderDigitalTwin();
+  const nextSearch=$("digitalTwinSearch");
+  if(nextSearch){nextSearch.focus();if(Number.isInteger(start)&&Number.isInteger(end))nextSearch.setSelectionRange(start,end);}
+ });
  category.addEventListener("change",()=>{digitalTwinCategory=category.value;renderDigitalTwin();});
  classification.addEventListener("change",()=>{digitalTwinClassification=classification.value;renderDigitalTwin();});
 }
