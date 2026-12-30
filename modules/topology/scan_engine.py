@@ -6,6 +6,7 @@ provider-driven and must be executed against an explicitly authorized scope.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -280,7 +281,9 @@ def validate_scope(values: Iterable[str], *, max_targets: int = 4096) -> tuple[s
 def _expand_scope(scope: Sequence[str], limit: int) -> tuple[str, ...]:
     values = []
     for value in scope:
-        values.extend(str(x) for x in ipaddress.ip_network(value).hosts())
+        network = ipaddress.ip_network(value)
+        values.extend((str(network.network_address),) if network.prefixlen == network.max_prefixlen
+                      else (str(x) for x in network.hosts()))
         if len(values) > limit:
             raise ValueError("scope expansion exceeds limit")
     return tuple(values)
