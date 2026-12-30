@@ -129,6 +129,14 @@ class DiscoveryObservation:
     hostname: Optional[str] = None
     evidence: tuple[ObservationEvidence, ...] = ()
     open_ports: tuple[int, ...] = ()
+    service_banners: tuple[str, ...] = ()
+    os_family: str = "unknown"
+    os_confidence: float = 0.0
+    os_evidence: tuple[str, ...] = ()
+    mac_address: Optional[str] = None
+    machine_id: Optional[str] = None
+    certificate_fingerprint: Optional[str] = None
+    agent_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         _ip(self.address)
@@ -148,7 +156,21 @@ class DiscoveryObservation:
             for port in self.open_ports
         ):
             raise ValueError("open_ports must contain integers in the range 1..65535")
+        if not isinstance(self.service_banners, (tuple, list)) or any(not isinstance(x, str) or len(x) > 1024 for x in self.service_banners):
+            raise ValueError("service_banners must contain bounded strings")
+        if self.os_family not in {"unknown", "linux_unix", "windows", "network_appliance_or_unix"}:
+            raise ValueError("unsupported OS family")
+        if isinstance(self.os_confidence, bool) or not isinstance(self.os_confidence, (int, float)) or not math.isfinite(float(self.os_confidence)) or not 0 <= self.os_confidence <= 1:
+            raise ValueError("os_confidence must be between 0 and 1")
+        for field_name in ("mac_address", "machine_id", "certificate_fingerprint", "agent_id"):
+            value = getattr(self, field_name)
+            if value is not None:
+                _text(value, field_name, 256)
+        if self.mac_address is not None and not re.fullmatch(r"(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}", self.mac_address):
+            raise ValueError("mac_address is invalid")
         object.__setattr__(self, "open_ports", tuple(sorted(set(self.open_ports))))
+        object.__setattr__(self, "service_banners", tuple(self.service_banners))
+        object.__setattr__(self, "os_evidence", tuple(self.os_evidence))
         object.__setattr__(self, "evidence", tuple(self.evidence))
 
 
@@ -177,7 +199,11 @@ class DiscoveryResult:
             "networks": list(self.networks),
             "observations": [{"address": o.address, "status": o.status, "method": o.method,
                               "confidence": o.confidence, "hostname": o.hostname,
-                              "open_ports": list(o.open_ports),
+                              "open_ports": list(o.open_ports), "service_banners": list(o.service_banners),
+                              "os_family": o.os_family, "os_confidence": o.os_confidence,
+                              "os_evidence": list(o.os_evidence), "mac_address": o.mac_address,
+                              "machine_id": o.machine_id, "certificate_fingerprint": o.certificate_fingerprint,
+                              "agent_id": o.agent_id,
                               "evidence": [e.to_dict() for e in o.evidence]} for o in self.observations],
             "errors": list(self.errors), "started_at": self.started_at, "completed_at": self.completed_at,
         }
@@ -460,6 +486,7 @@ async def discover_hosts(
     connect is reported as unknown, not as proof that a host is offline.
     """
     import asyncio
+    from .device_fingerprints import classify_os_fingerprint
 
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
         raise ValueError("timeout must be a finite number between 0.05 and 10 seconds")
@@ -526,6 +553,7 @@ async def discover_hosts(
 
     async def probe(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> DiscoveryObservation:
         open_ports: list[int] = []
+        banners: list[str] = []
         attempted = 0
         probe_latency = 0.0
         for port in selected_ports:
@@ -543,6 +571,18 @@ async def discover_hosts(
                         timeout=timeout,
                     )
                     open_ports.append(port)
+                    if port in {22, 21, 25, 110, 143, 465, 587, 993, 995, 3306, 5432, 6379, 9200}:
+                        with contextlib.suppress(OSError, asyncio.TimeoutError):
+                            banner = (await asyncio.wait_for(_reader.read(1024), timeout=min(0.35, timeout))).decode("utf-8", "replace").strip()
+                            if banner:
+                                banners.append(f"{port}/tcp {banner[:512]}")
+                    elif port in {80, 8000, 8080, 8888}:
+                        with contextlib.suppress(OSError, asyncio.TimeoutError):
+                            writer.write(b"HEAD / HTTP/1.0\\r\\nConnection: close\\r\\n\\r\\n")
+                            await writer.drain()
+                            banner = (await asyncio.wait_for(_reader.read(1024), timeout=min(0.35, timeout))).decode("utf-8", "replace").strip()
+                            if banner:
+                                banners.append(f"{port}/tcp {banner[:512]}")
             finally:
                 if writer is not None:
                     writer.close()
@@ -556,9 +596,16 @@ async def discover_hosts(
             details={"ports_checked": attempted, "responsive_ports": open_ports,
                      "scope_explicit": True},
         )
+        os_family, os_confidence, os_evidence = classify_os_fingerprint(service_banners=tuple(banners))
+        if banners:
+            evidence = ObservationEvidence("active TCP service probes", "bounded-service-banner",
+                details={"service_banners": banners, "os_family": os_family,
+                         "os_confidence": os_confidence, "os_evidence": list(os_evidence)})
         observation = DiscoveryObservation(
             str(address), "responsive" if responsive else "unknown", "tcp-connect",
             0.98 if responsive else 0.25, evidence=(evidence,), open_ports=tuple(open_ports),
+            service_banners=tuple(banners), os_family=os_family,
+            os_confidence=os_confidence, os_evidence=os_evidence,
         )
         nonlocal completed
         completed += 1
@@ -645,6 +692,13 @@ def merge_discovery_results(*results: DiscoveryResult) -> DiscoveryResult:
                 item.hostname or previous.hostname,
                 tuple(evidence_by_key.values()),
                 tuple(sorted(set(previous.open_ports) | set(item.open_ports))),
+                tuple(dict.fromkeys(previous.service_banners + item.service_banners)),
+                item.os_family if item.os_confidence >= previous.os_confidence else previous.os_family,
+                max(previous.os_confidence, item.os_confidence),
+                tuple(dict.fromkeys(previous.os_evidence + item.os_evidence)),
+                item.mac_address or previous.mac_address, item.machine_id or previous.machine_id,
+                item.certificate_fingerprint or previous.certificate_fingerprint,
+                item.agent_id or previous.agent_id,
             )
     errors = tuple(error for result in results for error in result.errors)
     starts = [result.started_at for result in results if result.started_at > 0]
@@ -741,15 +795,29 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             continue
         evidence = observation.evidence or (ObservationEvidence("active discovery", observation.method,
                                                                  details={"status": observation.status}),)
-        classification, score, reason = classify_device(
-            hostname=observation.hostname, open_ports=observation.open_ports
+        from .device_fingerprints import classify_device_fingerprint
+        classification, score, fingerprint_evidence = classify_device_fingerprint(
+            hostname=observation.hostname, services=tuple(f"{port}/tcp" for port in observation.open_ports),
+            banners=observation.service_banners,
         )
-        host_id = add_node("host", observation.address, observation.hostname or observation.address,
-                           evidence[0], {"hostname": observation.hostname, "classification": classification,
+        reason = "; ".join(fingerprint_evidence)
+        stable_identity = (("machine:" + observation.machine_id) if observation.machine_id else
+                           ("mac:" + observation.mac_address.casefold()) if observation.mac_address else
+                           ("certificate:" + observation.certificate_fingerprint.casefold()) if observation.certificate_fingerprint else
+                           ("agent:" + observation.agent_id) if observation.agent_id else
+                           ("ip:" + observation.address))
+        host_id = add_node("host", stable_identity, observation.hostname or observation.address,
+                           evidence[0], {"hostname": observation.hostname, "addresses": [observation.address],
+                                         "mac_address": observation.mac_address,
+                                         "os_family": observation.os_family,
+                                         "os_confidence": observation.os_confidence,
+                                         "os_evidence": list(observation.os_evidence),
+                                         "service_banners": list(observation.service_banners),
+                                         "classification": classification,
                                          "classification_reason": reason, "discovery_method": observation.method},
                            observation.confidence)
         if classification != "unknown":
-            device_id = add_node("device", f"{observation.address}:{classification}",
+            device_id = add_node("device", f"{stable_identity}:{classification}",
                                  observation.hostname or classification, evidence[0],
                                  {"device_type": classification, "classification_confidence": score}, score,
                                  classification="inferred")
