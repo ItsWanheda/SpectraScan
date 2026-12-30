@@ -306,13 +306,13 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 .security-graph-controls .search{width:100%;min-width:0;margin:0}
 .security-graph-controls select{width:100%;min-width:0;padding:8px;border:1px solid var(--ss-color-border);border-radius:6px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);font-size:10px}
 .security-graph-status{max-width:1600px;margin:0 auto 9px;color:var(--ss-color-text-muted);font-size:10px}
-.security-graph-canvas-wrap{padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface);overflow:hidden}
+.security-graph-canvas-wrap{padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface);overflow-x:auto;overflow-y:hidden}
 .security-graph-canvas-wrap h2,.security-graph-limitations h2,.security-graph-relationship-list h2{margin:0 0 9px;font-size:13px}
 .security-graph-legend{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 8px;color:var(--ss-color-text-muted);font-size:9px}
 .security-graph-legend span{display:inline-flex;align-items:center;gap:5px}
 .security-graph-legend .observed:before,.security-graph-legend .inferred:before{content:"";display:inline-block;width:18px;border-top:2px solid var(--ss-evidence-observed)}
 .security-graph-legend .inferred:before{border-top-style:dashed;border-color:var(--ss-evidence-inferred)}
-.security-graph-svg{display:block;width:100%;height:auto;max-height:980px;overflow:visible}
+.security-graph-svg{display:block;width:100%;min-width:1120px;height:auto;max-height:none;overflow:visible}
 .security-graph-lane-title{fill:var(--ss-color-text-muted);font-size:12px;font-weight:700;text-anchor:middle}
 .security-graph-edge{stroke:var(--ss-evidence-observed);stroke-width:2;opacity:.7;cursor:pointer;fill:none}
 .security-graph-edge.inferred{stroke:var(--ss-evidence-inferred);stroke-dasharray:6 5}
