@@ -84,17 +84,21 @@ class AgentHealth:
 class AgentCoordinator:
     """TLS-only task coordinator with strict per-agent scope and result validation."""
     def __init__(self, authenticator: AgentAuthenticator, tls_context: ssl.SSLContext,
-                 *, health_timeout: float = 90.0) -> None:
+                 *, health_timeout: float = 90.0,
+                 task_lease_timeout: float = 3600.0) -> None:
         if not isinstance(authenticator, AgentAuthenticator):
             raise ValueError("AgentAuthenticator is required")
         if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED:
             raise ValueError("agent server TLS context must require verified client certificates")
         if not 5.0 <= float(health_timeout) <= 3600.0:
             raise ValueError("health_timeout must be between 5 and 3600 seconds")
+        if not 30.0 <= float(task_lease_timeout) <= 86400.0:
+            raise ValueError("task_lease_timeout must be between 30 and 86400 seconds")
         self.authenticator, self.tls_context = authenticator, tls_context
         self.health_timeout = float(health_timeout)
+        self.task_lease_timeout = float(task_lease_timeout)
         self._queues: dict[str, deque[dict[str, Any]]] = {}
-        self._assignments: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self._assignments: dict[str, dict[str, Any]] = {}
         self._health: dict[str, dict[str, Any]] = {}
         self._results: dict[str, dict[str, Any]] = {}
         self._server: Optional[asyncio.AbstractServer] = None
@@ -151,14 +155,29 @@ class AgentCoordinator:
         if isinstance(rate_per_second, bool) or not isinstance(rate_per_second, (int, float)) or not 0.1 <= float(rate_per_second) <= 100000:
             raise ValueError("task rate must be between 0.1 and 100000")
         async with self._lock:
-            self._assignments[task_id] = (agent_id, authorized)
-            self._queues[agent_id].append({
-                "kind": "discover", "task_id": task_id, "scope": list(authorized),
-                "ports": sorted(set(ports)), "timeout": float(timeout),
-                "rate_per_second": float(rate_per_second),
-            })
+            task = {"kind": "discover", "task_id": task_id, "scope": list(authorized),
+                    "ports": sorted(set(ports)), "timeout": float(timeout),
+                    "rate_per_second": float(rate_per_second)}
+            self._assignments[task_id] = {"agent_id": agent_id, "scope": authorized,
+                "task": task, "leased_at": None, "attempts": 0}
+            self._queues[agent_id].append(task)
+
+    def _requeue_expired_tasks(self) -> None:
+        now = time.time()
+        for task_id, assignment in tuple(self._assignments.items()):
+            leased_at = assignment["leased_at"]
+            if leased_at is None or now - leased_at <= self.task_lease_timeout:
+                continue
+            agent_id = assignment["agent_id"]
+            if assignment["attempts"] < 3:
+                assignment["leased_at"] = None
+                self._queues[agent_id].append(dict(assignment["task"]))
+            else:
+                self._health[agent_id]["failed_tasks"] += 1
+                self._assignments.pop(task_id, None)
 
     def health(self) -> tuple[AgentHealth, ...]:
+        self._requeue_expired_tasks()
         now = time.time()
         rows = []
         for agent_id, value in sorted(self._health.items()):
@@ -209,17 +228,22 @@ class AgentCoordinator:
                 kind = payload.get("kind")
                 if kind == "poll":
                     response = self._queues[agent_id].popleft() if self._queues[agent_id] else {"kind": "idle"}
+                    if response.get("kind") == "discover":
+                        assignment = self._assignments.get(response.get("task_id"))
+                        if assignment is not None:
+                            assignment["leased_at"] = time.time()
+                            assignment["attempts"] += 1
                 elif kind == "result":
                     task_id = payload.get("task_id")
                     assignment = self._assignments.get(task_id)
-                    if assignment is None or assignment[0] != agent_id:
+                    if assignment is None or assignment["agent_id"] != agent_id:
                         raise PermissionError("result does not match an active agent task")
                     if task_id in self._results:
                         raise PermissionError("duplicate task result")
                     result = payload.get("result")
                     if not isinstance(result, Mapping) or not isinstance(result.get("observations"), list):
                         raise ValueError("agent result must contain an observations array")
-                    allowed = tuple(ipaddress.ip_network(x) for x in assignment[1])
+                    allowed = tuple(ipaddress.ip_network(x) for x in assignment["scope"])
                     if len(result["observations"]) > MAX_TASK_TARGETS:
                         raise ValueError("agent result exceeds observation limit")
                     for observation in result["observations"]:
