@@ -61,6 +61,13 @@
 | K37 | Release Preparation | Release candidate, changelog, migration/compatibility review, packaging, documentation and release checks. |
 | K38 | Final Release | Final acceptance, signed/versioned artifacts where supported, release publication and post-release verification. |
 
+## K8–K9 execution record (2026-12-30)
+
+- K8 source is present on `feat/network-intelligence-3.0.0`. Go Engine workflow run `52778873481` completed its Ubuntu and Windows jobs successfully; the queued macOS job is not a roadmap blocker.
+- K9 adds profiling-ready benchmarks and measured hot-path coverage for discovery, scope expansion, event generation/encoding, device profiling, reachability, segmentation and exposure correlation.
+- K9 optimizes indexed discovery result collection, bounded concurrent reverse-DNS enrichment, package-level compiled fingerprint expressions, logarithmic sorting of expanded target addresses, and product/version-indexed vulnerability matching.
+- K9 remains open until Linux and Windows CI, race tests, static analysis and benchmark execution pass on the resulting commit. Benchmark numbers are diagnostic and are not compared to unstable shared-runner thresholds.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
