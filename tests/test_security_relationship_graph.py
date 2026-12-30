@@ -58,6 +58,9 @@ class SecurityRelationshipGraphTests(unittest.TestCase):
         self.assertEqual(pairs[(self.peer,"matched_threat_indicator",stale)]["classification"],"inferred")
         false=stable_entity_id("threat_indicator","ip:192.0.2.250")
         self.assertNotIn(false,{edge["target"] for edge in result["edges"]})
+        false_node=nodes[false]
+        self.assertEqual(false_node["classification"],"inferred")
+        self.assertFalse(false_node["attributes"]["exact_topology_value_verified"])
         unlinked=stable_entity_id("security_vulnerability","vulnerability:feed-only")
         self.assertIn(unlinked,nodes)
         self.assertNotIn(unlinked,{edge["target"] for edge in result["edges"]})
