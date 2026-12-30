@@ -4,6 +4,7 @@ on:
   push:
     branches: ["feat/**"]
     paths:
+      - "engine/go/**"
       - "modules/topology/scan_engine.py"
       - "modules/topology/agent_runtime.py"
       - "modules/topology/phase_j.py"
@@ -35,6 +36,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "engine/go/**"
       - "modules/topology/scan_engine.py"
       - "modules/topology/agent_runtime.py"
       - "modules/topology/phase_j.py"
