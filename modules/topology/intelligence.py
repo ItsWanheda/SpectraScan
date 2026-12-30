@@ -116,7 +116,7 @@ class IntelligenceReport:
 
 def _version(banner: Optional[str]) -> Optional[str]:
     if not banner: return None
-    match = re.search(r"(?i)\b(?:openssh|apache|nginx|microsoft-iis|mysql|postgresql|redis)\s*[/ ]\s*([0-9]+(?:\.[0-9A-Za-z_-]+){0,3})", banner[:2048])
+    match = re.search(r"(?i)\b(?:openssh|apache|nginx|microsoft-iis|mysql|postgresql|redis)\s*[_/ ]\s*([0-9]+(?:\.[0-9A-Za-z_-]+){0,3})", banner[:2048])
     return match.group(1) if match else None
 
 def _fingerprint(observation: DiscoveryObservation, vendor: Optional[str] = None) -> dict[str, Any]:
