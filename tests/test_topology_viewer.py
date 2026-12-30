@@ -57,8 +57,12 @@ class TopologyViewerTests(unittest.TestCase):
     def test_workbench_exposes_structured_layout_and_signal_controls(self):
         html = render_topology_html(self.graph())
         self.assertIn('id="layoutMode"', html)
-        self.assertIn('Layered layout', html)
+        self.assertIn('Hierarchical layout', html)
         self.assertIn('Radial layout', html)
+        self.assertIn('Network clusters', html)
+        self.assertIn('Force-directed layout', html)
+        self.assertIn('mode==="clustered"', html)
+        self.assertIn('mode==="force"', html)
         self.assertIn('id="fitView"', html)
         self.assertIn('id="signalToggle"', html)
         self.assertIn('function makePositions', html)

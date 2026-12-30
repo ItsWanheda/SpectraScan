@@ -35,8 +35,9 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         assert dimensions["width"] > 0
         assert dimensions["height"] > 0
         assert page.locator("#layoutMode").is_visible()
-        page.locator("#layoutMode").select_option("radial")
-        assert page.locator("#layoutMode").input_value() == "radial"
+        for layout in ("layered", "radial", "clustered", "force"):
+            page.locator("#layoutMode").select_option(layout)
+            assert page.locator("#layoutMode").input_value() == layout
         signal = page.locator("#signalToggle")
         before = signal.get_attribute("aria-pressed")
         signal.click()
