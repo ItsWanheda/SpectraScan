@@ -36,6 +36,10 @@ jobs:
           go-version: stable
           cache: true
           cache-dependency-path: engine/go/go.mod
+      - name: Verify module integrity and dependency graph
+        run: |
+          go mod verify
+          go list -m all
       - name: Run unit tests
         run: go test ./...
       - name: Run static analysis

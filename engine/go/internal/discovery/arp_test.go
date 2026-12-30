@@ -1,6 +1,10 @@
 package discovery
 
-import "testing"
+import (
+ "context"
+ "testing"
+ "time"
+)
 
 func TestLocalInterfaceForTargetRequiresDirectIPv4Interface(t *testing.T){
  interfaces:=[]InterfaceInfo{
@@ -15,4 +19,16 @@ func TestLocalInterfaceForTargetRequiresDirectIPv4Interface(t *testing.T){
 func TestValidateARPInterfaceName(t *testing.T){
  if validateARPInterfaceName("eth0")!=nil{t.Fatal("valid interface rejected")}
  if validateARPInterfaceName("eth0\nwhoami")==nil{t.Fatal("control character accepted")}
+}
+func TestARPProbeRejectsInvalidContextAndInterfaceBeforeExecution(t *testing.T) {
+	prober := SystemARPProber{}
+	if got := prober.Probe(nil, "192.0.2.1", "eth0", time.Second); got.Status != ProbeUnavailable {
+		t.Fatalf("nil context status=%s", got.Status)
+	}
+	if got := prober.Probe(context.Background(), "192.0.2.1", "-Ievil", time.Second); got.Status != ProbeUnavailable {
+		t.Fatalf("option-like interface status=%s", got.Status)
+	}
+	if got := prober.Probe(context.Background(), "192.0.2.1", "eth0", time.Millisecond); got.Status != ProbeUnavailable {
+		t.Fatalf("invalid timeout status=%s", got.Status)
+	}
 }

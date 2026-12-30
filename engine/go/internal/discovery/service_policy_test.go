@@ -19,6 +19,7 @@ func TestServicePolicyEvaluatesExactHostAndPort(t *testing.T) {
 }
 func TestServicePolicyRejectsDuplicateAndUnknownFields(t *testing.T) {
 	for name,data:=range map[string]string{
+		"duplicate json key":`{"version":"1.0","version":"1.0","allowed":[{"address":"192.0.2.1","port":443}]}`,
 		"duplicate":`{"version":"1.0","allowed":[{"address":"192.0.2.1","port":443},{"address":"192.0.2.1","port":443}]}`,
 		"unknown":`{"version":"1.0","allowed":[{"address":"192.0.2.1","port":443}],"wildcard":true}`,
 		"invalid port":`{"version":"1.0","allowed":[{"address":"192.0.2.1","port":0}]}`,

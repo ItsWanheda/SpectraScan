@@ -17,3 +17,13 @@ func TestExposureCLIRejectsMalformedReport(t *testing.T){
  path:=filepath.Join(t.TempDir(),"input.json");if err:=os.WriteFile(path,[]byte("{"),0600);err!=nil{t.Fatal(err)}
  var out,errOut bytes.Buffer;if code:=runExposure([]string{"--input",path},&out,&errOut);code!=2{t.Fatalf("code=%d stderr=%s",code,errOut.String())}
 }
+
+func TestExposureCLIRejectsDuplicateJSONKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input.json")
+	data := []byte(`{"schema":"spectrascan-discovery/1.0","schema":"other"}`)
+	if err := os.WriteFile(path, data, 0600); err != nil { t.Fatal(err) }
+	var out, errOut bytes.Buffer
+	if code := runExposure([]string{"--input", path}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "duplicate key") {
+		t.Fatalf("code=%d stderr=%s", code, errOut.String())
+	}
+}

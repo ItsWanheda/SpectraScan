@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -28,4 +30,11 @@ func TestExpansionLimitStopsLargeCIDRs(t *testing.T) {
 	approval:=validApproval();approval.Networks=[]string{"192.0.0.0/16"}
 	_,_,err:=ExpandAuthorizedScope(approval,[]string{"192.0.0.0/16"},4096,time.Date(2030,1,1,0,0,0,0,time.UTC))
 	if err==nil{t.Fatal("large scope exceeded configured limit without rejection")}
+}
+
+func TestLoadAuthorizationRejectsDuplicateSecurityFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "authorization.json")
+	data := `{"authorized":false,"authorized":true,"authorized_by":"team","ticket":"CHANGE-1","purpose":"lab","expires_at":"2035-01-01T00:00:00Z","networks":["192.0.2.1"]}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil { t.Fatal(err) }
+	if _, err := LoadAuthorization(path, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)); err == nil { t.Fatal("duplicate authorization key was accepted") }
 }

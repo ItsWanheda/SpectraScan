@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
 	"sort"
 	"strings"
+
+	"github.com/itswanheda/spectrascan/engine/go/internal/secureio"
 	"time"
 )
 
@@ -25,12 +26,9 @@ type AuthorizationFile struct {
 
 func LoadAuthorization(path string, now time.Time) (AuthorizationFile, error) {
 	if strings.TrimSpace(path) == "" { return AuthorizationFile{}, fmt.Errorf("authorization file is required") }
-	info, err := os.Lstat(path)
-	if err != nil { return AuthorizationFile{}, fmt.Errorf("stat authorization file: %w", err) }
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() { return AuthorizationFile{}, fmt.Errorf("authorization file must be a regular, non-symlink file") }
-	if info.Size() <= 0 || info.Size() > maxAuthorizationBytes { return AuthorizationFile{}, fmt.Errorf("authorization file size must be between 1 and %d bytes", maxAuthorizationBytes) }
-	data, err := os.ReadFile(path)
+	data, err := secureio.ReadRegularFile(path, maxAuthorizationBytes)
 	if err != nil { return AuthorizationFile{}, fmt.Errorf("read authorization file: %w", err) }
+	if err := secureio.ValidateJSON(data); err != nil { return AuthorizationFile{}, fmt.Errorf("authorization JSON rejected: %w", err) }
 	var approval AuthorizationFile
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()

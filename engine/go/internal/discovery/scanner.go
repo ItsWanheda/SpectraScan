@@ -131,7 +131,10 @@ func newTokenBucket(rate float64,burst int)*tokenBucket {
 	go func(){defer close(b.done);ticker:=time.NewTicker(interval);defer ticker.Stop();for{select{case<-b.stop:return;case<-ticker.C:select{case b.tokens<-struct{}{}:default:}}}}()
 	return b
 }
-func(b *tokenBucket)Wait(ctx context.Context)error{select{case<-ctx.Done():return ctx.Err();case<-b.tokens:return nil}}
+func(b *tokenBucket)Wait(ctx context.Context)error{
+ if ctx==nil{return fmt.Errorf("probe context is required")}
+ select{case<-ctx.Done():return ctx.Err();case<-b.tokens:if err:=ctx.Err();err!=nil{return err};return nil}
+}
 func(b *tokenBucket)Close(){b.once.Do(func(){close(b.stop);<-b.done})}
 
 func(s *Scanner)Discover(ctx context.Context,approval AuthorizationFile,requested []string,oui *OUIDatabase)(Report,error) {

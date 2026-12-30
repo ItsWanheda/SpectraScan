@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
+
+	"github.com/itswanheda/spectrascan/engine/go/internal/secureio"
 )
 
 const maxServicePolicyBytes = 64 << 10
@@ -23,12 +24,9 @@ type ServicePolicy struct { allowed map[string]map[uint16]struct{} }
 
 func LoadServicePolicy(path string)(*ServicePolicy,error) {
 	if path=="" { return nil,nil }
-	info,err:=os.Lstat(path)
-	if err!=nil{return nil,fmt.Errorf("stat service policy: %w",err)}
-	if info.Mode()&os.ModeSymlink!=0||!info.Mode().IsRegular(){return nil,fmt.Errorf("service policy must be a regular non-symlink file")}
-	if info.Size()<=0||info.Size()>maxServicePolicyBytes{return nil,fmt.Errorf("service policy size must be between 1 and %d bytes",maxServicePolicyBytes)}
-	data,err:=os.ReadFile(path)
+	data,err:=secureio.ReadRegularFile(path,maxServicePolicyBytes)
 	if err!=nil{return nil,fmt.Errorf("read service policy: %w",err)}
+	if err:=secureio.ValidateJSON(data);err!=nil{return nil,fmt.Errorf("service policy JSON rejected: %w",err)}
 	var file ServicePolicyFile
 	decoder:=json.NewDecoder(bytes.NewReader(data));decoder.DisallowUnknownFields()
 	if err:=decoder.Decode(&file);err!=nil{return nil,fmt.Errorf("decode service policy: %w",err)}

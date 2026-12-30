@@ -4,6 +4,7 @@ import (
  "context"
  "fmt"
  "net/netip"
+ "strings"
  "os/exec"
  "runtime"
  "strconv"
@@ -16,6 +17,7 @@ type SystemARPProber struct{}
 
 func (SystemARPProber) Probe(ctx context.Context,address,interfaceName string,timeout time.Duration)ProbeResult{
  result:=ProbeResult{Status:ProbeNoResponse,Method:"arp_request"}
+ if ctx==nil||validateProbeTimeout(timeout)!=nil||validateARPInterfaceName(interfaceName)!=nil{result.Status,result.Detail=ProbeUnavailable,"invalid ARP probe context, timeout, or interface";return result}
  target,err:=netip.ParseAddr(address)
  if err!=nil||!target.Is4()||target.IsUnspecified()||target.IsMulticast(){result.Status,result.Detail=ProbeUnavailable,"ARP requires a valid unicast IPv4 address";return result}
  if interfaceName==""{result.Status,result.Detail=ProbeUnavailable,"target is not on a directly connected local interface";return result}
@@ -64,7 +66,7 @@ func ipv4Broadcast(prefix netip.Prefix)netip.Addr {
  return netip.AddrFrom4(address)
 }
 func validateARPInterfaceName(name string)error{
- if name==""||len(name)>128{return fmt.Errorf("invalid ARP interface name")}
+ if name==""||len(name)>128||strings.HasPrefix(name,"-")||strings.ContainsAny(name,"/\\\\ \t\r\n"){return fmt.Errorf("invalid ARP interface name")}
  for _,r:=range name{if r<32||r==127{return fmt.Errorf("invalid ARP interface name")}}
  return nil
 }

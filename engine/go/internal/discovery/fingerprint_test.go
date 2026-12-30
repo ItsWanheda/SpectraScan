@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"net"
@@ -76,4 +77,38 @@ func TestUnknownTCPPortIsNotGuessedAsAService(t *testing.T) {
 	port,_:=strconv.Atoi(rawPort)
 	observation:=(SystemServiceIdentifier{}).Identify(context.Background(),"127.0.0.1",uint16(port),time.Second)
 	if observation.Confirmed||observation.Service!=""{t.Fatalf("unknown protocol was guessed: %+v",observation)}
+}
+
+func TestBoundedProtocolParsingRejectsOversizedAndMalformedResponses(t *testing.T) {
+	oversized := strings.Repeat("A", 1<<20) + "\n"
+	reader := bufio.NewReader(strings.NewReader(oversized))
+	if _, err := readBoundedLine(reader, maxProtocolLineBytes); err == nil { t.Fatal("oversized banner accepted") }
+	for _, line := range []string{"HTTP/1.1 200000 OK", "HTTP/1.1 20x OK", "HTTP/9.9 200 OK", "HTTP/1.1 099 invalid"} {
+		if _, ok := parseHTTPStatusLine(line); ok { t.Fatalf("malformed HTTP status line accepted: %q", line) }
+	}
+	if status, ok := parseHTTPStatusLine("HTTP/1.1 204 No Content"); !ok || status != 204 { t.Fatalf("valid HTTP status rejected: %d %v", status, ok) }
+}
+
+func TestHeaderParsingHasAggregateByteBound(t *testing.T) {
+	headers := strings.Repeat("X-Fill: "+strings.Repeat("a", 200)+"\r\n", 100) + "Server: should-not-be-read\r\n\r\n"
+	reader := bufio.NewReader(strings.NewReader(headers))
+	if got := readHeaderValue(reader, "Server"); got != "" { t.Fatalf("header parser exceeded aggregate bound: %q", got) }
+}
+
+func TestMalformedHTTPBannerIsNotConfirmedAsHTTP(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer listener.Close()
+	go func() {
+		connection, acceptErr := listener.Accept()
+		if acceptErr != nil { return }
+		defer connection.Close()
+		_, _ = connection.Write([]byte("HTTP/1.1 200000 OK\r\n\r\n"))
+	}()
+	_, rawPort, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil { t.Fatal(err) }
+	port, err := strconv.Atoi(rawPort)
+	if err != nil { t.Fatal(err) }
+	observation := (SystemServiceIdentifier{}).Identify(context.Background(), "127.0.0.1", uint16(port), time.Second)
+	if observation.Confirmed || observation.Service != "" { t.Fatalf("malformed HTTP confirmed: %+v", observation) }
 }

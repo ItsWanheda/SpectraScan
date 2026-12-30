@@ -17,7 +17,8 @@ import (
 func (SystemServiceIdentifier) Identify(ctx context.Context,address string,port uint16,timeout time.Duration) ServiceObservation {
 	observation:=ServiceObservation{Port:port,Transport:"tcp",Confidence:"none",Confirmed:false}
 	ip,err:=netip.ParseAddr(address)
-	if err!=nil||ip.Zone()!=""||ip.Is4In6(){observation.Fingerprint="invalid target address";return observation}
+	if ctx==nil||err!=nil||ip.Zone()!=""||ip.Is4In6(){observation.Fingerprint="invalid target address or context";return observation}
+	if validateProbeTimeout(timeout)!=nil||port==0{observation.Fingerprint="invalid service timeout or port";return observation}
 	if isTLSServicePort(port) {
 		if tlsResult:=inspectTLS(ctx,address,port,timeout);tlsResult!=nil {
 			observation.Service=tlsServiceName(port)
@@ -46,14 +47,17 @@ func tlsVersionName(version uint16)string {
 	return fmt.Sprintf("unknown (0x%04x)",version)
 }
 func inspectTLS(ctx context.Context,address string,port uint16,timeout time.Duration)*TLSObservation {
+	if ctx==nil||port==0||validateProbeTimeout(timeout)!=nil{return nil}
+	ip,parseErr:=netip.ParseAddr(address);if parseErr!=nil||ip.Zone()!=""||ip.Is4In6(){return nil}
 	dialer:=net.Dialer{Timeout:timeout}
-	connection,err:=dialer.DialContext(ctx,"tcp",net.JoinHostPort(address,strconv.Itoa(int(port))))
+	connection,err:=dialer.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),strconv.Itoa(int(port))))
 	if err!=nil{return nil}
 	defer connection.Close()
 	deadline:=time.Now().Add(timeout)
 	if ctxDeadline,ok:=ctx.Deadline();ok&&ctxDeadline.Before(deadline){deadline=ctxDeadline}
 	_ = connection.SetDeadline(deadline)
-	client:=tls.Client(connection,&tls.Config{ServerName:address,MinVersion:tls.VersionTLS10,InsecureSkipVerify:true})
+	// This handshake collects endpoint evidence; certificate trust is verified explicitly below.
+	client:=tls.Client(connection,&tls.Config{ServerName:ip.String(),MinVersion:tls.VersionTLS10,InsecureSkipVerify:true})
 	if err:=client.HandshakeContext(ctx);err!=nil{return nil}
 	state:=client.ConnectionState()
 	result:=&TLSObservation{Version:tlsVersionName(state.Version),CipherSuite:tls.CipherSuiteName(state.CipherSuite),ServerName:state.ServerName,Findings:[]string{}}
@@ -82,8 +86,10 @@ func inspectTLS(ctx context.Context,address string,port uint16,timeout time.Dura
 
 func inspectPlainService(ctx context.Context,address string,port uint16,timeout time.Duration)ServiceObservation {
 	result:=ServiceObservation{Port:port,Transport:"tcp",Confidence:"none"}
+	if ctx==nil||port==0||validateProbeTimeout(timeout)!=nil{result.Fingerprint="invalid service identification context or timeout";return result}
+	ip,parseErr:=netip.ParseAddr(address);if parseErr!=nil||ip.Zone()!=""||ip.Is4In6(){result.Fingerprint="invalid target address";return result}
 	dialer:=net.Dialer{Timeout:timeout}
-	connection,err:=dialer.DialContext(ctx,"tcp",net.JoinHostPort(address,strconv.Itoa(int(port))))
+	connection,err:=dialer.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),strconv.Itoa(int(port))))
 	if err!=nil {result.Fingerprint="service identification connection failed";return result}
 	defer connection.Close()
 	deadline:=time.Now().Add(timeout)
@@ -97,38 +103,71 @@ func inspectPlainService(ctx context.Context,address string,port uint16,timeout 
 	default:
 		// Unknown ports are read-only: never send a protocol payload based only on the port number.
 	}
-	reader:=bufio.NewReaderSize(connection,2048)
-	line,readErr:=reader.ReadString('\n')
-	if readErr!=nil||len(line)>1024 {result.Fingerprint="no valid protocol banner received";return result}
-	line=strings.TrimSpace(strings.TrimRight(line,"\r"))
-	if strings.HasPrefix(line,"SSH-") {
+	reader:=bufio.NewReaderSize(connection,maxHeaderLineBytes)
+	rawLine,readErr:=readBoundedLine(reader,maxProtocolLineBytes)
+	if readErr!=nil {result.Fingerprint="no valid protocol banner received";return result}
+	line:=strings.TrimSpace(strings.TrimRight(string(rawLine),"\r"))
+	if (strings.HasPrefix(line,"SSH-1.")||strings.HasPrefix(line,"SSH-2."))&&strings.Contains(line[4:],"-") {
 		result.Service="ssh";result.Fingerprint=line;result.Confidence="high";result.Confirmed=true;return result
 	}
-	if strings.HasPrefix(line,"HTTP/") {
-		parts:=strings.Fields(line)
-		if len(parts)>=2 {
-			result.Service="http";result.Fingerprint="HTTP response "+parts[1];result.Confidence="high";result.Confirmed=true
-			if status,err:=strconv.Atoi(parts[1]);err==nil&&status>=100&&status<=599 {result.Fingerprint="HTTP "+http.StatusText(status)+" ("+parts[1]+")"}
-			if server:=readHeaderValue(reader,"Server");server!="" {result.Fingerprint+="; Server: "+sanitizeBanner(server)}
-			return result
-		}
+	if status,ok:=parseHTTPStatusLine(line);ok {
+		result.Service="http";result.Fingerprint=fmt.Sprintf("HTTP response %d",status)
+		if statusText:=http.StatusText(status);statusText!="" {result.Fingerprint=fmt.Sprintf("HTTP %s (%d)",statusText,status)}
+		result.Confidence="high";result.Confirmed=true
+		if server:=readHeaderValue(reader,"Server");server!="" {result.Fingerprint+="; Server: "+sanitizeBanner(server)}
+		return result
 	}
-	if len(line)>=4&&line[:3]=="220"&&(port==21||port==25||port==587) {result.Service=map[uint16]string{21:"ftp",25:"smtp",587:"submission"}[port];result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
-	if len(line)>=4&&line[:3]=="+"&&port==110 {result.Service="pop3";result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
-	if strings.HasPrefix(strings.ToUpper(line),"* OK")&&port==143 {result.Service="imap";result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
+	if (strings.HasPrefix(line,"220 ")||strings.HasPrefix(line,"220-"))&&(port==21||port==25||port==587) {result.Service=map[uint16]string{21:"ftp",25:"smtp",587:"submission"}[port];result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
+	if strings.HasPrefix(line,"+OK ")&&port==110 {result.Service="pop3";result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
+	if strings.HasPrefix(strings.ToUpper(line),"* OK ")&&port==143 {result.Service="imap";result.Fingerprint=sanitizeBanner(line);result.Confidence="high";result.Confirmed=true;return result}
 	result.Fingerprint="unrecognized protocol response"
 	return result
 }
 
-func readHeaderValue(reader *bufio.Reader,name string)string {
-	for i:=0;i<64;i++ {
-		line,err:=reader.ReadString('\n')
-		if err!=nil||line=="\r\n"||line=="\n"{return ""}
-		if len(line)>2048{return ""}
-		key,value,ok:=strings.Cut(strings.TrimSpace(line),":")
-		if ok&&strings.EqualFold(key,name){return strings.TrimSpace(value)}
-	}
-	return ""
+const (
+ maxProtocolLineBytes = 1024
+ maxHeaderLineBytes = 2048
+ maxHeaderBlockBytes = 16 << 10
+ maxHeaderLines = 64
+)
+
+func parseHTTPStatusLine(line string)(int,bool){
+ parts:=strings.Fields(line)
+ if len(parts)<2{return 0,false}
+ switch parts[0]{case "HTTP/1.0","HTTP/1.1","HTTP/2","HTTP/3":default:return 0,false}
+ if len(parts[1])!=3{return 0,false}
+ for _,digit:=range parts[1]{if digit<'0'||digit>'9'{return 0,false}}
+ status,err:=strconv.Atoi(parts[1])
+ return status,err==nil&&status>=100&&status<=599
+}
+
+// readBoundedLine never accumulates more than limit bytes, even when a peer
+// streams a protocol banner without a newline.
+func readBoundedLine(reader *bufio.Reader,limit int)([]byte,error){
+ if reader==nil||limit<1{return nil,fmt.Errorf("invalid bounded-line reader or limit")}
+ line:=make([]byte,0,min(limit,256))
+ for{
+  fragment,err:=reader.ReadSlice('\n')
+  if len(line)+len(fragment)>limit{return nil,fmt.Errorf("protocol line exceeds %d bytes",limit)}
+  line=append(line,fragment...)
+  if err==bufio.ErrBufferFull{continue}
+  if err!=nil{return nil,err}
+  return line,nil
+ }
+}
+
+func readHeaderValue(reader *bufio.Reader,name string)string{
+ totalBytes:=0
+ for lineNumber:=0;lineNumber<maxHeaderLines;lineNumber++{
+  line,err:=readBoundedLine(reader,maxHeaderLineBytes)
+  if err!=nil{return ""}
+  totalBytes+=len(line)
+  if totalBytes>maxHeaderBlockBytes{return ""}
+  if string(line)=="\r\n"||string(line)=="\n"{return ""}
+  key,value,ok:=strings.Cut(strings.TrimSpace(string(line)),":")
+  if ok&&strings.EqualFold(key,name){return strings.TrimSpace(value)}
+ }
+ return ""
 }
 func sanitizeBanner(value string)string {
 	value=strings.Map(func(r rune)rune{if r<' '||r==127{return ' '};return r},value)

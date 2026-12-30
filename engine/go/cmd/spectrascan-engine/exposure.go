@@ -7,10 +7,10 @@ import (
  "flag"
  "fmt"
  "io"
- "os"
 
  "github.com/itswanheda/spectrascan/engine/go/internal/discovery"
  "github.com/itswanheda/spectrascan/engine/go/internal/exposure"
+ "github.com/itswanheda/spectrascan/engine/go/internal/secureio"
 )
 
 const maxExposureInputBytes = 32 << 20
@@ -24,11 +24,13 @@ func runExposure(args []string,stdout,stderr io.Writer)int {
  if err:=flags.Parse(args);err!=nil{if errors.Is(err,flag.ErrHelp){return 0};return 2}
  if flags.NArg()!=0||*inputPath==""{fmt.Fprintln(stderr,"exposure requires --input and accepts no positional arguments");return 2}
  reportBytes,err:=readBoundedRegularFile(*inputPath,maxExposureInputBytes);if err!=nil{fmt.Fprintf(stderr,"read discovery report: %v\n",err);return 2}
+ if err:=secureio.ValidateJSON(reportBytes);err!=nil{fmt.Fprintf(stderr,"discovery report JSON rejected: %v\n",err);return 2}
  var report discovery.Report
  dec:=json.NewDecoder(bytes.NewReader(reportBytes));if err:=dec.Decode(&report);err!=nil{fmt.Fprintf(stderr,"decode discovery report: %v\n",err);return 2};if err:=dec.Decode(new(any));err!=io.EOF{fmt.Fprintln(stderr,"discovery report must contain one JSON value");return 2}
  feed:=exposure.Feed{Version:"1.0",Vulnerabilities:[]exposure.Vulnerability{}}
  if *feedPath!=""{
   data,readErr:=readBoundedRegularFile(*feedPath,maxExposureInputBytes);if readErr!=nil{fmt.Fprintf(stderr,"read vulnerability feed: %v\n",readErr);return 2}
+  if err:=secureio.ValidateJSON(data);err!=nil{fmt.Fprintf(stderr,"vulnerability feed JSON rejected: %v\n",err);return 2}
   decoder:=json.NewDecoder(bytes.NewReader(data));decoder.DisallowUnknownFields()
   if err:=decoder.Decode(&feed);err!=nil{fmt.Fprintf(stderr,"decode vulnerability feed: %v\n",err);return 2}
   if err:=decoder.Decode(new(any));err!=io.EOF{fmt.Fprintln(stderr,"vulnerability feed must contain one JSON object");return 2}
@@ -41,10 +43,5 @@ func runExposure(args []string,stdout,stderr io.Writer)int {
 }
 
 func readBoundedRegularFile(path string,limit int64)([]byte,error){
- info,err:=os.Lstat(path);if err!=nil{return nil,err}
- if info.Mode()&os.ModeSymlink!=0||!info.Mode().IsRegular(){return nil,fmt.Errorf("input must be a regular non-symlink file")}
- if info.Size()<1||info.Size()>limit{return nil,fmt.Errorf("input size must be between 1 and %d bytes",limit)}
- f,err:=os.Open(path);if err!=nil{return nil,err};defer f.Close()
- data,err:=io.ReadAll(io.LimitReader(f,limit+1));if err!=nil{return nil,err};if int64(len(data))>limit{return nil,fmt.Errorf("input exceeds %d bytes",limit)}
- return data,nil
+ return secureio.ReadRegularFile(path,limit)
 }
