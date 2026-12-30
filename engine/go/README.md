@@ -16,38 +16,33 @@ go run ./cmd/spectrascan-engine --check-config
 
 K1 provides validated configuration, component lifecycle management, bounded work admission, health aggregation, structured logging, and evidence-contract validation.
 
-K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic. K5 normalizes actual collector evidence into a bounded event timeline and optional JSONL output. K6 adds offline attack-surface and exposure correlation:
+K2 adds explicitly authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints. K5 normalizes collector evidence into a bounded event timeline and optional JSONL output. K6 adds offline attack-surface correlation and independently reports confirmed open TCP ports, even where service identification is unavailable:
 
 ```sh
-go run ./cmd/spectrascan-engine exposure --input ./reports/discovery.json \
-  --vulnerability-feed ./reports/vulnerabilities.json \
-  --output ./reports/exposure.json
+go run ./cmd/spectrascan-engine exposure --input ./reports/discovery.json --output ./reports/exposure.json
 ```
 
-Read `docs/go-engine-k2.md`, `docs/go-engine-k3.md`, `docs/go-engine-k5.md`, and `docs/go-engine-k6.md` before using discovery or exposure analysis. K6 never performs network probes. It emits confirmed service/TLS observations and suspected product/version vulnerability leads; it does not confirm CVE applicability. Python remains authoritative for graph-wide correlation, threat intelligence, persistence, history, suppression, reporting and workbench integration. The collector requires an explicit authorization file and a requested scope contained in that record. It caps expansion at 4,096 targets, applies global rate limits, and retains partial results.
+K7 adds a deterministic reachability graph:
 
-## K1 configuration
+```sh
+go run ./cmd/spectrascan-engine reachability --input ./reports/discovery.json --output ./reports/reachability.json
+```
 
-| Environment variable | Default | Bounds |
-| --- | ---: | --- |
-| SPECTRASCAN_ENGINE_MAX_CONCURRENT_TASKS | 32 | 1–4096 |
-| SPECTRASCAN_ENGINE_MAX_QUEUED_TASKS | 128 | 0–65536 |
-| SPECTRASCAN_ENGINE_MAX_PAYLOAD_BYTES | 4194304 | 1024–67108864 |
-| SPECTRASCAN_ENGINE_SHUTDOWN_TIMEOUT | 10s | 1s–5m |
-| SPECTRASCAN_ENGINE_LOG_LEVEL | info | debug/info/warn/error |
+K6/K7 do not invent service identities, CVE applicability, host-to-host paths, or global Internet reachability. TCP connect evidence is scoped to the authorized scanner vantage. An IP classified as global-unicast is not proof that it is reachable from the public Internet. See `docs/go-engine-k6.md` and `docs/go-engine-k7.md`.
 
-The K2/K3 discovery command applies a stricter 256-worker and 4,096-queued-job ceiling even where the shared engine configuration permits higher values.
+## Authorization and current scanner limits
+
+The discovery command requires an explicit authorization record and requested IP/CIDR scopes contained in that record. Current scope expansion is capped at 4,096 addresses and the current discovery profile accepts at most eight TCP reachability ports per run. These are implementation ceilings, not a claim of full Nmap feature parity. Hostname authorization, DNS expansion, configurable port-range profiles, UDP semantics, SYN scanning, and multi-vantage external reachability remain future work. Public scanning is intended for explicitly authorized assets only.
+
+## Python integration
+
+Python remains authoritative for cross-source correlation, threat intelligence, persistence, history, suppression, reporting, event streaming, and workbench integration. Go reports are versioned interchange artifacts; a runtime Python bridge is not yet claimed as complete.
 
 ## Package boundaries
 
-- cmd/spectrascan-engine: diagnostics, authorized discovery and offline exposure analysis
-- internal/config: validated process configuration
-- internal/engine: component lifecycle and rollback
-- internal/health: deterministic health aggregation
-- internal/limits: bounded active work and waiting queue
-- internal/contracts: evidence classification and provenance
-- internal/discovery: authorization, scope expansion, probes, interfaces, neighbor cache, OUI lookup, service fingerprints, TLS inspection, service policy, worker execution, topology projection and event normalization
-- internal/exposure: deterministic attack-surface projection and conservative vulnerability correlation
-- internal/buildinfo: engine build identity
-
-Go does not replace existing Python modules. K6 output is a versioned interchange artifact for a future validated Python adapter; it is not a second authoritative security-intelligence pipeline.
+- `cmd/spectrascan-engine`: diagnostics, authorized discovery, exposure and reachability analysis
+- `internal/discovery`: authorization, scope expansion, probes, interfaces, neighbor cache, OUI lookup, service fingerprints, TLS inspection, service policy, worker execution, topology and event normalization
+- `internal/exposure`: deterministic attack-surface projection and conservative vulnerability correlation
+- `internal/reachability`: evidence-backed scanner-to-endpoint graph projection
+- `internal/contracts`: evidence classification and provenance
+- `internal/engine`, `internal/health`, `internal/limits`, `internal/config`: runtime foundation
