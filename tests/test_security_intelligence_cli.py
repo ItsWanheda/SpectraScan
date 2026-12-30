@@ -28,6 +28,10 @@ class SecurityCommandTests(unittest.TestCase):
             (root / "topology.json").write_text(graph().to_json(), encoding="utf-8")
             (root / "validation.json").write_text(json.dumps({
                 "schema": "spectrascan-active-validation/1.0",
+            "authorization": {"authorized_by": "unit-test", "ticket": "TEST-1",
+                              "expires_at": "2027-01-30T00:00:00Z"},
+            "audit": [{"event": "authorization_validated"},
+                      {"event": "validation_completed"}],
                 "services": [{"target": "192.0.2.10", "address": "192.0.2.10",
                               "port": 443, "state": "open"}],
                 "vulnerabilities": [],
