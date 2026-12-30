@@ -9,7 +9,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
 from .discovery import DiscoveryObservation, DiscoveryResult, build_topology
@@ -82,6 +82,8 @@ class ServiceDependencyObservation:
     source_port: int
     target_address: str
     target_port: int
+    source_transport: str = "tcp"
+    target_transport: str = "tcp"
     confidence: float = 0.6
     classification: str = "inferred"
     evidence: tuple[ObservationEvidence, ...] = ()
@@ -94,6 +96,8 @@ class ServiceDependencyObservation:
         for port in (self.source_port, self.target_port):
             if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
                 raise ValueError("dependency ports must be integers in 1..65535")
+        if self.source_transport not in {"tcp", "udp"} or self.target_transport not in {"tcp", "udp"}:
+            raise ValueError("dependency transports must be tcp or udp")
         if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not 0 <= self.confidence <= 1:
             raise ValueError("dependency confidence must be between 0 and 1")
         if self.classification not in {"observed", "inferred"}:
@@ -267,8 +271,8 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                     f"{pair[0]} overlaps {pair[1]}; confirm whether this is intentional address-space design.",
                     0.98,(),evidence))
     for dependency in dependency_rows:
-        source_id = stable_entity_id("service", f"{dependency.source_address}:tcp:{dependency.source_port}")
-        target_id = stable_entity_id("service", f"{dependency.target_address}:tcp:{dependency.target_port}")
+        source_id = stable_entity_id("service", f"{dependency.source_address}:{dependency.source_transport}:{dependency.source_port}")
+        target_id = stable_entity_id("service", f"{dependency.target_address}:{dependency.target_transport}:{dependency.target_port}")
         if source_id not in nodes or target_id not in nodes:
             raise ValueError("dependency endpoints must exist in supplied service observations")
         evidence = dependency.evidence or (ObservationEvidence("service dependency analysis", "caller-supplied dependency correlation", details={"source": f"{dependency.source_address}:{dependency.source_port}", "target": f"{dependency.target_address}:{dependency.target_port}"}),)
