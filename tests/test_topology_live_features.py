@@ -50,6 +50,9 @@ class LiveTopologyFeatureTests(unittest.TestCase):
         channel = hub.subscribe()
         hub.publish("progress", {"status": "running", "progress": {"percent": 50}})
         self.assertEqual(channel.get_nowait(), ("progress", {"status": "running", "progress": {"percent": 50}}))
+        hub.publish("traffic", {"source": "192.0.2.1", "destination": "192.0.2.2",
+                                "protocol": "tcp", "packets": 1, "bytes": 64})
+        self.assertEqual(channel.get_nowait()[0], "traffic")
         hub.unsubscribe(channel)
         hub.publish("complete", {"status": "completed"})
         self.assertEqual(channel.qsize(), 0)

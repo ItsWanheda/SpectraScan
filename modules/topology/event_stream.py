@@ -40,7 +40,7 @@ class DiscoveryEventHub:
             self._subscribers.discard(channel)
 
     def publish(self, event: str, data: Mapping[str, Any]) -> None:
-        if event not in {"progress", "asset", "complete", "error"}:
+        if event not in {"progress", "asset", "traffic", "complete", "error"}:
             raise ValueError("unsupported discovery event type")
         if not isinstance(data, Mapping):
             raise ValueError("event data must be an object")

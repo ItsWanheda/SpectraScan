@@ -108,3 +108,25 @@ these interaction checks independently of the Python-only test matrix.
   TLS decryption, protocol payload analysis or a full-time packet sensor.
 - Historical ghost placement is exact only when the comparison supplies prior
   coordinates. Fallback placement is visual context, not recovered topology.
+
+
+## Live traffic workbench
+
+The capture command can publish aggregated flow updates to an authenticated, loopback-first SSE stream while capture is running. Open a workbench generated from a canonical topology so both endpoints can be resolved to visible assets:
+
+```bash
+python -m modules.topology.cli capture \
+  --interface "Ethernet" \
+  --scope 192.168.1.0/24 \
+  --duration 30 \
+  --max-packets 100000 \
+  --topology reports/topology.json \
+  --workbench reports/live-traffic.html \
+  --output reports/traffic.json
+```
+
+Open `reports/live-traffic.html` while the capture command is running. The workbench receives `traffic` events and updates directional flow overlays, byte/packet totals, protocol distribution, and the traffic inventory without reloading. Each event contains metadata only: source/destination, protocol, ports, counters, and timestamps. Packet payloads are never collected or streamed.
+
+The stream binds to `127.0.0.1:8766` by default. A non-loopback bind requires a bearer token of at least 24 characters. Keep the stream on loopback unless remote viewing is explicitly required and protected. The browser connection is same-origin or local-file-to-loopback only.
+
+Without `--topology`, a workbench can still display incoming counters but cannot map flow endpoints onto known network entities. The exported JSON report remains the final aggregated capture result. The viewer labels this as live capture while connected and captured-flow playback when opened later from a static report.

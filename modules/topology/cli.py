@@ -64,6 +64,11 @@ def build_parser():
     t.add_argument("--scope",action="append",required=True,help="Authorized source/destination CIDR; repeatable")
     t.add_argument("--duration",type=float,default=30.0,help="Capture duration in seconds (1–300)")
     t.add_argument("--max-packets",type=int,default=100000)
+    t.add_argument("--topology",help="Optional canonical topology JSON for live endpoint visualization")
+    t.add_argument("--workbench",help="Write a live traffic workbench connected to the capture event stream")
+    t.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
+    t.add_argument("--events-port",type=int,default=8766)
+    t.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
     t.add_argument("-o","--output",default="spectrascan-traffic.json")
     t.add_argument("--overwrite",action="store_true")
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
@@ -296,23 +301,46 @@ def _discover(args):
         server.close()
 
 def _capture(args):
+    from .event_stream import DiscoveryEventHub, DiscoveryEventServer
     from .telemetry import FlowCollector
-    collector = FlowCollector(interface=args.interface, scope=args.scope,
-                              duration=args.duration, max_packets=args.max_packets)
-    flows = collector.collect()
-    destination = Path(args.output)
-    if destination.exists() and not args.overwrite:
-        raise FileExistsError(f"refusing to overwrite existing output: {destination}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".tmp")
-    temporary.write_text(json.dumps({"schema":"spectrascan-traffic-flows/1.0",
-                                     "interface":args.interface,"scope":args.scope,
-                                     "flows":flows},ensure_ascii=False,indent=2,
-                                    allow_nan=False)+"\\n",encoding="utf-8")
-    temporary.replace(destination)
-    print(f"Traffic metadata report written: {destination}")
-    print(f"Flows: {len(flows)} | packets: {sum(item['packets'] for item in flows)} | bytes: {sum(item['bytes'] for item in flows)}")
-    return 0
+    hub=DiscoveryEventHub()
+    server=DiscoveryEventServer(hub,host=getattr(args,"events_host","127.0.0.1"),
+                                port=getattr(args,"events_port",8766),
+                                token=getattr(args,"events_token",None))
+    stream_url=server.start()
+    workbench_path=getattr(args,"workbench",None)
+    try:
+        if workbench_path:
+            from .models import NetworkGraph
+            from .viewer import write_topology_html
+            source=getattr(args,"topology",None)
+            base=_json_file(source,32*1024*1024) if source else NetworkGraph("live-traffic-pending").to_dict()
+            if "topology" not in base: base={"topology":base}
+            base["traffic_flows"]=list(base.get("traffic_flows",[])) if isinstance(base.get("traffic_flows",[]),list) else []
+            base["discovery_status"]={"status":"capturing","stream_type":"traffic","stream_url":stream_url,
+                                      "started_at":None,"progress":{"percent":0}}
+            write_topology_html(base,workbench_path,overwrite=getattr(args,"overwrite",False))
+            print(f"Open this workbench during capture for live directional traffic: {workbench_path}")
+        collector=FlowCollector(interface=args.interface,scope=args.scope,
+                                duration=args.duration,max_packets=args.max_packets,
+                                on_flow=lambda flow:hub.publish("traffic",flow))
+        flows=collector.collect()
+        destination=Path(args.output)
+        if destination.exists() and not args.overwrite:
+            raise FileExistsError(f"refusing to overwrite existing output: {destination}")
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        temporary=destination.with_name(destination.name+".tmp")
+        temporary.write_text(json.dumps({"schema":"spectrascan-traffic-flows/1.0",
+                                         "interface":args.interface,"scope":args.scope,
+                                         "flows":flows},ensure_ascii=False,indent=2,
+                                        allow_nan=False)+"\\n",encoding="utf-8")
+        temporary.replace(destination)
+        print(f"Traffic metadata report written: {destination}")
+        print(f"Flows: {len(flows)} | packets: {sum(item['packets'] for item in flows)} | bytes: {sum(item['bytes'] for item in flows)}")
+        return 0
+    finally:
+        hub.close()
+        server.close()
 
 def main(argv=None):
     args=build_parser().parse_args(argv)

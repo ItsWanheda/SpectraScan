@@ -4,13 +4,22 @@ import unittest
 from pathlib import Path
 from argparse import Namespace
 from modules.topology import NetworkGraph,NetworkNode,ObservationEvidence,stable_entity_id
-from modules.topology.cli import _ports,_workbench,_archive
+from modules.topology.cli import _ports,_workbench,_archive,build_parser
 
 class TopologyCliTests(unittest.TestCase):
     def test_port_parser(self):
         self.assertEqual(_ports("22,80,443,8000-8002"),(22,80,443,8000,8001,8002))
         with self.assertRaises(ValueError): _ports("0")
         with self.assertRaises(ValueError): _ports("1-300")
+
+    def test_capture_cli_exposes_live_flow_workbench_options(self):
+        args=build_parser().parse_args([
+            "capture","--interface","Ethernet","--scope","192.0.2.0/24",
+            "--topology","topology.json","--workbench","live.html",
+        ])
+        self.assertEqual(args.topology,"topology.json")
+        self.assertEqual(args.workbench,"live.html")
+        self.assertEqual(args.events_port,8766)
 
     def test_archive_command_and_interactive_snapshot_timeline(self):
         evidence=(ObservationEvidence("archive-test","fixture"),)

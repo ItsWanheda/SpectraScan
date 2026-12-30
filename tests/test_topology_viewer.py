@@ -67,6 +67,8 @@ class TopologyViewerTests(unittest.TestCase):
         self.assertIn('id="signalToggle"', html)
         self.assertIn('function makePositions', html)
         self.assertIn('function riskForNode', html)
+        self.assertIn('stream.addEventListener("traffic"', html)
+        self.assertIn('Live traffic', html)
         self.assertIn('function drawMinimap', html)
         self.assertIn('function activateSnapshot', html)
         self.assertIn('Historical topology timeline', html)
