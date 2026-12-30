@@ -105,6 +105,8 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
                 add_edge(host_id, mac_id, "has_interface", evidence)
 
             service_rows = _records(host.get("services")) + _records(host.get("open_ports")) + _records(host.get("ports"))
+            if "port" in host and not service_rows:
+                service_rows.append(host)
             for port_index, service in enumerate(service_rows):
                 raw_port = service.get("port") if isinstance(service, Mapping) else service
                 if isinstance(raw_port, str) and raw_port.isdigit():
