@@ -194,3 +194,30 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_frontend_router_state_store_and_lifecycle(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            try:
+                page=browser.new_page(viewport={"width":1280,"height":800})
+                errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
+                page.set_content(_html(),wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"details")
+                page.locator('[data-tab="history"]').click()
+                self.assertEqual(page.evaluate("location.hash"),"#history")
+                self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"history")
+                page.locator('[data-tab="traffic"]').click()
+                self.assertEqual(page.evaluate("location.hash"),"#traffic")
+                page.go_back();page.wait_for_function("location.hash === '#history'")
+                self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"history")
+                page.locator("#snapshotPrevious").click()
+                self.assertEqual(page.locator("html").get_attribute("data-snapshot-id"),"browser-layout-previous")
+                page.locator('#inventory button[aria-label="mobile-lab-host Host observed"]').click(force=True)
+                self.assertEqual(page.locator("html").get_attribute("data-selected-entity-id"),"host:"+"a"*24)
+                page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+                self.assertEqual(page.locator("html").get_attribute("data-workbench-state"),"disposed")
+                self.assertFalse(errors,errors)
+            finally:browser.close()

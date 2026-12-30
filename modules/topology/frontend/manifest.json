@@ -1,0 +1,94 @@
+{
+  "schema": "spectrascan-frontend-manifest",
+  "version": "1.0.0",
+  "delivery": "single-inline-classic-script",
+  "wrapper": "strict-iife",
+  "entrypoint": "interactions",
+  "modules": [
+    {
+      "id": "contracts",
+      "path": "contracts.js",
+      "depends_on": []
+    },
+    {
+      "id": "state",
+      "path": "state.js",
+      "depends_on": [
+        "contracts"
+      ]
+    },
+    {
+      "id": "router",
+      "path": "router.js",
+      "depends_on": [
+        "contracts"
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "path": "lifecycle.js",
+      "depends_on": []
+    },
+    {
+      "id": "dom",
+      "path": "dom.js",
+      "depends_on": []
+    },
+    {
+      "id": "bootstrap",
+      "path": "bootstrap.js",
+      "depends_on": [
+        "contracts",
+        "state",
+        "router",
+        "lifecycle",
+        "dom"
+      ]
+    },
+    {
+      "id": "topology",
+      "path": "topology.js",
+      "depends_on": [
+        "bootstrap"
+      ]
+    },
+    {
+      "id": "renderer",
+      "path": "renderer.js",
+      "depends_on": [
+        "topology"
+      ]
+    },
+    {
+      "id": "panels",
+      "path": "panels.js",
+      "depends_on": [
+        "topology",
+        "renderer",
+        "state",
+        "router"
+      ]
+    },
+    {
+      "id": "streams",
+      "path": "streams.js",
+      "depends_on": [
+        "state",
+        "lifecycle"
+      ]
+    },
+    {
+      "id": "interactions",
+      "path": "interactions.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "renderer",
+        "panels",
+        "streams",
+        "lifecycle",
+        "router"
+      ]
+    }
+  ]
+}

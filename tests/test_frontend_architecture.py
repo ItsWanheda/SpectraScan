@@ -1,0 +1,39 @@
+"""K14 frontend manifest and deterministic builder tests."""
+import json,os,tempfile,unittest
+from pathlib import Path
+from modules.topology.frontend.build import FrontendBuildError,build_frontend_bundle,read_frontend_manifest
+class FrontendArchitectureTests(unittest.TestCase):
+ def test_manifest_dependencies(self):
+  m=read_frontend_manifest();ids=[x["id"] for x in m["modules"]];pos={x:i for i,x in enumerate(ids)}
+  self.assertEqual(ids[-1],"interactions");self.assertEqual(len(ids),len(set(ids)))
+  for i,x in enumerate(m["modules"]):
+   for dep in x["depends_on"]:self.assertLess(pos[dep],i)
+ def test_deterministic_private_bundle(self):
+  a=build_frontend_bundle();self.assertEqual(a,build_frontend_bundle())
+  self.assertTrue(a.startswith("/* SpectraScan frontend bundle 1.0.0"));self.assertIn('(function () {\n"use strict";',a)
+  self.assertTrue(a.rstrip().endswith("})();"));self.assertEqual(a.count("/* module:"),11)
+ def _manifest(self,r,mods,entry):
+  (r/"manifest.json").write_text(json.dumps({"schema":"spectrascan-frontend-manifest","version":"1.0.0","delivery":"single-inline-classic-script","wrapper":"strict-iife","entrypoint":entry,"modules":mods}),encoding="utf-8")
+ def test_dependency_order_and_traversal_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   r=Path(d);(r/"a.js").write_text("const a=1;");(r/"b.js").write_text("const b=2;")
+   self._manifest(r,[{"id":"a","path":"a.js","depends_on":["b"]},{"id":"b","path":"b.js","depends_on":[]}],"b")
+   with self.assertRaisesRegex(FrontendBuildError,"missing, cyclic"):build_frontend_bundle(r)
+   self._manifest(r,[{"id":"a","path":"../a.js","depends_on":[]}],"a")
+   with self.assertRaisesRegex(FrontendBuildError,"unsafe source path"):build_frontend_bundle(r)
+ def test_script_termination_and_imports_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   r=Path(d);p=r/"entry.js";self._manifest(r,[{"id":"entry","path":"entry.js","depends_on":[]}],"entry")
+   p.write_text('const x="</script>";')
+   with self.assertRaisesRegex(FrontendBuildError,"unsafe inline-script"):build_frontend_bundle(r)
+   p.write_text('import x from "./x.js";')
+   with self.assertRaisesRegex(FrontendBuildError,"runtime imports/exports"):build_frontend_bundle(r)
+ def test_symlink_rejected(self):
+  if not hasattr(os,"symlink"):self.skipTest("symlinks unavailable")
+  with tempfile.TemporaryDirectory() as d:
+   r=Path(d);(r/"real.js").write_text("const x=1;")
+   try:(r/"entry.js").symlink_to(r/"real.js")
+   except OSError:self.skipTest("symlink unavailable")
+   self._manifest(r,[{"id":"entry","path":"entry.js","depends_on":[]}],"entry")
+   with self.assertRaisesRegex(FrontendBuildError,"symbolic link"):build_frontend_bundle(r)
+if __name__=="__main__":unittest.main()
