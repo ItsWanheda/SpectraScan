@@ -571,7 +571,7 @@ async def discover_hosts(
     async def scan_batches() -> list[DiscoveryObservation]:
         pending = list(addresses)
         collected: list[DiscoveryObservation] = []
-        current_concurrency = controller.current
+        current_concurrency = controller.current if adaptive else concurrency
         while pending:
             batch = pending[:current_concurrency]
             del pending[:len(batch)]
