@@ -45,7 +45,7 @@
 | K21 | Camera & Interaction | Navigation, selection, focus, picking, context actions, accessibility and interaction controls. |
 | K22 | Layout Engine | Deterministic force, hierarchical, radial, subnet and other data-grounded layouts. |
 | K23 | Device Inspector | Device identity, interfaces, ports, services, TLS, findings, relationships, evidence and history. |
-| K24 | Live Traffic Visualization | Render actual traffic and flow telemetry; never fabricate packets or throughput. |
+| K24 | Network Intelligence Dashboard | Evidence-grounded network posture, asset/relationship composition, segmentation labels, service exposure, traffic summaries, evidence coverage and explicit data limits. |
 | K25 | Attack Surface Visualization | Visualize confirmed exposed ports/services, external-vantage evidence and qualified vulnerability leads. |
 | K26 | Attack Path Visualization | Evidence-backed reachability and security paths with explicit inferred/validated distinctions. |
 | K27 | Historical Timeline | Event timeline, snapshot comparison, changes and investigation replay controls. |
@@ -297,3 +297,17 @@ A phase is complete only when:
 - Browser coverage exercises inspector navigation, supplied address display, service association, linked findings, and responsive viewport layouts.
 
 **K23 acceptance still requires:** frontend bundle/syntax validation, browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K24 — Network Intelligence Dashboard execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; acceptance remains dependent on CI.
+
+- Extended the K16 operational landing dashboard into a network-intelligence view while preserving the existing dashboard route and metric navigation.
+- Added filtered entity composition, evidence-classification distribution, relationship-type summaries, supplied subnet/CIDR and VLAN labels, traffic protocol counts, and reported open-service summaries.
+- Added evidence coverage indicators for records without attached evidence, entities without a supplied identity, unidentified entities, and reported open-service records.
+- All summaries are computed from the active normalized snapshot and existing advanced filters. No synthetic traffic, inferred subnet/VLAN membership, reachability, segmentation enforcement, utilization, or vulnerability claims are generated.
+- Responsive dashboard layouts cover desktop, tablet and mobile. Browser regression coverage checks populated intelligence panels, explicit missing-data states and the dashboard's data-limit disclosure.
+- Existing K16 dashboard metrics, recent evidence activity, priority findings, and route navigation remain intact.
+
+**K24 acceptance still requires:** frontend bundle/syntax validation, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
