@@ -42,7 +42,7 @@ The Go engine is a collector/validator, not a replacement for Python. The intend
 4. Python merges Go observations into the existing `DiscoveryResult` / `NetworkGraph` without discarding Python-collected observations, historical state, findings, or evidence.
 5. Existing reporting and the 3D workbench consume canonical Python topology. Go-specific fields remain additive attributes and do not require a topology schema major version.
 
-The profile contract mirrors the existing Python device-fingerprint vocabulary where possible. It does not claim that the Python bridge is already implemented; process orchestration and full end-to-end integration are a subsequent integration milestone. Python fallback remains available whenever the Go executable is absent, disabled, incompatible, or returns an invalid report.
+The profile contract mirrors the existing Python device-fingerprint vocabulary where possible. The versioned Protobuf message at `proto/spectrascan/engine/v1/device_intelligence.proto` is the typed service-integration contract for the eventual Go↔Python bridge; the current CLI JSON report remains a portable diagnostic/interchange artifact. Generated bindings and the gRPC service are deliberately deferred to the dedicated integration milestone so K4 does not introduce an unreviewed runtime dependency or bypass Python's existing orchestration. The Python bridge is not yet implemented. Python fallback remains available whenever the Go executable is absent, disabled, incompatible, or returns an invalid report.
 
 ## Safety and evidence semantics
 

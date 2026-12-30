@@ -15,7 +15,7 @@ func TestBuildDeviceProfileUsesConfirmedServicesOnly(t *testing.T){
  if p.DeviceType!="unknown"||len(p.Evidence)!=0{t.Fatalf("unconfirmed service influenced profile: %#v",p)}
 }
 func TestBuildDeviceProfileCorrelatesServerAndOSHints(t *testing.T){
- h:=HostResult{Services:[]ServiceObservation{{Service:"ssh",Fingerprint:"SSH-2.0-OpenSSH_9.0 Ubuntu",Confirmed:true},{Service:"http",Fingerprint:"HTTP/1.1 200 OK Server: nginx/1.25",Confirmed:true}}}
+ h:=HostResult{Services:[]ServiceObservation{{Service:"ssh",Fingerprint:"SSH-2.0-OpenSSH_9.0 Ubuntu",Confirmed:true},{Service:"http",Fingerprint:"HTTP/1.1 200 OK Server: nginx/1.25",Confirmed:true},{Port:21,Service:"ftp",Fingerprint:"220 Debian FTP server",Confirmed:true}}}
  p:=BuildDeviceProfile(h)
  if p.DeviceType!="server"||p.OSFamily!="linux_unix"||p.Classification!="inferred"{t.Fatalf("profile=%#v",p)}
 }

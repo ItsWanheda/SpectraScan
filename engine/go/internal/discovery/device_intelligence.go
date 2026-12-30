@@ -3,6 +3,7 @@ package discovery
 import (
  "regexp"
  "sort"
+ "strconv"
  "strings"
  "github.com/itswanheda/spectrascan/engine/go/internal/contracts"
 )
@@ -63,16 +64,20 @@ func BuildDeviceProfile(host HostResult) DeviceProfile {
   if len(ranked)>1{confidence/=1+float64(len(ranked)-1)*.18};if confidence>.97{confidence=.97}
   if confidence>=.62&&(len(best.signals)>=2||best.score>=.82){p.DeviceType=best.kind;p.Confidence=roundProfile(confidence);p.Signals=append(p.Signals,best.signals...)}
  }
- windows,unix:=false,false
- if regexp.MustCompile(osRules[0].pattern).MatchString(text){windows=true;p.OSFamily="windows";p.OSConfidence=.45;p.Signals=append(p.Signals,osRules[0].signal)}
- if regexp.MustCompile(osRules[1].pattern).MatchString(text){unix=true}
- if unix&&!windows{p.OSFamily="linux_unix";p.OSConfidence=.38;p.Signals=append(p.Signals,osRules[1].signal)}
- if windows&&unix{p.OSFamily="unknown";p.OSConfidence=0}
+ windowsSignals,unixSignals:=[]string{},[]string{}
+ for _,service:=range host.Services {
+  if !service.Confirmed { continue }
+  if regexp.MustCompile(osRules[0].pattern).MatchString(service.Fingerprint) { windowsSignals=append(windowsSignals,osRules[0].signal+":"+itoaPort(service.Port)) }
+  if regexp.MustCompile(osRules[1].pattern).MatchString(service.Fingerprint) { unixSignals=append(unixSignals,osRules[1].signal+":"+itoaPort(service.Port)) }
+ }
+ if len(windowsSignals)>=2&&len(unixSignals)==0 { p.OSFamily="windows";p.OSConfidence=.76;p.Signals=append(p.Signals,windowsSignals...) }
+ if len(unixSignals)>=2&&len(windowsSignals)==0 { p.OSFamily="linux_unix";p.OSConfidence=.76;p.Signals=append(p.Signals,unixSignals...) }
  sort.Strings(p.Signals);p.Signals=uniqueProfileSignals(p.Signals)
  if p.DeviceType!="unknown"||p.OSFamily!="unknown" {
   p.Evidence=append(p.Evidence,contracts.EvidenceRecord{Source:"spectrascan_go_device_intelligence",Method:"conservative_fingerprint_correlation",Details:map[string]any{"device_type":p.DeviceType,"os_family":p.OSFamily,"signals":p.Signals,"authoritative_identity":false}})
  }
  return p
 }
+func itoaPort(port uint16)string{return strconv.Itoa(int(port))}
 func roundProfile(v float64)float64{return float64(int(v*100+.5))/100}
 func uniqueProfileSignals(values []string)[]string{if len(values)==0{return []string{}};out:=values[:0];for _,v:=range values{if len(out)==0||out[len(out)-1]!=v{out=append(out,v)}};return out}

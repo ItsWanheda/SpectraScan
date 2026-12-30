@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package spectrascan.engine.v1;
+
+option go_package = "github.com/itswanheda/spectrascan/engine/go/gen/spectrascan/engine/v1;enginev1";
+
+// DeviceProfile is a versioned, evidence-backed inference produced by the Go
+// collector. Python remains authoritative for cross-source intelligence.
+message DeviceProfile {
+  string schema_version = 1;
+  string device_type = 2;
+  string os_family = 3;
+  string classification = 4;
+  double confidence = 5;
+  double os_confidence = 6;
+  repeated string signals = 7;
+  repeated EvidenceRecord evidence = 8;
+}
+
+message EvidenceRecord {
+  string source = 1;
+  string method = 2;
+  string observed_at = 3;
+  string details_json = 4;
+}
