@@ -491,6 +491,10 @@ def analyze_security_surface(
             suppressed.append(item)
         else:
             active.append({**finding, "status": "open"})
+    suppression_by_id = {item["id"]: item["suppression"] for item in suppressed}
+    vulnerabilities = [{**item, "status": "suppressed" if item["id"] in suppression_by_id else "open",
+                       **({"suppression": suppression_by_id[item["id"]]} if item["id"] in suppression_by_id else {})}
+                      for item in vulnerabilities]
     suspicious_codes = {"new_communication_peer", "new_service_communication",
                         "new_dns_relationship", "external_communication",
                         "cross_segment_communication", "host_activity_surge",
@@ -542,7 +546,7 @@ const width=900,height=440,svg=e("graph"),ns=d.assets.slice(0,100),positions=new
 let graph="";for(const r of d.relationships){const a=positions.get(r.source),b=positions.get(r.target);if(a&&b)graph+='<line class="edge" x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" opacity="'+(r.classification==="observed"?1:.4)+'"><title>'+esc(r.relationship)+" · "+esc(r.classification)+'</title></line>'}
 for(const n of ns){const p=positions.get(n.id);graph+='<circle class="node '+(n.risk_score>=70?"risk":"")+'" cx="'+p.x+'" cy="'+p.y+'" r="'+(7+n.criticality*7)+'"><title>'+esc(n.label)+" · "+esc(n.kind)+" · criticality "+n.criticality+'</title></circle><text x="'+(p.x+10)+'" y="'+(p.y+4)+'" fill="#e8eef4" font-size="11">'+esc(n.label.slice(0,22))+'</text>'}svg.innerHTML=graph;
 function render(q=""){e("findings").innerHTML=d.findings.filter(f=>(f.title+" "+f.code+" "+f.reasons.join(" ")).toLowerCase().includes(q.toLowerCase())).map(f=>'<article><b>'+esc(f.title)+'</b> <span class="pill">'+esc(f.severity)+'</span><p>Risk '+f.risk_score+' / 100 · confidence '+f.confidence+' · '+esc(f.classification)+'</p><p>'+f.reasons.map(esc).join("<br>")+'</p><small>'+f.evidence.map(x=>esc(x.method||x.source||"evidence")).join(" · ")+'</small></article>').join("")||"<p>No active findings.</p>"}render();e("filter").oninput=x=>render(x.target.value);
-e("vulns").innerHTML=d.vulnerability_exposures.map(v=>'<article><b>'+esc(v.cve)+'</b> · '+esc(v.severity)+' · '+esc(v.classification)+'<p>Risk '+v.risk_score+' · '+esc(v.address||"No endpoint")+(v.port?":"+v.port:"")+'</p>'+v.reasons.map(esc).join("<br>")+'</article>').join("")||"<p>No vulnerability intelligence.</p>";
+e("vulns").innerHTML=d.vulnerability_exposures.map(v=>'<article><b>'+esc(v.cve)+'</b> · '+esc(v.severity)+' · '+esc(v.classification)+' · '+esc(v.status||"open")+'<p>Risk '+v.risk_score+' · '+esc(v.address||"No endpoint")+(v.port?":"+v.port:"")+'</p>'+v.reasons.map(esc).join("<br>")+'</article>').join("")||"<p>No vulnerability intelligence.</p>";
 e("drift").innerHTML=d.drift.map(x=>'<article><b>'+esc(x.label)+'</b><pre>'+esc(JSON.stringify(x.changes,null,2))+'</pre></article>').join("")||"<p>No security-relevant configuration changes.</p>";
 e("communications").innerHTML=d.suspicious_communications.map(x=>'<article><b>'+esc(x.code)+'</b> · '+esc(x.classification)+'<p>Risk '+x.risk_score+' · '+x.reasons.map(esc).join("; ")+'</p></article>').join("")||"<p>No suspicious communication leads.</p>";
 e("suppressed").innerHTML=d.suppressed_findings.map(x=>'<article><b>'+esc(x.title)+'</b><p>'+esc(x.suppression.reason)+' · '+esc(x.suppression.ticket)+' · expires '+esc(x.suppression.expires_at)+'</p></article>').join("")||"<p>No findings suppressed.</p>";
