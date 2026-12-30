@@ -566,6 +566,10 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
             raise ValueError("historical snapshot diff must be an object")
         normalized_snapshots.append({"topology": snapshot, **({"diff": dict(diff)} if diff is not None else {})})
     normalized["history_snapshots"] = normalized_snapshots
+    twin_snapshots = list(normalized_snapshots)
+    if normalized["topology"]["snapshot_id"] not in snapshot_ids:
+        twin_snapshots.append({"topology": normalized["topology"], "diff": normalized["active_snapshot_diff"]})
+    normalized["temporal_twin"] = build_temporal_twin(twin_snapshots)
     if normalized["active_snapshot_diff"] is not None and not isinstance(normalized["active_snapshot_diff"], Mapping):
         raise ValueError("active_snapshot_diff must be an object")
     for key in ("services", "findings", "network_overlaps", "phase_reports", "traffic_flows"):
