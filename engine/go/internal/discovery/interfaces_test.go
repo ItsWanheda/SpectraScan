@@ -17,3 +17,8 @@ func TestValidateInterfaceInfoRejectsAddressOutsidePrefix(t *testing.T) {
 	info:=InterfaceInfo{Name:"eth0",Index:1,MTU:1500,Addresses:[]InterfaceAddress{{Address:"192.0.3.10",Prefix:"192.0.2.0/24"}}}
 	if ValidateInterfaceInfo(info)==nil{t.Fatal("address outside interface prefix accepted")}
 }
+
+func TestNormalizeInterfaceMTUSentinel(t *testing.T) {
+	if got:=normalizeInterfaceMTU(-1);got!=0 { t.Fatalf("negative OS MTU sentinel normalized to %d, want 0",got) }
+	if got:=normalizeInterfaceMTU(1500);got!=1500 { t.Fatalf("valid MTU changed to %d",got) }
+}
