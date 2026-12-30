@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any, Iterable
 
-from .models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
+from .models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id\nfrom .device_fingerprints import classify_device_fingerprint
 
 
 def _records(value: Any) -> list[Any]:
@@ -125,6 +125,34 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
                                        "name": name, "legacy_import": True})
                 add_edge(host_id, service_id, "provides_service", evidence,
                          {"port": raw_port, "protocol": protocol})
+            service_names = [str(item.get("name") or item.get("service") or item.get("port", "")) if isinstance(item, Mapping) else str(item) for item in service_rows]
+            banner_values = [str(host.get(key)) for key in ("banner", "service_banner", "os_fingerprint", "protocol_fingerprint") if host.get(key)]
+            device_kind, device_confidence, fingerprint_reasons = classify_device_fingerprint(
+                hostname=str(hostname) if hostname else None,
+                vendor=str(host.get("vendor") or host.get("manufacturer") or "") or None,
+                mac_address=mac if isinstance(mac, str) else None,
+                services=service_names, banners=banner_values,
+                protocols=[str(host.get("protocol") or "")],
+            )
+            if device_kind != "unknown":
+                device_identity = f"{address}:{device_kind}"
+                device_id = stable_entity_id("device", device_identity)
+                device_evidence = _evidence(source_name, "multi-signal-device-fingerprint", {
+                    "report_index": report_index, "host_index": host_index,
+                    "rules": list(fingerprint_reasons), "confidence": device_confidence,
+                })
+                nodes.setdefault(device_id, NetworkNode(
+                    device_id, "device", str(hostname or device_kind)[:300], "inferred",
+                    device_confidence, device_identity, (device_evidence,),
+                    {"device_type": device_kind, "classification_method": "multi-signal-fingerprint",
+                     "fingerprint_reasons": list(fingerprint_reasons), "address": address},
+                ))
+                class_edge_id = stable_entity_id("classifies", f"{host_id}:{device_id}")
+                edges.setdefault(class_edge_id, NetworkEdge(
+                    class_edge_id, host_id, device_id, "classified_as",
+                    classification="inferred", confidence=device_confidence,
+                    evidence=(device_evidence,),
+                ))
 
     for report_index, report in enumerate(report_list):
         for index, row in enumerate(_records(report.get("relationships")) + _records(report.get("connections"))):
