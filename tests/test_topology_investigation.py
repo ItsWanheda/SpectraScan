@@ -121,5 +121,26 @@ class PhaseFTests(unittest.TestCase):
         self.assertEqual(correlate_risks(graph), ())
 
 
+    def test_phase_c_service_nodes_are_management_exposure_sources(self):
+        host = node("host", "admin-host")
+        service = node("service", "ssh-service", port=22, category="remote_access")
+        graph = NetworkGraph("service-node", (host, service), (edge(host, service, "provides_service"),))
+        risks = correlate_risks(graph)
+        self.assertEqual(len(risks), 1)
+        self.assertEqual(risks[0].entities, (service.id,))
+
+    def test_parallel_relationships_are_not_reported_as_bridges(self):
+        a, b = node("host", "parallel-a"), node("host", "parallel-b")
+        first = edge(a, b, "relationship-one")
+        second = edge(a, b, "relationship-two")
+        graph = NetworkGraph("parallel", (a, b), (first, second))
+        self.assertEqual(analyze_graph(graph).bridges, ())
+
+    def test_attack_path_pair_budget_is_enforced(self):
+        graph, entry, _, server = fixture()
+        with self.assertRaises(ValueError):
+            analyze_attack_paths(graph, [entry.id] * 17, [server.id] * 16)
+
+
 if __name__ == "__main__":
     unittest.main()
