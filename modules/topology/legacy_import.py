@@ -29,7 +29,8 @@ def _evidence(source: str, method: str, details: Mapping[str, Any]) -> Observati
 
 
 def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
-                          snapshot_id: str = "legacy-import") -> NetworkGraph:
+                          snapshot_id: str = "legacy-import",
+                          oui_vendors: Mapping[str, str] | None = None) -> NetworkGraph:
     """Merge host/service/relationship facts without discarding report provenance."""
     if isinstance(reports, (str, bytes, Mapping)):
         raise ValueError("reports must be an iterable of report objects")
@@ -134,7 +135,7 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
                 vendor=str(host.get("vendor") or host.get("manufacturer") or "") or None,
                 mac_address=mac if isinstance(mac, str) else None,
                 services=service_names, banners=banner_values,
-                protocols=[str(host.get("protocol") or "")],
+                protocols=[str(host.get("protocol") or "")], oui_vendors=oui_vendors,
             )
             if device_kind != "unknown":
                 device_identity = f"{address}:{device_kind}"
