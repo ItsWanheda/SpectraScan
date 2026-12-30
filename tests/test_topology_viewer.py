@@ -48,7 +48,7 @@ class TopologyViewerTests(unittest.TestCase):
         )
         html = render_topology_html(report)
         self.assertIn("cleartext_remote_access", html)
-        self.assertIn("Telnet", html)
+        self.assertIn("telnet", html)
         self.assertIn("network-reachable", html)
 
     def test_cli_generates_viewer_from_topology_json(self):
