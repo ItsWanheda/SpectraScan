@@ -101,7 +101,7 @@ function renderAdvancedFilters(){
 function applyAdvancedFilters(){
  advancedFilterRevision++;
  renderAdvancedFilters();
- renderInventory();renderFindings();renderTraffic();renderDashboard();draw();drawMinimap();
+ renderInventory();renderFindings();renderTraffic();renderDashboard();renderAttackSurface();draw();drawMinimap();
  if(typeof renderOverview==="function")renderOverview();
 }
 function initAdvancedFilters(){
