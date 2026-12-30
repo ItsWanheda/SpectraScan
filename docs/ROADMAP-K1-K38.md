@@ -94,6 +94,23 @@ K11 security hardening is implemented on `feat/network-intelligence-3.0.0`:
 
 Residual boundaries remain explicit: authorization JSON is operator-supplied and not cryptographically signed; portable file identity checks narrow, but do not eliminate, local path-swap races; no third-party Go dependency scan can establish toolchain/host security. Python remains the authorization and application authority.
 
+## K12 execution record (2026-12-30)
+
+K12 Go Packaging is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added linker-injected SemVer and full Git commit metadata. The CLI `--version` output displays the engine version and abbreviated commit; the source fallback remains `0.1.0-dev`, and the existing discovery report version field continues to carry the engine version.
+- Added a standard-library packaging tool that creates deterministic tar.gz archives for Linux/macOS and ZIP archives for Windows. Each package includes the executable, engine README, MIT license, VERSION, BUILD-METADATA.json, and a platform-specific user-level installer.
+- Added per-package SHA-256 sidecars and a tag-release workflow that aggregates checksums into SHA256SUMS. The package version is derived from a SemVer repository tag `vX.Y.Z`; development-branch packages use `0.1.0-dev`.
+- Added a six-target matrix: Linux amd64/arm64, Windows amd64/arm64, and macOS amd64/arm64. Builds use pinned Go 1.27.5, CGO-disabled cross-compilation, trimpath, disabled VCS stamping, readonly modules, no injected wall-clock time, and stable linker metadata.
+- Each target executable is built twice in the same release environment and byte-compared before packaging. Archive entry ordering, timestamps, ownership, file permissions and metadata are normalized. Four Python standard-library tests cover deterministic tar output, Windows ZIP contents, checksums, semantic versions, target validation and symlink rejection.
+- Installers default to user-writable locations and do not require elevation or mutate PATH. No service, scheduled task, firewall rule or background process is installed.
+
+**K12 phase gate passed:** Go Packaging workflow [`52811031175`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52811031175) completed successfully. Its validation job passed Go tests, `go vet`, all four packager tests and the native version/commit smoke test. All six target build/package jobs passed their two-build byte comparison and uploaded an archive plus SHA-256 sidecar. Outputs included Linux/macOS tar.gz and Windows ZIP packages for both amd64 and arm64. Native Go Engine workflow [`52811030725`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52811030725) passed Ubuntu, Windows and macOS. Controlled Discovery/Go-Python Bridge workflow [`52811030936`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52811030936) passed all four Python 3.10/3.12 Ubuntu/Windows jobs. Main CI workflow [`52811030967`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52811030967) passed all nine OS/Python jobs.
+
+The tagged-release publishing job was skipped for this branch-push validation, by design; no public GitHub Release was created. It runs only for a SemVer `v*` tag. K12 produces checksums but does not claim artifact signing or provenance attestations; signing remains future release-hardening scope.
+
+See `engine/go/docs/packaging.md` and `docs/go-security-k11.md` for package usage and retained security boundaries.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -116,4 +133,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9 — Go Performance, K10 — Go/Python Integration and K11 — Go Security are closed. K12 — Go Packaging is next.**
+**K9 — Go Performance, K10 — Go/Python Integration, K11 — Go Security and K12 — Go Packaging are closed. K13 — UI Design Foundation is next.**
