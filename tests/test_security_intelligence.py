@@ -28,6 +28,10 @@ def topology(snapshot="current", tls="TLSv1.2"):
 
 def validation(state="open"):
     return {"schema": "spectrascan-active-validation/1.0",
+            "authorization": {"authorized_by": "unit-test", "ticket": "TEST-1",
+                              "expires_at": "2027-01-30T00:00:00Z"},
+            "audit": [{"event": "authorization_validated"},
+                      {"event": "validation_completed"}],
             "services": [{"target": "192.0.2.10", "address": "192.0.2.10",
                           "port": 443, "state": state, "service": "https",
                           "fingerprint": "nginx 1.24.0", "banner": "nginx/1.24.0"}],
