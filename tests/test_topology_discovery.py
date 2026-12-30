@@ -134,7 +134,7 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_probe_budget_and_port_validation(self):
         with self.assertRaises(ValueError):
-            await discover_hosts(["192.0.0.0/22"], ports=tuple(range(1, 65)))
+            await discover_hosts(["192.0.0.0/21"], ports=tuple(range(1, 65)))
         with self.assertRaises(ValueError):
             await discover_hosts(["192.0.2.1"], ports=(0,))
 
