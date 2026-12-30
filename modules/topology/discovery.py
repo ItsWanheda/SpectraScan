@@ -137,6 +137,7 @@ class DiscoveryObservation:
     machine_id: Optional[str] = None
     certificate_fingerprint: Optional[str] = None
     agent_id: Optional[str] = None
+    dhcp_client_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         _ip(self.address)
@@ -162,7 +163,7 @@ class DiscoveryObservation:
             raise ValueError("unsupported OS family")
         if isinstance(self.os_confidence, bool) or not isinstance(self.os_confidence, (int, float)) or not math.isfinite(float(self.os_confidence)) or not 0 <= self.os_confidence <= 1:
             raise ValueError("os_confidence must be between 0 and 1")
-        for field_name in ("mac_address", "machine_id", "certificate_fingerprint", "agent_id"):
+        for field_name in ("mac_address", "machine_id", "certificate_fingerprint", "agent_id", "dhcp_client_id"):
             value = getattr(self, field_name)
             if value is not None:
                 _text(value, field_name, 256)
@@ -203,7 +204,7 @@ class DiscoveryResult:
                               "os_family": o.os_family, "os_confidence": o.os_confidence,
                               "os_evidence": list(o.os_evidence), "mac_address": o.mac_address,
                               "machine_id": o.machine_id, "certificate_fingerprint": o.certificate_fingerprint,
-                              "agent_id": o.agent_id,
+                              "agent_id": o.agent_id, "dhcp_client_id": o.dhcp_client_id,
                               "evidence": [e.to_dict() for e in o.evidence]} for o in self.observations],
             "errors": list(self.errors), "started_at": self.started_at, "completed_at": self.completed_at,
         }
@@ -699,6 +700,7 @@ def merge_discovery_results(*results: DiscoveryResult) -> DiscoveryResult:
                 item.mac_address or previous.mac_address, item.machine_id or previous.machine_id,
                 item.certificate_fingerprint or previous.certificate_fingerprint,
                 item.agent_id or previous.agent_id,
+                item.dhcp_client_id or previous.dhcp_client_id,
             )
     errors = tuple(error for result in results for error in result.errors)
     starts = [result.started_at for result in results if result.started_at > 0]
@@ -796,6 +798,7 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
     from .scan_engine import IdentityCandidate, correlate_identities
     candidates = tuple(IdentityCandidate(
         item.address, item.mac_address, item.hostname,
+        dhcp_client_id=item.dhcp_client_id,
         machine_id=item.machine_id,
         certificate_fingerprint=item.certificate_fingerprint,
         agent_id=item.agent_id)
@@ -840,6 +843,7 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                 ("certificate:" + item.certificate_fingerprint.casefold()) if item.certificate_fingerprint else
                 ("agent:" + item.agent_id) if item.agent_id else
                 ("mac:" + item.mac_address.casefold()) if item.mac_address else
+                ("dhcp:" + item.dhcp_client_id.casefold()) if item.dhcp_client_id else
                 ("ip:" + item.address))
     for observation in result.observations:
         if observation.status != "responsive":
@@ -856,6 +860,7 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
         host_id = add_node("host", stable_identity, observation.hostname or observation.address,
                            evidence[0], {"hostname": observation.hostname, "addresses": [observation.address],
                                          "mac_address": observation.mac_address,
+                                         "dhcp_client_id": observation.dhcp_client_id,
                                          "os_family": observation.os_family,
                                          "os_confidence": observation.os_confidence,
                                          "os_evidence": list(observation.os_evidence),
