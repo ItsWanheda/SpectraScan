@@ -239,6 +239,13 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 evidence = obs.evidence or (ObservationEvidence("network intelligence","device fingerprint",details={"reason":fp["reason"]}),)
                 nodes[device_id] = NetworkNode(device_id,"device",obs.hostname or fp["device_type"],
                     "inferred",fp["confidence"],f"{address}:{fp['device_type']}",evidence,fp)
+            else:
+                old_device = nodes[device_id]
+                device_attributes = dict(old_device.attributes)
+                device_attributes["phase_c_fingerprint"] = fp
+                nodes[device_id] = NetworkNode(old_device.id, old_device.kind, old_device.label,
+                    old_device.classification, max(old_device.confidence or 0.0, fp["confidence"]),
+                    old_device.identity, old_device.evidence, device_attributes)
             edge_id = stable_entity_id("fingerprint",f"{host_id}:{device_id}")
             if edge_id not in edges:
                 edges[edge_id] = NetworkEdge(edge_id,host_id,device_id,"fingerprinted_as",
