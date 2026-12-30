@@ -31,7 +31,7 @@ function initCommandPalette(){
     const source=nodeById.get(edge.source),target=nodeById.get(edge.target);
     const label=(source?.label||edge.source)+" → "+(target?.label||edge.target);
     const hay=normalize([label,edge.relationship,edge.classification,edge.id].join(" "));
-    if(hay.includes(q)&&advancedMatches("relationship",edge)&&(!source||advancedMatches("asset",source))&&(!target||advancedMatches("asset",target))){items.push(add("Relationship",label,edge.relationship+" · "+edge.classification,hay,()=>{select({...edge,type:"edge"});showTab("details");}));count++;}
+    if(hay.includes(q)&&advancedRelationshipMatches(edge)){items.push(add("Relationship",label,edge.relationship+" · "+edge.classification,hay,()=>{select({...edge,type:"edge"});showTab("details");}));count++;}
    }
    count=0;
    for(const service of services){
@@ -40,7 +40,7 @@ function initCommandPalette(){
     const hay=normalize([label,service.protocol,service.transport,service.state,service.banner,service.fingerprint].join(" "));
     const serviceAddress=String(service.address||service.target||service.host||""),serviceNode=nodes.find(item=>[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===serviceAddress));
     const assetScopeActive=advancedFilterConditions.some(condition=>filterCategory(condition.field)==="asset");
-    if(hay.includes(q)&&advancedMatches("service",service)&&(!assetScopeActive||(serviceNode&&advancedMatches("asset",serviceNode)))){items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>advancedMatches("asset",item)&&[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));count++;}
+    if(hay.includes(q)&&advancedServiceMatches(service)){items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>advancedMatches("asset",item)&&[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));count++;}
    }
    count=0;
    for(const finding of findings){
@@ -48,7 +48,7 @@ function initCommandPalette(){
     const label=finding.title||finding.id||"Untitled finding";
     const hay=normalize([label,finding.id,finding.severity,finding.description,finding.classification].join(" "));
     const linkedFindingNodes=(finding.entities||[]).map(id=>nodeById.get(id)).filter(Boolean),assetScopeActive=advancedFilterConditions.some(condition=>filterCategory(condition.field)==="asset");
-    if(hay.includes(q)&&advancedMatches("finding",finding)&&(!assetScopeActive||linkedFindingNodes.some(node=>advancedMatches("asset",node)))){items.push(add("Finding",label,String(finding.severity||"Severity unknown")+" · "+String(finding.classification||"unclassified"),hay,()=>{showTab("findings");const card=[...$("findingsPane").querySelectorAll("[data-finding]")].find(el=>el.dataset.finding===finding.id);card?.scrollIntoView({block:"nearest"});card?.focus();}));count++;}
+    if(hay.includes(q)&&advancedFindingMatches(finding)){items.push(add("Finding",label,String(finding.severity||"Severity unknown")+" · "+String(finding.classification||"unclassified"),hay,()=>{showTab("findings");const card=[...$("findingsPane").querySelectorAll("[data-finding]")].find(el=>el.dataset.finding===finding.id);card?.scrollIntoView({block:"nearest"});card?.focus();}));count++;}
    }
   }
   const commandItems=items.filter(item=>item.kind==="Command");
