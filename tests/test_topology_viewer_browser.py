@@ -50,6 +50,7 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         assert page.evaluate("DATA.history_snapshots.length") == 2
         assert page.evaluate("historySnapshots.length") == 2
         page.wait_for_function("document.querySelector('#scene').width > 0")
+        assert not errors, errors
         if width <= 820:
             page.locator("#inventoryToggle").click()
         dimensions = page.locator("#scene").evaluate("(el) => ({width: el.clientWidth, height: el.clientHeight})")
