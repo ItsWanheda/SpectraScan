@@ -60,6 +60,7 @@ def discovery_report(*, address="192.0.2.1", snapshot="go-k10-fixture"):
             "methods": ["tcp_connect_response"],
             "hostname": "fixture.example",
             "mac_address": "02:00:00:00:00:01",
+            "vendor": "Example Vendor",
             "tcp_responses": [
                 {"port": 443, "state": "connected"},
                 {"port": 22, "state": "refused"},
@@ -240,6 +241,8 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(parsed.events)
         intelligence = parsed.analyze()
         self.assertTrue(any(node.kind == "service" for node in intelligence.graph.nodes))
+        self.assertEqual(parsed.vendor_by_address["192.0.2.1"], "Example Vendor")
+        self.assertEqual(intelligence.device_fingerprints["192.0.2.1"]["vendor_hint"], "Example Vendor")
         service = next(item for item in intelligence.services if item.port == 443)
         self.assertEqual(service.address, "192.0.2.1")
 
@@ -262,6 +265,24 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
                           authorized_by=approval.authorized_by, ticket=approval.ticket,
                           purpose=approval.purpose, expires_at=approval.expires_at,
                           approved_networks=allowed, hostname_map=names)
+
+    async def test_report_rejects_responsive_without_direct_evidence(self):
+        approval = AuthorizationScope.from_mapping(authorization())
+        scopes, targets, allowed, names = await _prepare_authorized_scope(
+            ["192.0.2.1"], approval, max_targets=1, resolver=socket.getaddrinfo,
+        )
+        report = discovery_report()
+        report["targets"][0]["evidence"] = [
+            item for item in report["targets"][0]["evidence"]
+            if item["method"] not in {"tcp_connect_response", "icmp_echo", "arp_reply"}
+        ]
+        with self.assertRaises(GoEngineProtocolError):
+            _parse_report(
+                report, expected_scopes=scopes, expected_targets=targets,
+                authorized_by=approval.authorized_by, ticket=approval.ticket,
+                purpose=approval.purpose, expires_at=approval.expires_at,
+                approved_networks=allowed, hostname_map=names,
+            )
 
     async def test_process_adapter_writes_ephemeral_authorization_and_replays_python_events(self):
         approval = authorization()
