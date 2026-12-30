@@ -4,7 +4,7 @@ import socket
 import unittest
 
 from modules.topology.discovery import (
-    DiscoveryObservation, GatewayRoute, InterfaceAddress, NetworkInterface,
+    DiscoveryObservation, DiscoveryResult, GatewayRoute, InterfaceAddress, NetworkInterface,
     build_topology, classify_device, collect_interfaces, derive_networks,
     normalize_scope, parse_linux_ipv4_routes, parse_linux_ipv6_routes,
     resolve_host_addresses,
@@ -85,7 +85,7 @@ class NetworkDiscoveryTests(unittest.TestCase):
         interface = NetworkInterface("eth0", 2, addresses=(
             InterfaceAddress("192.0.2.10", 24, socket.AF_INET, "private"),
         ))
-        result = __import__("modules.topology.discovery", fromlist=["DiscoveryResult"]).DiscoveryResult(
+        result = DiscoveryResult(
             interfaces=(interface,),
             gateways=(GatewayRoute("192.0.2.1", socket.AF_INET, "eth0"),),
             networks=("192.0.2.0/24",),
@@ -107,7 +107,7 @@ class NetworkDiscoveryTests(unittest.TestCase):
         graph = build_topology(result, snapshot_id="classification-fixture")
         device = next(node for node in graph.nodes if node.kind == "device")
         self.assertEqual(device.attributes["device_type"], "printer")
-        self.assertEqual(device.classification, "observed")
+        self.assertEqual(device.classification, "inferred")
         edge = next(edge for edge in graph.edges if edge.relationship == "classified_as")
         self.assertEqual(edge.classification, "inferred")
         self.assertLess(edge.confidence, 1.0)
