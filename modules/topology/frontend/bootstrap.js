@@ -15,6 +15,7 @@ const workbenchStore=createWorkbenchStore({selectedEntityId:null,activePanel:pan
 const lifecycle=createLifecycle(window);
 window.SpectraScanWorkbench=Object.freeze({
  getHistorySnapshotCount:()=>historySnapshots.length,
+ getCameraState:()=>({rotationX,rotationY,zoom,panX,panY}),
  getState:()=>workbenchStore.getState(),
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
