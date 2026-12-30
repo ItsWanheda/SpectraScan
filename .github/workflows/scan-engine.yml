@@ -76,7 +76,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       PYTHONPATH: .
-      SPECTRASCAN_GO_ENGINE: ${{ format('{0}/engine/go/spectrascan-engine{1}', github.workspace, runner.os == 'Windows' && '.exe' || '') }}
     strategy:
       fail-fast: false
       matrix:
@@ -102,11 +101,15 @@ jobs:
       - name: Build Go engine for bridge integration (Unix)
         if: ${{ runner.os != 'Windows' }}
         working-directory: engine/go
-        run: go build -o spectrascan-engine ./cmd/spectrascan-engine
+        run: |
+          go build -o spectrascan-engine ./cmd/spectrascan-engine
+          echo "SPECTRASCAN_GO_ENGINE=$GITHUB_WORKSPACE/engine/go/spectrascan-engine" >> "$GITHUB_ENV"
       - name: Build Go engine for bridge integration (Windows)
         if: ${{ runner.os == 'Windows' }}
         working-directory: engine/go
-        run: go build -o spectrascan-engine.exe ./cmd/spectrascan-engine
+        run: |
+          go build -o spectrascan-engine.exe ./cmd/spectrascan-engine
+          Add-Content -Path $env:GITHUB_ENV -Value "SPECTRASCAN_GO_ENGINE=$env:GITHUB_WORKSPACE/engine/go/spectrascan-engine.exe"
       - name: Verify Go engine executable
         run: |
           uv run python -c "import os, pathlib; p=pathlib.Path(os.environ['SPECTRASCAN_GO_ENGINE']); assert p.is_file(), p"
