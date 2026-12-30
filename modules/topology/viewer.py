@@ -7,8 +7,11 @@ the network or executing content from the input document.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import math
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping
@@ -148,22 +151,55 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         raise ValueError("topology nodes and edges must be arrays")
     if len(raw_nodes) > MAX_VIEWER_NODES or len(raw_edges) > MAX_VIEWER_EDGES:
         raise ValueError("topology exceeds viewer entity limits")
+    if not isinstance(topology.get("snapshot_id"), str) or not topology["snapshot_id"].strip():
+        raise ValueError("topology snapshot_id must be non-empty text")
+    if not isinstance(topology.get("metadata", {}), Mapping):
+        raise ValueError("topology metadata must be an object")
+    allowed_kinds = {"network", "subnet", "host", "interface", "service", "port",
+                     "domain", "gateway", "device", "finding", "unknown"}
+    allowed_classes = {"observed", "inferred", "unidentified"}
     ids: set[str] = set()
     for node in raw_nodes:
         if not isinstance(node, Mapping) or not isinstance(node.get("id"), str):
             raise ValueError("each topology node must have a string ID")
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}:[a-f0-9]{24}", node["id"]):
+            raise ValueError("topology node ID is not a canonical entity ID")
         if node["id"] in ids:
             raise ValueError("topology contains duplicate node IDs")
+        if node.get("kind") not in allowed_kinds or node.get("classification") not in allowed_classes:
+            raise ValueError("topology node kind or classification is invalid")
+        if not isinstance(node.get("label"), str) or not node["label"]:
+            raise ValueError("topology node label must be non-empty text")
+        if not isinstance(node.get("attributes", {}), Mapping):
+            raise ValueError("topology node attributes must be an object")
+        confidence_value = node.get("confidence")
+        if confidence_value is not None and (isinstance(confidence_value, bool) or
+                not isinstance(confidence_value, (int, float)) or
+                not math.isfinite(confidence_value) or not 0 <= confidence_value <= 1):
+            raise ValueError("topology node confidence must be null or a finite value from 0 to 1")
         ids.add(node["id"])
     edge_ids: set[str] = set()
     for edge in raw_edges:
         if not isinstance(edge, Mapping) or not isinstance(edge.get("id"), str):
             raise ValueError("each topology edge must have a string ID")
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}:[a-f0-9]{24}", edge["id"]):
+            raise ValueError("topology edge ID is not a canonical entity ID")
         if edge["id"] in edge_ids:
             raise ValueError("topology contains duplicate edge IDs")
+        if edge.get("classification") not in {"observed", "inferred"}:
+            raise ValueError("topology edge classification is invalid")
+        if not isinstance(edge.get("relationship"), str) or not edge["relationship"]:
+            raise ValueError("topology edge relationship must be non-empty text")
+        confidence_value = edge.get("confidence")
+        if confidence_value is not None and (isinstance(confidence_value, bool) or
+                not isinstance(confidence_value, (int, float)) or
+                not math.isfinite(confidence_value) or not 0 <= confidence_value <= 1):
+            raise ValueError("topology edge confidence must be null or a finite value from 0 to 1")
         edge_ids.add(edge["id"])
-        if edge.get("source") not in ids or edge.get("target") not in ids:
-            raise ValueError("topology edge references an unknown node")
+        if edge.get("source") not in ids and edge.get("source") not in {n.get("id") for n in raw_nodes}:
+            raise ValueError("topology edge references an unknown source node")
+        if edge.get("target") not in ids and edge.get("target") not in {n.get("id") for n in raw_nodes}:
+            raise ValueError("topology edge references an unknown target node")
     normalized = {
         "topology": dict(topology),
         "services": payload.get("services", []),
@@ -171,9 +207,11 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         "device_fingerprints": payload.get("device_fingerprints", {}),
         "network_overlaps": payload.get("network_overlaps", []),
     }
-    for key in ("services", "findings"):
+    for key in ("services", "findings", "network_overlaps"):
         if not isinstance(normalized[key], list):
             raise ValueError(f"{key} must be an array")
+    if not isinstance(normalized["device_fingerprints"], Mapping):
+        raise ValueError("device_fingerprints must be an object")
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
         raise ValueError("topology payload exceeds the 32 MiB viewer limit")
@@ -226,10 +264,8 @@ def write_topology_html(source: Any, destination: os.PathLike[str] | str, *,
             temporary = None
     finally:
         if temporary is not None:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
     return target
 
 def main(argv: list[str] | None = None) -> int:
