@@ -275,6 +275,9 @@ def validate_services(targets: Iterable[str], ports: Iterable[int], authorizatio
                 for pending in futures: pending.cancel()
                 break
             result=future.result()
+            is_expected=(result.target,result.port) in expected
+            if result.state=="open" and expected and not is_expected:
+                result=ProbeResult(result.target,result.address,result.port,result.state,result.service,result.fingerprint,result.banner,result.latency_ms,result.tls,result.error,result.evidence+({"method":"exposure_policy","unexpected":True,"interpretation":"Reachable service was not present in the supplied expected-service inventory."},))
             results.append(result)
     return tuple(sorted(results,key=lambda x:(x.target,x.port,x.address)))
 
@@ -332,8 +335,8 @@ def build_validation_report(authorization: AuthorizationScope, services: Iterabl
     start=started_at or datetime.now(timezone.utc).isoformat()
     seg=tuple(segmentation_paths)
     firewall=evaluate_firewall_expectations((x[0] for x in seg), (x[1] for x in seg)) if seg else ()
-    audit=({"event":"authorization_validated","authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"expires_at":authorization.expires_at.isoformat(),"scope_targets":list(authorization.targets),"scope_networks":list(authorization.networks)},{"event":"validation_completed","service_probes":len(tuple(services)),"segmentation_tests":len(seg)})
     service_rows=tuple(services)
+    audit=({"event":"authorization_validated","authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"expires_at":authorization.expires_at.isoformat(),"scope_targets":list(authorization.targets),"scope_networks":list(authorization.networks)},{"event":"validation_completed","service_probes":len(service_rows),"segmentation_tests":len(seg)})
     return ValidationReport("spectrascan-active-validation/1.0",start,datetime.now(timezone.utc).isoformat(),{"authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"purpose":authorization.purpose,"expires_at":authorization.expires_at.isoformat()},service_rows,tuple(x[1] for x in seg),tuple(firewall),correlate_vulnerability_intelligence(service_rows,vulnerability_intelligence,asset_criticality=asset_criticality),audit)
 
 def export_validation_report(report: ValidationReport, destination: str | Path, *, format: str="html", overwrite: bool=False) -> Path:
