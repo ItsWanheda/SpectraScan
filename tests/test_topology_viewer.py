@@ -42,7 +42,8 @@ class TopologyViewerTests(unittest.TestCase):
         for expected in ("data-tab=\"traffic\"", "data-tab=\"history\"", "trafficFlows",
                          "renderTraffic", "renderHistory", "drawTrafficFlows",
                          "deviceType", "drawDeviceMark", "layerFilter", "showZones",
-                         "pathSource", "shortestPath", "discovery_status", "inspectorToggle"):
+                         "pathSource", "shortestPath", "discovery_status", "inspectorToggle",
+                         "connectDiscoveryStream", "new EventSource", "addEventListener(\"asset\""):
             self.assertIn(expected, html)
 
     def test_workbench_rejects_malformed_traffic_and_status_data(self):
