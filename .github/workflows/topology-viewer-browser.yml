@@ -1,0 +1,33 @@
+name: 3D Workbench Browser Validation
+
+on:
+  push:
+    branches:
+      - feat/network-intelligence-3.0.0
+  pull_request:
+    branches:
+      - feat/network-intelligence-3.0.0
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-viewports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv and project dependencies
+        run: |
+          python -m pip install --upgrade uv
+          uv sync --locked
+      - name: Install Chromium browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Validate responsive workbench interactions
+        run: uv run --no-sync pytest -q tests/test_topology_viewer_browser.py
