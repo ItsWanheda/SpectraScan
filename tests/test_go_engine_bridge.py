@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import socket
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -275,7 +276,7 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
             enable_service_identification=True,
         )
         adapter = GoEngineAdapter(
-            "spectrascan-engine-test", config=config, process_factory=fake_process_factory,
+            sys.executable, config=config, process_factory=fake_process_factory,
         )
         hub = DiscoveryEventHub(queue_size=16)
         channel = hub.subscribe()
