@@ -1,7 +1,7 @@
 """Phase G offline threat intelligence and behavioural detection."""
 from __future__ import annotations
 import ipaddress, json, math, re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -336,6 +336,26 @@ def analyze_threats(graph,*,indicators=(),observations=(),baseline=None,previous
                     path.get("confidence",.5),.65,.85,
                     max((_importance(nodes.get(x)) for x in path_nodes),default=.35),
                     ["Asset overlap with Phase F attack-path analysis","Attack paths may contain inferred relationships."]))
+    # Composite compromise leads require multiple independent signal classes.
+    signals=defaultdict(list)
+    for item in findings:
+        for entity in item.entities:
+            signals[entity].append(item)
+    anomaly_codes={"new_communication_peer","new_service_communication","new_dns_relationship",
+                   "host_activity_surge","host_traffic_volume_surge","external_communication"}
+    for entity,items in sorted(signals.items()):
+        indicator_hits=[x for x in items if x.code=="threat_indicator_match"]
+        anomalies=[x for x in items if x.code in anomaly_codes]
+        if indicator_hits and anomalies:
+            node=nodes.get(entity)
+            support=indicator_hits+anomalies
+            findings.append(_finding("potentially_compromised_infrastructure",
+                "Multiple threat signals converge on an asset",
+                "An imported threat indicator match and one or more behavioural or communication anomalies affect the same asset. Prioritize investigation; this correlation does not confirm compromise.",
+                [entity],[e for item in support for e in item.evidence[:5]],
+                max(x.confidence for x in indicator_hits),.95,.85,_importance(node),
+                ["Exact imported indicator match",f"Correlated anomaly classes: {', '.join(sorted({x.code for x in anomalies}))}",
+                 "Multi-signal correlation is a lead, not a compromise verdict."]))
     merged={}
     for item in findings:
         if item.id not in merged: merged[item.id]=item
