@@ -6,8 +6,8 @@ from typing import Any
 FRONTEND_DIR=Path(__file__).resolve().parent
 MANIFEST_SCHEMA="spectrascan-frontend-manifest"
 MAX_MANIFEST_BYTES=65536
-MAX_MODULE_BYTES=262144
-MAX_BUNDLE_BYTES=2097152
+MAX_MODULE_BYTES=786432
+MAX_BUNDLE_BYTES=3145728
 _ID=re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 class FrontendBuildError(ValueError):
     """Invalid frontend manifest or unsafe module source."""
