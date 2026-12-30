@@ -913,7 +913,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(summary["snapshot_count"], 2)
                 self.assertEqual(summary["entity_track_count"], 3)
                 self.assertEqual(summary["relationship_track_count"], 2)
-                self.assertIn("First observed", page.locator("#digitalTwinPane").inner_text())
+                self.assertIn("Added vs prior", page.locator("#digitalTwinPane").inner_text())
                 self.assertIn("timeline-host", page.locator("#digitalTwinPane").inner_text().lower())
                 page.locator(".digital-twin-record").filter(has_text="timeline-host").click()
                 detail = page.locator("#digitalTwinSelection").inner_text()
