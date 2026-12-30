@@ -649,7 +649,11 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.set_content(_html(), wait_until="domcontentloaded")
                     page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                    page.locator("#attackSurfaceToggle").click()
+                    if width <= 560:
+                        page.locator("#dashboardToggle").click()
+                        page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Attack surface").click()
+                    else:
+                        page.locator("#attackSurfaceToggle").click()
                     self.assertEqual(page.evaluate("location.hash"), "#attack-surface")
                     self.assertTrue(page.locator("#attackSurfacePane").is_visible())
                     dimensions = page.locator("#attackSurfacePane").evaluate(
