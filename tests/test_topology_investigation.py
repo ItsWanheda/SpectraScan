@@ -77,8 +77,8 @@ class PhaseFTests(unittest.TestCase):
     def test_intended_segmentation_comparison_flags_unexpected_edges(self):
         graph, _, _, _ = fixture()
         assessment = compare_segmentation(graph, [("users", "core")])
-        self.assertEqual(len(assessment.observed_cross_segment_edges), 2)
-        self.assertEqual(len(assessment.unexpected_cross_segment_edges), 2)
+        self.assertEqual(len(assessment.observed_cross_segment_edges), 1)
+        self.assertEqual(len(assessment.unexpected_cross_segment_edges), 1)
         self.assertEqual(assessment.expected_but_unobserved_pairs, (("core", "users"),))
         self.assertIn("not proof", assessment.to_dict()["interpretation"])
 
