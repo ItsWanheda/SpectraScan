@@ -601,3 +601,19 @@ Made with ☕ by **ItsWanheda & An0nym0us**
 [⬆️ Back to top](#-spectrascan)
 
 </div>
+
+
+### Phase F — Network Investigation Intelligence
+
+The Phase F investigation engine analyses supplied topology evidence offline. It adds evidence-labelled attack-path ranking, explicit-metadata segmentation analysis, degree and betweenness centrality, articulation points and bridges, connected components, management-service risk correlation, and historical path/risk comparison. Management ports are treated as investigation leads, not proof of vulnerability. Observed and inferred paths remain distinct.
+
+Generate an investigation report and standalone workbench through the Python API:
+
+```python
+from modules.topology import investigate, export_workbench
+
+report = investigate(graph, entry_points=[entry_id], sensitive_assets=[asset_id])
+export_workbench(report, "investigation.html")
+```
+
+See [Phase F documentation](docs/network-investigation-phase-f.md) and the dedicated [Phase F CI gate](.github/workflows/phase-f.yml).
