@@ -338,6 +338,16 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#advancedFilterAdd").click()
                 self.assertIn("2 matching / 0 excluded / 2 total", page.locator("#advancedFilterSummary").inner_text())
                 self.assertEqual(page.locator("#inventory .item").count(), 2)
+                page.locator("#advancedFilterChips button").first.click()
+                self.assertIn("1 matching / 1 excluded / 2 total", page.locator("#advancedFilterSummary").inner_text())
+
+                page.locator("#advancedFilterClear").click()
+                page.locator("#advancedFilterField").select_option("relationship.type")
+                page.locator("#advancedFilterOperator").select_option("is")
+                page.locator("#advancedFilterValue").fill("communicates_with")
+                page.locator("#advancedFilterAdd").click()
+                self.assertIn("1 matching / 0 excluded / 1 total", page.locator("#advancedFilterSummary").inner_text())
+                self.assertIn("1 of 1 relationships", page.locator("#inventoryCount").inner_text())
 
                 page.locator("#advancedFilterClear").click()
                 page.locator("#advancedFilterField").select_option("finding.severity")
@@ -369,9 +379,15 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator("#advancedPresetSelect option").count(), 1)
 
                 page.locator("#advancedFilterClear").click()
+                page.locator("#advancedFilterField").select_option("asset.hostname")
+                page.locator("#advancedFilterOperator").select_option("is")
+                page.locator("#advancedFilterValue").fill("peer-lab-host")
+                page.locator("#advancedFilterAdd").click()
                 page.keyboard.press("Control+k")
                 page.locator("#commandSearch").fill("mobile-lab-host")
-                self.assertEqual(page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host").count(), 1)
+                self.assertEqual(page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host").count(), 0)
+                page.locator("#commandSearch").fill("peer-lab-host")
+                self.assertEqual(page.locator("#commandResults .command-result").filter(has_text="peer-lab-host").count(), 1)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
