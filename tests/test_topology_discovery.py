@@ -1,5 +1,6 @@
 """Independent fixtures for network discovery normalization and topology."""
 import asyncio
+import ipaddress
 import socket
 import unittest
 
@@ -139,6 +140,25 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(observation.status, "responsive")
             self.assertEqual(observation.confidence, 0.98)
             self.assertEqual(observation.evidence[0].details["responsive_ports"], [port])
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def test_explicit_ipv6_scope_finds_local_tcp_listener(self):
+        async def handler(reader, writer):
+            writer.close()
+            await writer.wait_closed()
+
+        try:
+            server = await asyncio.start_server(handler, "::1", 0, family=socket.AF_INET6)
+        except OSError:
+            self.skipTest("IPv6 loopback is unavailable on this runner")
+        try:
+            port = server.sockets[0].getsockname()[1]
+            result = await discover_hosts(["::1/128"], ports=(port,), timeout=0.5)
+            self.assertEqual(len(result.observations), 1)
+            self.assertEqual(result.observations[0].status, "responsive")
+            self.assertEqual(ipaddress.ip_address(result.observations[0].address).version, 6)
         finally:
             server.close()
             await server.wait_closed()
