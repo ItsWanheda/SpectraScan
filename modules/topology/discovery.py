@@ -449,6 +449,7 @@ async def discover_hosts(
     concurrency: int = 128,
     max_targets: int = MAX_DISCOVERY_TARGETS,
     scan_timeout: float = 120.0,
+    event_callback: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
 ) -> DiscoveryResult:
     """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
 
@@ -492,6 +493,21 @@ async def discover_hosts(
 
     started = time.time()
     semaphore = asyncio.Semaphore(concurrency)
+    completed = 0
+    callback_errors: list[str] = []
+
+    async def emit(event: str, payload: Mapping[str, Any]) -> None:
+        if event_callback is None:
+            return
+        try:
+            result = event_callback(event, payload)
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception as exc:
+            callback_errors.append(f"event_callback: {type(exc).__name__}: {exc}")
+
+    await emit("progress", {"status": "running", "progress": {"completed": 0,
+                "total": len(addresses), "percent": 0}})
 
     async def probe(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> DiscoveryObservation:
         open_ports: list[int] = []
@@ -521,10 +537,24 @@ async def discover_hosts(
             details={"ports_checked": attempted, "responsive_ports": open_ports,
                      "scope_explicit": True},
         )
-        return DiscoveryObservation(
+        observation = DiscoveryObservation(
             str(address), "responsive" if responsive else "unknown", "tcp-connect",
             0.98 if responsive else 0.25, evidence=(evidence,), open_ports=tuple(open_ports),
         )
+        nonlocal completed
+        completed += 1
+        if responsive:
+            incremental = build_topology(
+                DiscoveryResult(observations=(observation,), networks=scope),
+                snapshot_id="live-discovery",
+            ).to_dict()
+            await emit("asset", {"node": next((node for node in incremental["nodes"]
+                                                if node["kind"] == "host"), None),
+                                 "edges": incremental["edges"]})
+        await emit("progress", {"status": "running", "progress": {
+            "completed": completed, "total": len(addresses),
+            "percent": round(completed * 100 / len(addresses), 1)}})
+        return observation
 
     observations = await asyncio.wait_for(
         asyncio.gather(*(probe(address) for address in addresses)),
@@ -532,8 +562,15 @@ async def discover_hosts(
     )
     observations.sort(key=lambda item: (ipaddress.ip_address(item.address).version,
                                         int(ipaddress.ip_address(item.address))))
-    return DiscoveryResult(observations=tuple(observations), started_at=started,
-                           completed_at=time.time())
+    completed_at = time.time()
+    result = DiscoveryResult(observations=tuple(observations),
+                             errors=tuple(callback_errors), started_at=started,
+                             completed_at=completed_at)
+    await emit("complete", {"status": "completed", "progress": {
+        "completed": len(addresses), "total": len(addresses), "percent": 100},
+        "discovered": sum(item.status == "responsive" for item in observations),
+        "started_at": started, "completed_at": completed_at})
+    return result
 
 
 def merge_discovery_results(*results: DiscoveryResult) -> DiscoveryResult:
