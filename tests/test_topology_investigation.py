@@ -103,8 +103,10 @@ class PhaseFTests(unittest.TestCase):
 
     def test_report_json_and_html_are_exportable(self):
         graph, entry, _, server = fixture()
-        report = investigate(graph, entry_points=[entry.id], sensitive_assets=[server.id])
+        report = investigate(graph, entry_points=[entry.id], sensitive_assets=[server.id], intended_allowed_pairs=[("users", "core")])
         self.assertIn('"attack_paths"', report.to_json())
+        self.assertIsNotNone(report.segmentation_assessment)
+        self.assertEqual(len(report.topology_nodes), 3)
         html = report.to_html()
         self.assertIn("SpectraScan — Investigation Workbench", html)
         self.assertNotIn("__REPORT_DATA__", html)
