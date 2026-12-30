@@ -144,8 +144,7 @@ class AgentCoordinator:
             raise ValueError("task_id already exists")
         if len(self._assignments) + len(self._results) >= MAX_TASKS:
             raise ValueError("coordinator task capacity reached")
-        registration = self.authenticator._agents.get(agent_id)
-        if registration is None or "tcp-connect" not in registration.capabilities:
+        if not self.authenticator.supports(agent_id, "tcp-connect"):
             raise PermissionError("agent is not registered for TCP discovery")
         if not isinstance(authorization, AuthorizationScope):
             raise PermissionError("a valid local authorization record is required for every remote task")
