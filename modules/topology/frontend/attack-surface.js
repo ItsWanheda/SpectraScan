@@ -108,7 +108,7 @@ function renderAttackSurface(){
  intro.append(make("div","eyebrow","K25 · Exposure intelligence"),make("h1","dashboard-title","Attack surface"),
   make("p","dashboard-subtitle",activeTopology.snapshot_id+" · "+records.length+" matching service observations"));
  const actions=make("div","dashboard-actions");
- actions.append(button("Open topology","",()=>showTab("details")),button("Review security findings","",()=>showTab("findings")));
+ actions.append(button("Open topology","",()=>showTab("details")),button("Attack paths","",()=>showTab("attack-paths")),button("Review security findings","",()=>showTab("findings")));
  head.append(intro,actions);root.append(head);
  const externalVerified=records.filter(row=>row.externalVerified).length;
  const metrics=[["Service records",records.length,"Matching imported observations"],
