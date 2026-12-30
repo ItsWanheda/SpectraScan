@@ -32,4 +32,12 @@ class TestTopologyModels(unittest.TestCase):
     def test_invalid_confidence_and_non_json_attributes_are_rejected(self):
         with self.assertRaises(ValueError): NetworkNode(self.host_id, "host", "host", classification="inferred", confidence=float("nan"))
         with self.assertRaises(ValueError): NetworkNode(self.host_id, "host", "host", classification="inferred", attributes={"bad": object()})
+    def test_published_json_schema_matches_model_identity(self):
+        from pathlib import Path
+        schema_path = Path(__file__).resolve().parents[1] / "schemas" / "network-topology-v1.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["topology_schema"]["properties"]["name"]["const"], "spectrascan-network-topology")
+        self.assertEqual(schema["properties"]["topology_schema"]["properties"]["version"]["const"], "1.0.0")
+        self.assertEqual(set(schema["required"]), {"topology_schema", "snapshot_id", "nodes", "edges", "metadata"})
+
 if __name__ == "__main__": unittest.main()
