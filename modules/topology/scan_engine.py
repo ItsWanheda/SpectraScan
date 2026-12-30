@@ -556,6 +556,32 @@ async def run_bounded(
 
 
 
+def _process_is_alive(pid: int) -> bool:
+    """Check a PID without sending a signal (Windows os.kill(pid, 0) is unsafe)."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied means the process may still be alive
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
 class PersistentScheduleState:
     """Atomic restart-safe schedule state."""
     MAX_BYTES = 4096
@@ -626,7 +652,8 @@ class PersistentRecurringSnapshotCollector:
                 raise ValueError("schedule lock must not be a symlink")
             try:
                 owner_pid = int(self.lock_path.read_text(encoding="ascii").strip())
-                os.kill(owner_pid, 0)
+                if _process_is_alive(owner_pid):
+                    raise RuntimeError("another recurring collector owns the schedule lock")
             except (ValueError, OSError, ProcessLookupError):
                 with contextlib.suppress(FileNotFoundError):
                     self.lock_path.unlink()
