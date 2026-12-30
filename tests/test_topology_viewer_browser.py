@@ -517,3 +517,36 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator("html").get_attribute("data-workbench-state"),"disposed")
                 self.assertFalse(errors,errors)
             finally:browser.close()
+
+
+    def test_k21_camera_focus_navigation_and_reset(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                scene = page.locator("#scene")
+                self.assertIn("double-click to focus", scene.get_attribute("aria-label"))
+                before = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                scene.focus()
+                scene.press("ArrowRight")
+                after_key = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                self.assertNotEqual(before["rotationY"], after_key["rotationY"])
+                page.locator('#inventory button[aria-label="mobile-lab-host Host observed"]').click()
+                page.wait_for_timeout(380)
+                focused = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                self.assertGreater(focused["zoom"], 1.5)
+                page.locator("#resetView").click()
+                page.wait_for_timeout(380)
+                reset = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                self.assertAlmostEqual(reset["zoom"], 1.0, places=2)
+                self.assertAlmostEqual(reset["panX"], 0.0, places=1)
+                self.assertAlmostEqual(reset["panY"], 0.0, places=1)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
