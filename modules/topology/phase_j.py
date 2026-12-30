@@ -315,7 +315,7 @@ def evaluate_firewall_expectations(paths: Iterable[Mapping[str,Any]], segmentati
     for path,result in zip(paths,results):
         policy=path.get("policy","allow" if path.get("expected")=="allowed" else "deny")
         if policy not in {"allow","deny"}: raise ValueError("firewall policy must be allow or deny")
-        out.append({"source":result.source,"destination":result.destination,"port":result.port,"configured_policy":policy,"observed_connectivity":result.observed,"finding":"ineffective_restriction" if policy=="deny" and result.observed=="allowed" else "unexpected_block" if policy=="allow" and result.observed=="blocked" else "consistent_or_unconfirmed","confirmed":result.observed=="allowed" if policy=="deny" else False,"evidence":dict(result.evidence)})
+        out.append({"source":result.source,"destination":result.destination,"port":result.port,"configured_policy":policy,"observed_connectivity":result.observed,"finding":"ineffective_restriction" if policy=="deny" and result.observed=="allowed" else "unexpected_block" if policy=="allow" and result.observed=="blocked" else "consistent_or_unconfirmed","confirmed":result.observed=="allowed" if policy=="deny" else False,"matched_rule_ids":[x for x in path.get("rule_ids",[]) if isinstance(x,str)] if isinstance(path.get("rule_ids",[]),list) else [],"evidence":dict(result.evidence)})
     return tuple(out)
 
 def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intelligence: Iterable[Mapping[str,Any]], *, asset_criticality: Optional[Mapping[str,float]]=None) -> tuple[Mapping[str,Any],...]:
@@ -336,10 +336,16 @@ def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intell
             out.append({"target":service.target,"address":service.address,"port":service.port,"product":product,"detected_version":version,"cve":str(item.get("cve","unreferenced")),"severity":severity,"asset_criticality":float(score),"confidence":"suspected","reachable":True,"evidence":{"service_fingerprint":service.fingerprint,"banner":service.banner[:512],"source":str(item.get("source","user-supplied intelligence"))[:200]},"limitations":"Exact banner/version string correlation is a lead, not proof of vulnerable build, patch state, or exploitability."})
     return tuple(sorted(out,key=lambda x:({"critical":0,"high":1,"medium":2,"low":3,"unknown":4}[x["severity"]],-x["asset_criticality"],x["target"],x["port"])))
 
-def build_validation_report(authorization: AuthorizationScope, services: Iterable[ProbeResult], *, segmentation_paths=(), vulnerability_intelligence=(), asset_criticality=None, started_at=None) -> ValidationReport:
+def build_validation_report(authorization: AuthorizationScope, services: Iterable[ProbeResult], *, segmentation_paths=(), firewall_rules=(), vulnerability_intelligence=(), asset_criticality=None, started_at=None) -> ValidationReport:
     start=started_at or datetime.now(timezone.utc).isoformat()
     seg=tuple(segmentation_paths)
-    firewall=evaluate_firewall_expectations((x[0] for x in seg), (x[1] for x in seg)) if seg else ()
+    observed_firewall=evaluate_firewall_expectations((x[0] for x in seg), (x[1] for x in seg)) if seg else ()
+    static_firewall=()
+    if firewall_rules:
+        from .defense import FirewallRule, analyze_firewall_rules
+        rules=tuple(x if isinstance(x,FirewallRule) else FirewallRule(**x) for x in firewall_rules)
+        static_firewall=tuple({"source":"configured_rule_analysis",**x.to_dict()} for x in analyze_firewall_rules(rules).findings)
+    firewall=static_firewall+tuple(observed_firewall)
     service_rows=tuple(services)
     audit=({"event":"authorization_validated","authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"expires_at":authorization.expires_at.isoformat(),"scope_targets":list(authorization.targets),"scope_networks":list(authorization.networks)},{"event":"validation_completed","service_probes":len(service_rows),"segmentation_tests":len(seg)})
     return ValidationReport("spectrascan-active-validation/1.0",start,datetime.now(timezone.utc).isoformat(),{"authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"purpose":authorization.purpose,"expires_at":authorization.expires_at.isoformat()},service_rows,tuple(x[1] for x in seg),tuple(firewall),correlate_vulnerability_intelligence(service_rows,vulnerability_intelligence,asset_criticality=asset_criticality),audit)
