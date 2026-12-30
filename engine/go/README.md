@@ -16,19 +16,27 @@ go run ./cmd/spectrascan-engine --check-config
 
 K1 provides validated configuration, component lifecycle management, bounded work admission, health aggregation, structured logging, and evidence-contract validation.
 
-K2 adds explicitly authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints. K5 normalizes collector evidence into a bounded event timeline and optional JSONL output. K6 adds offline attack-surface correlation and independently reports confirmed open TCP ports, even where service identification is unavailable:
+K2 adds explicitly authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints. K5 normalizes collector evidence into a bounded event timeline and optional JSONL output.
+
+K6 adds offline attack-surface correlation and independently reports confirmed open TCP ports, even where service identification is unavailable:
 
 ```sh
 go run ./cmd/spectrascan-engine exposure --input ./reports/discovery.json --output ./reports/exposure.json
 ```
 
-K7 adds a deterministic reachability graph:
+K7 adds a deterministic, evidence-backed scanner-to-endpoint reachability graph:
 
 ```sh
 go run ./cmd/spectrascan-engine reachability --input ./reports/discovery.json --output ./reports/reachability.json
 ```
 
-K6/K7 do not invent service identities, CVE applicability, host-to-host paths, or global Internet reachability. TCP connect evidence is scoped to the authorized scanner vantage. An IP classified as global-unicast is not proof that it is reachable from the public Internet. See `docs/go-engine-k6.md` and `docs/go-engine-k7.md`.
+K8 adds IP-prefix segmentation intelligence:
+
+```sh
+go run ./cmd/spectrascan-engine segmentation --input ./reports/discovery.json --output ./reports/segmentation.json
+```
+
+K6–K8 preserve evidence provenance. They do not invent service identities, CVE applicability, host-to-host paths, VLAN membership, isolation boundaries, or global Internet reachability. TCP connect evidence is scoped to the authorized scanner vantage. An IP classified as global-unicast is not proof that it is reachable from the public Internet. See the phase documents under `docs/`.
 
 ## Authorization and current scanner limits
 
@@ -40,9 +48,10 @@ Python remains authoritative for cross-source correlation, threat intelligence, 
 
 ## Package boundaries
 
-- `cmd/spectrascan-engine`: diagnostics, authorized discovery, exposure and reachability analysis
+- `cmd/spectrascan-engine`: diagnostics, authorized discovery, exposure, reachability and segmentation analysis
 - `internal/discovery`: authorization, scope expansion, probes, interfaces, neighbor cache, OUI lookup, service fingerprints, TLS inspection, service policy, worker execution, topology and event normalization
 - `internal/exposure`: deterministic attack-surface projection and conservative vulnerability correlation
 - `internal/reachability`: evidence-backed scanner-to-endpoint graph projection
+- `internal/segmentation`: IP-prefix segmentation groups and inferred host membership
 - `internal/contracts`: evidence classification and provenance
 - `internal/engine`, `internal/health`, `internal/limits`, `internal/config`: runtime foundation
