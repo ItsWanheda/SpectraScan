@@ -105,6 +105,47 @@ def _attack_paths_html():
     })
 
 
+def _history_timeline_html():
+    baseline_evidence = ObservationEvidence("k27-fixture", "baseline observation",
+                                             "2026-12-29T10:00:00Z", {"phase": "baseline"})
+    later_evidence = ObservationEvidence("k27-fixture", "later observation",
+                                         "2026-12-29T10:05:00Z", {"phase": "later"})
+    undated_evidence = ObservationEvidence("k27-fixture", "legacy observation")
+    host_id = stable_entity_id("host", "198.51.100.51")
+    peer_id = stable_entity_id("host", "198.51.100.52")
+    added_id = stable_entity_id("device", "198.51.100.53")
+    edge_id = stable_entity_id("link", "k27-host-peer")
+    old_host = NetworkNode(host_id, "host", "timeline-host", "observed", 0.95,
+                           "198.51.100.51", (baseline_evidence,),
+                           {"address": "198.51.100.51", "os": "Linux"})
+    peer = NetworkNode(peer_id, "host", "stable-peer", "observed", 0.94,
+                       "198.51.100.52", (undated_evidence,),
+                       {"address": "198.51.100.52"})
+    new_host = NetworkNode(host_id, "host", "timeline-host", "observed", 0.97,
+                           "198.51.100.51", (later_evidence,),
+                           {"address": "198.51.100.51", "os": "Windows"})
+    added = NetworkNode(added_id, "device", "new-device", "observed", 0.92,
+                        "198.51.100.53", (later_evidence,),
+                        {"address": "198.51.100.53", "device_type": "server"})
+    old_edge = NetworkEdge(edge_id, host_id, peer_id, "connects_to", "observed",
+                           0.9, (baseline_evidence,), {"directed": True})
+    new_edge = NetworkEdge(edge_id, host_id, peer_id, "routes_to", "observed",
+                           0.93, (later_evidence,), {"directed": True})
+    added_edge = NetworkEdge(stable_entity_id("link", "k27-new-device-peer"),
+                             added_id, peer_id, "connects_to", "observed",
+                             0.88, (later_evidence,), {"directed": True})
+    baseline = NetworkGraph("k27-baseline", (old_host, peer), (old_edge,),
+                            {"captured_at": "2026-12-29T10:00:00Z"})
+    current = NetworkGraph("k27-current", (new_host, peer, added),
+                           (new_edge, added_edge),
+                           {"captured_at": "2026-12-29T10:05:00Z"})
+    return render_topology_html({
+        "topology": current.to_dict(),
+        "history_snapshots": [{"topology": baseline.to_dict()},
+                              {"topology": current.to_dict()}]
+    })
+
+
 class TopologyViewerBrowserTests(unittest.TestCase):
     def test_workbench_layout_and_controls_at_real_viewports(self):
         if sync_playwright is None:
