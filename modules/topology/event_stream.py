@@ -95,6 +95,10 @@ class DiscoveryEventServer:
                     self.send_error(404)
                     return
                 supplied = parse_qs(parsed.query).get("token", [""])[0]
+                origin = self.headers.get("Origin", "")
+                allowed_origin = origin == "null" or origin in {"http://127.0.0.1", "http://localhost", "http://[::1]"}
+                if origin and allowed_origin:
+                    self.send_header("Access-Control-Allow-Origin", origin)
                 if token is not None and not secrets.compare_digest(supplied, token):
                     self.send_error(403)
                     return
@@ -104,6 +108,7 @@ class DiscoveryEventServer:
                 self.send_header("Cache-Control", "no-cache, no-store")
                 self.send_header("Connection", "keep-alive")
                 self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Vary", "Origin")
                 self.end_headers()
                 try:
                     self.wfile.write(b": SpectraScan discovery stream\\n\\n")
