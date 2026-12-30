@@ -131,6 +131,8 @@ class AgentCoordinator:
                      ports: tuple[int, ...], *, timeout: float = 0.8,
                      rate_per_second: float = 100.0,
                      authorization: Optional[AuthorizationScope] = None) -> None:
+        if not isinstance(agent_id, str) or not agent_id:
+            raise ValueError("agent_id must be a non-empty string")
         if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
             raise ValueError("task_id must contain 1..128 characters")
         if task_id in self._assignments or task_id in self._results:
