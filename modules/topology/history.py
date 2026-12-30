@@ -10,6 +10,7 @@ MAX_SNAPSHOT_BYTES=32*1024*1024
 MAX_HISTORY_FILES=10000
 MAX_PATH_HOPS=128
 MAX_PATH_RESULTS=100
+MAX_PATH_EXPANSIONS=1_000_000
 
 def _graph(value: Any) -> NetworkGraph:
     if isinstance(value, NetworkGraph): return value
@@ -69,6 +70,7 @@ def find_paths(graph:Any,source:str,target:str,*,max_hops:int=12,max_paths:int=1
     if not isinstance(source,str) or not isinstance(target,str) or source==target: raise ValueError("source and target must be distinct node IDs")
     if isinstance(max_hops,bool) or not isinstance(max_hops,int) or not 1<=max_hops<=MAX_PATH_HOPS: raise ValueError(f"max_hops must be between 1 and {MAX_PATH_HOPS}")
     if isinstance(max_paths,bool) or not isinstance(max_paths,int) or not 1<=max_paths<=MAX_PATH_RESULTS: raise ValueError(f"max_paths must be between 1 and {MAX_PATH_RESULTS}")
+    if isinstance(max_expansions,bool) or not isinstance(max_expansions,int) or not 1<=max_expansions<=MAX_PATH_EXPANSIONS: raise ValueError(f"max_expansions must be between 1 and {MAX_PATH_EXPANSIONS}")
     known={n.id for n in g.nodes}
     if source not in known or target not in known: raise ValueError("source and target must exist in the graph")
     allowed=set(classifications)
@@ -80,10 +82,13 @@ def find_paths(graph:Any,source:str,target:str,*,max_hops:int=12,max_paths:int=1
         adj[e.source].append((e.target,e))
         if not directed: adj[e.target].append((e.source,e))
     for values in adj.values(): values.sort(key=lambda p:(p[0],p[1].id))
-    queue=[(0.0,(source,),(),1.0)]; found=[]
+    queue=[(0.0,(source,),(),1.0)]; found=[]; expansions=0
     while queue and len(found)<max_paths:
         cost,path,edge_ids,conf=heapq.heappop(queue); current=path[-1]
         if current==target: found.append(GraphPath(path,edge_ids,cost,conf)); continue
+        if expansions >= max_expansions:
+            raise RuntimeError("path search expansion budget exceeded")
+        expansions += 1
         if len(edge_ids)>=max_hops: continue
         for neighbor,e in adj[current]:
             if neighbor in path: continue
