@@ -137,9 +137,11 @@ class PhaseFTests(unittest.TestCase):
         self.assertEqual(analyze_graph(graph).bridges, ())
 
     def test_attack_path_pair_budget_is_enforced(self):
-        graph, entry, _, server = fixture()
+        entries = [node("host", "entry-" + str(i)) for i in range(17)]
+        targets = [node("server", "target-" + str(i)) for i in range(16)]
+        graph = NetworkGraph("pair-budget", tuple(entries + targets), ())
         with self.assertRaises(ValueError):
-            analyze_attack_paths(graph, [entry.id] * 17, [server.id] * 16)
+            analyze_attack_paths(graph, [x.id for x in entries], [x.id for x in targets])
 
 
 if __name__ == "__main__":
