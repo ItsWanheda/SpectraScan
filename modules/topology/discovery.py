@@ -575,16 +575,18 @@ async def discover_hosts(
                         timeout=timeout,
                     )
                     open_ports.append(port)
-                    if port in {22, 21, 25, 110, 143, 465, 587, 993, 995, 3306, 5432, 6379, 9200}:
-                        with contextlib.suppress(OSError, asyncio.TimeoutError):
-                            banner = (await asyncio.wait_for(_reader.read(1024), timeout=min(0.35, timeout))).decode("utf-8", "replace").strip()
-                            if banner:
-                                banners.append(f"{port}/tcp {banner[:512]}")
-                    elif port in {80, 8000, 8080, 8888}:
+                    if port in {80, 8000, 8080, 8888}:
                         with contextlib.suppress(OSError, asyncio.TimeoutError):
                             writer.write(b"HEAD / HTTP/1.0\\r\\nConnection: close\\r\\n\\r\\n")
                             await writer.drain()
                             banner = (await asyncio.wait_for(_reader.read(1024), timeout=min(0.35, timeout))).decode("utf-8", "replace").strip()
+                            if banner:
+                                banners.append(f"{port}/tcp {banner[:512]}")
+                    else:
+                        # Passive, bounded banner read on every other open port;
+                        # service implementations need not be in a static port list.
+                        with contextlib.suppress(OSError, asyncio.TimeoutError):
+                            banner = (await asyncio.wait_for(_reader.read(1024), timeout=min(0.25, timeout))).decode("utf-8", "replace").strip()
                             if banner:
                                 banners.append(f"{port}/tcp {banner[:512]}")
             finally:
