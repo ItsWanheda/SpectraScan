@@ -48,6 +48,8 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_content(_html(), wait_until="domcontentloaded")
         page.wait_for_function("document.querySelector('#scene').width > 0")
+        if width <= 820:
+            page.locator("#inventoryToggle").click()
         dimensions = page.locator("#scene").evaluate("(el) => ({width: el.clientWidth, height: el.clientHeight})")
         assert dimensions["width"] > 0
         assert dimensions["height"] > 0
@@ -75,8 +77,6 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         page.locator("#portFilter").fill("")
         page.locator("#riskFilter").select_option("all")
         page.locator("#protocolFilter").select_option("all")
-        if width <= 820:
-            page.locator("#inventoryToggle").click()
         page.locator("#inventory .item").first.click()
         assert "Evidence observation timeline" in page.locator("#detailsPane").text_content()
         signal = page.locator("#signalToggle")

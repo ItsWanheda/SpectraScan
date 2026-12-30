@@ -344,7 +344,27 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         "traffic_flows": payload.get("traffic_flows", []),
         "history": payload.get("history", {}),
         "discovery_status": payload.get("discovery_status", {}),
+        "history_snapshots": payload.get("history_snapshots", []),
+        "active_snapshot_diff": payload.get("active_snapshot_diff"),
     }
+    if not isinstance(normalized["history_snapshots"], list) or len(normalized["history_snapshots"]) > 50:
+        raise ValueError("history_snapshots must be an array of at most 50 snapshots")
+    normalized_snapshots = []
+    snapshot_ids = set()
+    for item in normalized["history_snapshots"]:
+        if not isinstance(item, Mapping) or not isinstance(item.get("topology"), Mapping):
+            raise ValueError("each historical snapshot must contain a topology object")
+        snapshot = _normalize_payload({"topology": item["topology"]})["topology"]
+        if snapshot["snapshot_id"] in snapshot_ids:
+            raise ValueError("historical snapshot IDs must be unique")
+        snapshot_ids.add(snapshot["snapshot_id"])
+        diff = item.get("diff")
+        if diff is not None and not isinstance(diff, Mapping):
+            raise ValueError("historical snapshot diff must be an object")
+        normalized_snapshots.append({"topology": snapshot, **({"diff": dict(diff)} if diff is not None else {})})
+    normalized["history_snapshots"] = normalized_snapshots
+    if normalized["active_snapshot_diff"] is not None and not isinstance(normalized["active_snapshot_diff"], Mapping):
+        raise ValueError("active_snapshot_diff must be an object")
     for key in ("services", "findings", "network_overlaps", "phase_reports", "traffic_flows"):
         if not isinstance(normalized[key], list):
             raise ValueError(f"{key} must be an array")
