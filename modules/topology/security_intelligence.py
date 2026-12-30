@@ -190,6 +190,7 @@ def _validation_rows(validation: Any) -> tuple[list[Mapping[str, Any]], list[Map
             not all(isinstance(authorization.get(key), str) and authorization.get(key).strip()
                     for key in ("authorized_by", "ticket", "expires_at"))):
         raise ValueError("active validation report is missing authorization provenance")
+    _utc(authorization["expires_at"], "validation authorization expires_at")
     if not isinstance(audit, list) or not {"authorization_validated", "validation_completed"}.issubset(
             {item.get("event") for item in audit if isinstance(item, Mapping)}):
         raise ValueError("active validation report is missing required audit events")
