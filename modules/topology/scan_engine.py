@@ -236,18 +236,30 @@ class CheckpointStore:
             raise ValueError("checkpoint is not valid UTF-8 JSON") from exc
         if not isinstance(data, dict) or data.get("version") != 1:
             raise ValueError("unsupported checkpoint version")
-        scope = validate_scope(data.get("scope", []), max_targets=65536)
-        completed = tuple(data.get("completed_targets", []))
-        if len(set(completed)) != len(completed) or any(x not in set(_expand_scope(scope, 65536)) for x in completed):
+        if not all(key in data for key in ("scan_id", "scope", "profile", "completed_targets", "observations", "created_at")):
+            raise ValueError("checkpoint is missing required fields")
+        if not isinstance(data["scan_id"], str) or not data["scan_id"] or len(data["scan_id"]) > 128:
+            raise ValueError("checkpoint scan ID is invalid")
+        scope = validate_scope(data["scope"], max_targets=65536)
+        if not isinstance(data["completed_targets"], list) or any(not isinstance(x, str) for x in data["completed_targets"]):
+            raise ValueError("checkpoint completed_targets must be a string array")
+        completed = tuple(data["completed_targets"])
+        expanded = set(_expand_scope(scope, 65536))
+        if len(set(completed)) != len(completed) or any(x not in expanded for x in completed):
             raise ValueError("checkpoint contains targets outside its original scope")
-        if not isinstance(data.get("profile"), dict) or not isinstance(data.get("observations"), list):
+        if not isinstance(data["profile"], dict) or not isinstance(data["observations"], list):
             raise ValueError("checkpoint fields are invalid")
+        created_at = _finite(data["created_at"], "created_at", 0.0, 1e12)
+        if any(not isinstance(x, Mapping) for x in data["observations"]):
+            raise ValueError("checkpoint observations must be objects")
         return ScanCheckpoint(data["scan_id"], scope, data["profile"], completed,
-                              tuple(data["observations"]), float(data["created_at"]), 1)
+                              tuple(data["observations"]), created_at, 1)
 
 
 def validate_scope(values: Iterable[str], *, max_targets: int = 4096) -> tuple[str, ...]:
     _bounded_int(max_targets, "max_targets", 1, 65536)
+    if isinstance(values, (str, bytes)):
+        raise ValueError("scope must be an iterable of IP/CIDR entries, not a string")
     networks = set()
     count = 0
     for value in values:
@@ -338,8 +350,10 @@ class AgentAuthenticator:
         self._nonces: dict[str, set[str]] = {}
 
     def register(self, registration: AgentRegistration) -> None:
-        if not isinstance(registration, AgentRegistration) or not registration.agent_id or len(registration.secret) < 32:
-            raise ValueError("agent registration requires an ID and at least 32 secret bytes")
+        if (not isinstance(registration, AgentRegistration) or not isinstance(registration.agent_id, str)
+                or not registration.agent_id.strip() or len(registration.agent_id) > 128
+                or not isinstance(registration.secret, bytes) or len(registration.secret) < 32):
+            raise ValueError("agent registration requires a bounded ID and at least 32 secret bytes")
         scopes = validate_scope(registration.scopes, max_targets=65536)
         if registration.expires_at <= self._clock():
             raise ValueError("agent registration is already expired")
