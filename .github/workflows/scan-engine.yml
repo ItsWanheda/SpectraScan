@@ -21,6 +21,10 @@ on:
     paths:
       - "modules/topology/scan_engine.py"
       - "modules/topology/device_fingerprints.py"
+      - "modules/topology/discovery.py"
+      - "modules/topology/cli.py"
+      - "tests/test_topology_discovery.py"
+      - "tests/test_topology_cli.py"
       - "tests/test_scan_engine.py"
       - "tests/test_device_os_fingerprints.py"
       - "pyproject.toml"
@@ -56,6 +60,6 @@ jobs:
       - name: Verify locked dependencies
         run: uv sync --locked --group dev
       - name: Compile changed modules and tests
-        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/device_fingerprints.py tests/test_scan_engine.py tests/test_device_os_fingerprints.py
+        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/device_fingerprints.py modules/topology/discovery.py modules/topology/cli.py tests/test_scan_engine.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
       - name: Run scan engine and fingerprint tests
-        run: uv run pytest -q tests/test_scan_engine.py tests/test_device_os_fingerprints.py
+        run: uv run pytest -q tests/test_scan_engine.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
