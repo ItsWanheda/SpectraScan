@@ -76,7 +76,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         self.assertTrue(page.locator("#minimap").is_visible())
                         self.assertGreaterEqual(page.locator("#zoneFilter option").count(), 2)
                         self.assertGreaterEqual(page.locator("#inventory details").count(), 1)
-                        for layout in ("layered", "radial", "clustered", "force"):
+                        for layout in ("layered", "hierarchical", "radial", "concentric", "subnet", "clustered", "force"):
                             page.locator("#layoutMode").select_option(layout)
                             self.assertEqual(page.locator("#layoutMode").input_value(), layout)
                         page.locator("#protocolFilter").select_option("tcp")
