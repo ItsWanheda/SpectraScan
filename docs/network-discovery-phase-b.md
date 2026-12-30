@@ -7,7 +7,7 @@ Phase B adds deterministic discovery primitives on top of the Phase A topology c
 - IPv4 and IPv6 address normalization and DNS A/AAAA resolution.
 - Interface enumeration through optional psutil, then Scapy (already a project dependency), with a standard-library name-only fallback.
 - Interface metadata, MAC addresses, address families, prefix lengths and derived subnets where the provider exposes them.
-- Linux IPv4 and IPv6 default-gateway parsing from /proc route tables. Other operating systems return no guessed gateway; their route provider can be added independently.
+- Linux IPv4 and IPv6 default-gateway parsing from /proc route tables, with Scapy routing-table fallback for supported Windows, macOS and BSD systems. Missing or malformed route data is reported as unavailable, never guessed.
 - Conservative, explainable device classification. Unknown is the default.
 - Evidence and confidence carried into the canonical graph; heuristic classifications are represented as inferred relationships.
 - Explicit CIDR/IP scope validation with a hard address-count limit.
@@ -27,7 +27,7 @@ For deterministic tests and platform adapters, inject an interface provider into
 
 ## Known platform boundary
 
-The first gateway provider is Linux /proc. Windows and BSD/macOS gateway providers are intentionally not guessed from incomplete information. Interface enumeration degrades gracefully when optional metadata providers are absent. The discovery model is platform-neutral so those providers can be added without changing graph consumers.
+Linux uses /proc route tables first; Scapy routing-table data is the cross-platform fallback. Missing route data is never guessed. Interface enumeration degrades gracefully when optional metadata providers are absent. The discovery model is platform-neutral so those providers can be added without changing graph consumers.
 
 ## Regression coverage
 
