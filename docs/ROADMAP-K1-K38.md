@@ -185,6 +185,20 @@ K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef
 - **Canonical milestone note:** The canonical table above still defines K18 as Three.js Engine and K34 as UI Advanced Features. This is an early delivery of advanced-filtering capability from the K34 scope, requested in this conversation under the K18 label. It does not rename or close canonical K18 or K34.
 - **Status: implementation committed; CI validation pending.**
 
+## K18 execution record (2026-12-30)
+
+K18 Three.js Engine is implemented on `feat/network-intelligence-3.0.0`:
+
+- Vendored the official Three.js r160 UMD distribution into the offline frontend bundle; the generated viewer does not require a CDN or runtime network request.
+- Added a WebGLRenderer scene, perspective camera, transparent rendering surface, hemisphere and directional lighting, shared sphere geometry, per-kind InstancedMesh batches, and batched relationship line geometry.
+- Integrated resize, topology redraw, filter visibility, selection scaling, camera transforms and renderer diagnostics with the existing workbench.
+- Added a capped device-pixel ratio, context-loss/restoration handling, WebGL-unavailable fallback and lifecycle-owned idempotent resource disposal.
+- Preserved the existing 2D overlay for evidence annotations, labels, minimap and traffic overlays. K19 remains responsible for device-specific 3D models; K21 remains responsible for advanced camera and picking behavior.
+- Added architecture and Chromium tests plus `docs/threejs-engine-k18.md`. Three.js source retains its upstream MIT license header.
+- The deterministic bundle now includes 17 modules. The builder's per-module and total bundle ceilings were raised to accommodate the locally vendored engine without introducing runtime dependencies.
+
+**Status: implementation committed; Linux/Windows and dedicated Chromium phase gates must pass before K18 is closed.**
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
