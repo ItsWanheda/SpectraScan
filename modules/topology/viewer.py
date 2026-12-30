@@ -200,6 +200,47 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:1100px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:minmax(0,1fr)}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid .dashboard-health-item{padding:8px}}
 
+/* K27 — historical timeline, comparison and replay. */
+.history-replay-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.history-replay-controls button{font-size:10px}
+.history-replay-controls .muted{margin-left:auto;font-variant-numeric:tabular-nums}
+.history-slider{display:block;width:100%;margin:10px 0 13px;accent-color:var(--ss-color-focus)}
+.history-current-snapshot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:12px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface-raised)}
+.history-current-snapshot strong{min-width:0;overflow-wrap:anywhere}
+.history-current-snapshot p{grid-column:1/-1;margin:0;color:var(--ss-color-text-muted);font-size:10px}
+.history-current-snapshot button{grid-column:1/-1;justify-self:start}
+.history-status{margin:8px 0;color:var(--ss-color-text-muted);font-size:10px}
+.history-comparison{margin-top:16px}
+.history-compare-selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.history-select-label{display:grid;gap:5px;color:var(--ss-color-text-muted);font-size:10px;min-width:0}
+.history-select-label select{width:100%;min-width:0;padding:8px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);border:1px solid var(--ss-color-border);border-radius:6px}
+.history-compare-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
+.history-compare-metric{min-width:0;padding:9px;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-raised)}
+.history-compare-metric strong,.history-compare-metric span{display:block}
+.history-compare-metric strong{font-size:17px;font-variant-numeric:tabular-nums}
+.history-compare-metric span{margin-top:3px;color:var(--ss-color-text-muted);font-size:9px}
+.history-compare-section{margin-top:12px}
+.history-compare-section h3{font-size:11px}
+.history-change-list{display:grid;gap:6px}
+.history-change{min-width:0;padding:9px;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-raised)}
+.history-change strong,.history-change small{display:block;overflow-wrap:anywhere}
+.history-change small{margin-top:3px;color:var(--ss-color-text-subtle);font-size:9px}
+.history-change p{margin:5px 0;color:var(--ss-color-text-muted);font-size:9px}
+.history-inspect{margin-top:5px;font-size:9px}
+.history-event-list{position:relative;display:grid;gap:7px;margin:12px 0 0;padding:0 0 0 16px;list-style:none}
+.history-event-list:before{content:"";position:absolute;top:3px;bottom:3px;left:4px;width:1px;background:var(--ss-color-border-strong)}
+.history-event{position:relative;min-width:0;padding:9px 10px;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-raised)}
+.history-event:before{content:"";position:absolute;left:-16px;top:14px;width:7px;height:7px;border-radius:50%;background:var(--ss-color-focus);border:2px solid var(--ss-color-canvas)}
+.history-event.snapshot:before{background:var(--ss-evidence-observed)}
+.history-event.change:before{background:var(--ss-evidence-inferred)}
+.history-event-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;color:var(--ss-color-text-subtle);font-size:9px}
+.history-event-meta time{text-align:right;overflow-wrap:anywhere}
+.history-event-kind{font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.history-event strong{display:block;font-size:10px;overflow-wrap:anywhere}
+.history-event p{margin:4px 0;color:var(--ss-color-text-muted);font-size:9px;overflow-wrap:anywhere}
+.history-event small{color:var(--ss-color-text-subtle);font-size:8px;overflow-wrap:anywhere}
+@media(max-width:560px){.history-compare-selects{grid-template-columns:minmax(0,1fr)}.history-compare-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.history-current-snapshot{grid-template-columns:minmax(0,1fr)}.history-current-snapshot .pill{justify-self:start}.history-replay-controls .muted{margin-left:0;width:100%}}
+ 
 /* K25 — evidence-qualified attack surface workspace. */
 .stage.attack-surface-active{overflow:hidden}
 .stage.attack-surface-active #scene,.stage.attack-surface-active #sceneWebGL,.stage.attack-surface-active .stage-top,.stage.attack-surface-active #minimap,.stage.attack-surface-active .legend,.stage.attack-surface-active #hud{display:none}
