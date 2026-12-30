@@ -659,7 +659,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.set_content(_html(), wait_until="domcontentloaded")
                     page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                    if width <= 560:
+                    if width <= 820:
                         page.locator("#dashboardToggle").click()
                         page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Attack surface").click()
                     else:
