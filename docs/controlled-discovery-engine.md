@@ -82,7 +82,8 @@ Do not expose an agent listener to untrusted networks.
 ## Current integration boundary
 
 These APIs are independently testable engine primitives. The `topology discover` CLI now exposes `--profile quiet|balanced|fast`
-and global `--rate`, `--concurrency` and `--min-concurrency` overrides. The
+and global `--rate`, `--concurrency`, `--min-concurrency` and `--max-targets`
+overrides. The
 selected profile supplies default ports, connection timeout, adaptive
 concurrency bounds, rate and total deadline; explicit CLI values override
 those defaults. Host discovery now executes bounded batches and adjusts
