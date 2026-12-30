@@ -642,7 +642,11 @@ def _security(args):
         if not path:
             return []
         data = _json_file(path, 16 * 1024 * 1024)
-        value = data.get(key, [])
+        value = data.get(key)
+        if value is None and key == "vulnerabilities":
+            value = data.get("findings", data.get("cves", []))
+        if value is None:
+            value = []
         if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
             raise ValueError(f"{path} must contain a {key} array of objects")
         return value
