@@ -73,7 +73,7 @@ The versioned bridge is implemented in `modules/topology/go_engine.py`:
 - JSON Schema: `schemas/go-discovery-report-v1.schema.json`
 - Integration guide: `docs/go-python-bridge-k10.md`
 
-The adapter pins authorized DNS answers to numeric IPs before launching Go, validates the report against the submitted authorization and exact scope, converts observations into the existing Python `DiscoveryResult` and `ServiceObservation` models, and feeds the canonical Python intelligence graph. It publishes a post-scan graph replay through the existing `DiscoveryEventHub`; the current Go CLI does not provide live per-probe streaming.
+The adapter pins authorized DNS answers to numeric IPs before launching Go, validates the report against the submitted authorization and exact scope, converts observations into the existing Python `DiscoveryResult` and `ServiceObservation` models, and feeds the canonical Python intelligence graph. It publishes a post-scan graph replay through the existing `DiscoveryEventHub`; the current Go CLI does not provide live per-probe streaming. The Python topology CLI also accepts `discover --engine go --history-dir <directory>` to archive the canonical graph through the existing immutable Python `SnapshotStore`.
 
 Python remains authoritative for graph identity reconciliation, persistence, history, security correlation, reporting, and the 3D workbench. Go does not write application state directly.
 
