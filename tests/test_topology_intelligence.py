@@ -26,6 +26,24 @@ class NetworkIntelligenceTests(unittest.TestCase):
         self.assertEqual(len(devices), 1)
         self.assertEqual(devices[0].attributes["device_type"], "security_appliance")
 
+    def test_mixed_device_types_and_ambiguous_fingerprint(self):
+        names = {
+            "192.0.2.61": "edge-router-01",
+            "192.0.2.62": "core-switch-01",
+            "192.0.2.63": "lab-printer-01",
+            "192.0.2.64": "dev-workstation-01",
+            "192.0.2.65": "office-camera-01",
+            "192.0.2.66": "app-server-01",
+            "192.0.2.67": "node-unknown-01",
+        }
+        observations = tuple(DiscoveryObservation(address, "responsive", "tcp-connect", 0.9,
+            hostname=hostname, evidence=(self.evidence(),)) for address, hostname in names.items())
+        report = analyze_network(DiscoveryResult(observations=observations), snapshot_id="mixed-devices")
+        expected = {"router", "switch", "printer", "workstation", "iot", "server"}
+        actual = {item["device_type"] for item in report.device_fingerprints.values()}
+        self.assertTrue(expected.issubset(actual))
+        self.assertEqual(report.device_fingerprints["192.0.2.67"]["device_type"], "unknown")
+        self.assertEqual(report.device_fingerprints["192.0.2.67"]["confidence"], 0.0)
     def test_vendor_and_service_combination_fingerprints(self):
         result = DiscoveryResult(observations=(
             DiscoveryObservation("192.0.2.11", "responsive", "tcp-connect", 0.98,
