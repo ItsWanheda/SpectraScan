@@ -534,8 +534,10 @@ def _capture(args):
     stream_url=server.start()
     workbench_path=getattr(args,"workbench",None)
     try:
+        from .discovery import normalize_scope
         authorization = AuthorizationScope.load(args.authorization)
-        for scope_value in args.scope:
+        capture_scope = normalize_scope(args.scope, max_targets=65536)
+        for scope_value in capture_scope:
             network = ipaddress.ip_network(scope_value, strict=False)
             addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
             for address in addresses:
@@ -551,7 +553,7 @@ def _capture(args):
                                       "started_at":None,"progress":{"percent":0}}
             write_topology_html(base,workbench_path,overwrite=getattr(args,"overwrite",False))
             print(f"Open this workbench during capture for live directional traffic: {workbench_path}")
-        collector=FlowCollector(interface=args.interface,scope=args.scope,
+        collector=FlowCollector(interface=args.interface,scope=capture_scope,
                                 duration=args.duration,max_packets=args.max_packets,
                                 on_flow=lambda flow:hub.publish("traffic",flow))
         flows=collector.collect()
