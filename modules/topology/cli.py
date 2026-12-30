@@ -1,6 +1,7 @@
 """Clear command-line interface for SpectraScan topology validation."""
 from __future__ import annotations
 import argparse
+import asyncio
 import json
 import signal
 import sys
@@ -46,7 +47,18 @@ def build_parser():
     v.add_argument("--scan-timeout",type=float,default=300.0,help="Total validation deadline in seconds (1–3600)")
     v.add_argument("--no-tls",action="store_true",help="Skip TLS version and certificate checks")
     v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
-    w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional phase reports")
+    d=sub.add_parser("discover",help="Discover an explicitly scoped network and publish live workbench events")
+    d.add_argument("--scope",action="append",required=True,help="Authorized IP/CIDR scope; repeatable")
+    d.add_argument("--ports",default="22,80,443",help="TCP ports to probe")
+    d.add_argument("--timeout",type=float,default=0.6)
+    d.add_argument("--concurrency",type=int,default=64)
+    d.add_argument("--scan-timeout",type=float,default=120.0)
+    d.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
+    d.add_argument("--events-port",type=int,default=8765)
+    d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
+    d.add_argument("-o","--output",default="spectrascan-topology.json")
+    d.add_argument("--overwrite",action="store_true")
+    w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
     w.add_argument("--reports",action="append",default=[],help="Additional Phase C–J JSON report; repeatable")
     w.add_argument("-o","--output",default="spectrascan-3d-workbench.html",help="HTML output path")
@@ -94,6 +106,7 @@ def _workbench(args):
     findings=list(topology.get("findings",[]))
     services=list(topology.get("services",[]))
     reports=[]
+    report_data=[]
     traffic_flows=list(topology.get("traffic_flows",[])) if isinstance(topology.get("traffic_flows",[]),list) else []
     history=dict(topology.get("history",{})) if isinstance(topology.get("history",{}),dict) else {}
     discovery_status=dict(topology.get("discovery_status",{})) if isinstance(topology.get("discovery_status",{}),dict) else {}
@@ -116,6 +129,7 @@ def _workbench(args):
         data=_json_file(path,32*1024*1024)
         schema=str(data.get("schema","unknown"))
         reports.append({"source":str(path),"schema":schema,"data":data})
+        report_data.append(data)
         for flow_key in ("traffic_flows","flows","communications","connections"):
             rows=data.get(flow_key,[])
             if isinstance(rows,list):
@@ -154,6 +168,21 @@ def _workbench(args):
             for item in data.get("segmentation",[]):
                 if isinstance(item,dict) and item.get("violation"):
                     add_finding({"code":"segmentation_policy_violation","severity":"high","title":f"Unexpected {item.get('observed')} connectivity: {item.get('source')} → {item.get('destination')}:{item.get('port')}","description":"Active TCP connectivity differed from the declared segmentation expectation.","evidence":[item.get("evidence",{})],"confidence":1.0},"phase-j-segmentation",len(findings))
+    # Merge legacy scan evidence into the canonical graph; source records remain attached.
+    if report_data:
+        from .legacy_import import import_legacy_reports
+        graph = topology.get("topology", topology)
+        imported = import_legacy_reports(report_data, snapshot_id=str(graph.get("snapshot_id", "legacy-import")))
+        existing_nodes = {item["id"]: item for item in graph.get("nodes", []) if isinstance(item, dict)}
+        existing_edges = {item["id"]: item for item in graph.get("edges", []) if isinstance(item, dict)}
+        imported_data = imported.to_dict()
+        for item in imported_data["nodes"]: existing_nodes.setdefault(item["id"], item)
+        for item in imported_data["edges"]: existing_edges.setdefault(item["id"], item)
+        graph["nodes"], graph["edges"] = list(existing_nodes.values()), list(existing_edges.values())
+        graph.setdefault("metadata", {})["legacy_report_import_count"] = len(report_data)
+        topology["topology"] = graph
+    from .telemetry import normalize_flows
+    traffic_flows = normalize_flows(traffic_flows) if traffic_flows else []
     topology["findings"]=findings
     topology["services"]=services
     topology["phase_reports"]=reports
@@ -165,10 +194,47 @@ def _workbench(args):
     print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
     return 0
 
+def _discover(args):
+    from .discovery import build_topology, discover_hosts, discover_local, merge_discovery_results
+    from .event_stream import DiscoveryEventHub, DiscoveryEventServer
+    ports = _ports(args.ports)
+    hub = DiscoveryEventHub()
+    server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
+    stream_url = server.start()
+    print(f"Live discovery event stream: {stream_url}")
+    async def run():
+        local = discover_local()
+        active = await discover_hosts(args.scope, ports=ports, timeout=args.timeout,
+                                      concurrency=args.concurrency, scan_timeout=args.scan_timeout,
+                                      event_callback=hub.publish)
+        return merge_discovery_results(local, active)
+    try:
+        result = asyncio.run(run())
+        graph = build_topology(result, snapshot_id=f"discovery-{int(result.completed_at)}")
+        payload = graph.to_dict()
+        payload["discovery_status"] = {"status":"completed","stream_url":stream_url,
+                                       "progress":{"percent":100},"started_at":result.started_at,
+                                       "completed_at":result.completed_at}
+        destination = Path(args.output)
+        if destination.exists() and not args.overwrite:
+            raise FileExistsError(f"refusing to overwrite existing output: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + ".tmp")
+        temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\\n",encoding="utf-8")
+        temporary.replace(destination)
+        print(f"Topology snapshot written: {destination}")
+        print(f"Interfaces: {len(result.interfaces)} | Networks: {len(result.networks)} | Hosts: {len(result.observations)}")
+        return 0
+    finally:
+        hub.close()
+        server.close()
+
 def main(argv=None):
     args=build_parser().parse_args(argv)
     try:
-        return _validate(args) if args.command=="validate" else _workbench(args)
+        if args.command=="validate": return _validate(args)
+        if args.command=="discover": return _discover(args)
+        return _workbench(args)
     except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
         print(f"error: {exc}",file=sys.stderr)
         return 2
