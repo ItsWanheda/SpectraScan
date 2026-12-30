@@ -1,0 +1,298 @@
+"""Mutually authenticated remote discovery agents and bounded task aggregation.
+
+The transport is TLS-only. Each agent additionally authenticates every framed
+message with an expiring HMAC credential. Tasks are data-only TCP discovery
+requests; remote agents never execute supplied commands or arbitrary code.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import ipaddress
+import json
+import secrets
+import ssl
+import time
+from collections import deque
+from dataclasses import dataclass
+from typing import Any, Mapping, Optional
+
+from .discovery import discover_hosts
+from .scan_engine import AgentAuthenticator, AgentRegistration
+
+MAX_FRAME = 1_048_576
+MAX_TASK_TARGETS = 4096
+
+
+def _canonical(value: Mapping[str, Any]) -> bytes:
+    return json.dumps(dict(value), sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _signature(secret: bytes, agent_id: str, timestamp: int, nonce: str,
+               payload: Mapping[str, Any]) -> str:
+    body = _canonical({"agent_id": agent_id, "timestamp": timestamp,
+                       "nonce": nonce, "payload": dict(payload)})
+    return hmac.new(secret, body, hashlib.sha256).hexdigest()
+
+
+def _envelope(agent_id: str, secret: bytes, payload: Mapping[str, Any]) -> dict[str, Any]:
+    timestamp = int(time.time())
+    nonce = secrets.token_urlsafe(24)
+    return {"agent_id": agent_id, "timestamp": timestamp, "nonce": nonce,
+            "payload": dict(payload),
+            "signature": _signature(secret, agent_id, timestamp, nonce, payload)}
+
+
+async def _read_frame(reader: asyncio.StreamReader) -> dict[str, Any]:
+    header = await reader.readexactly(4)
+    size = int.from_bytes(header, "big")
+    if not 1 <= size <= MAX_FRAME:
+        raise ValueError("agent frame size is outside the permitted limit")
+    raw = await reader.readexactly(size)
+    value = json.loads(raw.decode("utf-8"),
+                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("non-finite JSON")))
+    if not isinstance(value, dict):
+        raise ValueError("agent frame must contain a JSON object")
+    return value
+
+
+async def _write_frame(writer: asyncio.StreamWriter, value: Mapping[str, Any]) -> None:
+    raw = _canonical(value)
+    if not 1 <= len(raw) <= MAX_FRAME:
+        raise ValueError("agent frame exceeds the permitted size")
+    writer.write(len(raw).to_bytes(4, "big") + raw)
+    await writer.drain()
+
+
+@dataclass(frozen=True)
+class AgentHealth:
+    agent_id: str
+    status: str
+    last_seen: Optional[float]
+    completed_tasks: int
+    failed_tasks: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"agent_id": self.agent_id, "status": self.status,
+                "last_seen": self.last_seen, "completed_tasks": self.completed_tasks,
+                "failed_tasks": self.failed_tasks}
+
+
+class AgentCoordinator:
+    """TLS-only task coordinator with strict per-agent scope and result validation."""
+    def __init__(self, authenticator: AgentAuthenticator, tls_context: ssl.SSLContext,
+                 *, health_timeout: float = 90.0) -> None:
+        if not isinstance(authenticator, AgentAuthenticator):
+            raise ValueError("AgentAuthenticator is required")
+        if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED:
+            raise ValueError("agent server TLS context must require verified client certificates")
+        if not 5.0 <= float(health_timeout) <= 3600.0:
+            raise ValueError("health_timeout must be between 5 and 3600 seconds")
+        self.authenticator, self.tls_context = authenticator, tls_context
+        self.health_timeout = float(health_timeout)
+        self._queues: dict[str, deque[dict[str, Any]]] = {}
+        self._assignments: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self._health: dict[str, dict[str, Any]] = {}
+        self._results: dict[str, dict[str, Any]] = {}
+        self._server: Optional[asyncio.AbstractServer] = None
+        self._lock = asyncio.Lock()
+
+    def register(self, registration: AgentRegistration) -> None:
+        self.authenticator.register(registration)
+        self._queues[registration.agent_id] = deque()
+        self._health[registration.agent_id] = {
+            "last_seen": None, "completed_tasks": 0, "failed_tasks": 0}
+
+    async def start(self, host: str, port: int) -> None:
+        if self._server is not None:
+            raise RuntimeError("agent coordinator is already running")
+        self._server = await asyncio.start_server(
+            self._handle, host, port, ssl=self.tls_context,
+            limit=MAX_FRAME + 4)
+
+    async def close(self) -> None:
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+
+    @property
+    def addresses(self) -> tuple[Any, ...]:
+        return tuple(sock.getsockname() for sock in (self._server.sockets if self._server else ()))
+
+    async def submit(self, agent_id: str, task_id: str, scope: tuple[str, ...],
+                     ports: tuple[int, ...], *, timeout: float = 0.8,
+                     rate_per_second: float = 100.0) -> None:
+        if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
+            raise ValueError("task_id must contain 1..128 characters")
+        if task_id in self._assignments or task_id in self._results:
+            raise ValueError("task_id already exists")
+        authorized = self.authenticator.authorize_scope(agent_id, scope)
+        if not isinstance(ports, (tuple, list)) or not ports or len(ports) > 64:
+            raise ValueError("task ports must contain 1..64 TCP ports")
+        if any(isinstance(p, bool) or not isinstance(p, int) or not 1 <= p <= 65535 for p in ports):
+            raise ValueError("task ports must be valid TCP ports")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0.05 <= float(timeout) <= 10:
+            raise ValueError("task timeout must be between 0.05 and 10 seconds")
+        if isinstance(rate_per_second, bool) or not isinstance(rate_per_second, (int, float)) or not 0.1 <= float(rate_per_second) <= 100000:
+            raise ValueError("task rate must be between 0.1 and 100000")
+        async with self._lock:
+            self._assignments[task_id] = (agent_id, authorized)
+            self._queues[agent_id].append({
+                "kind": "discover", "task_id": task_id, "scope": list(authorized),
+                "ports": sorted(set(ports)), "timeout": float(timeout),
+                "rate_per_second": float(rate_per_second),
+            })
+
+    def health(self) -> tuple[AgentHealth, ...]:
+        now = time.time()
+        rows = []
+        for agent_id, value in sorted(self._health.items()):
+            last = value["last_seen"]
+            status = "never_seen" if last is None else "healthy" if now - last <= self.health_timeout else "stale"
+            rows.append(AgentHealth(agent_id, status, last,
+                                    value["completed_tasks"], value["failed_tasks"]))
+        return tuple(rows)
+
+    def results(self) -> Mapping[str, Mapping[str, Any]]:
+        return {key: dict(value) for key, value in self._results.items()}
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            request = await asyncio.wait_for(_read_frame(reader), timeout=15.0)
+            agent_id = request.get("agent_id")
+            timestamp, nonce = request.get("timestamp"), request.get("nonce")
+            payload, signature = request.get("payload"), request.get("signature")
+            if not isinstance(agent_id, str) or not self.authenticator.verify(
+                    agent_id, timestamp, nonce, payload, signature):
+                raise PermissionError("agent message authentication failed")
+            if agent_id not in self._health or not isinstance(payload, Mapping):
+                raise PermissionError("unregistered agent")
+            async with self._lock:
+                self._health[agent_id]["last_seen"] = time.time()
+                kind = payload.get("kind")
+                if kind == "poll":
+                    response = self._queues[agent_id].popleft() if self._queues[agent_id] else {"kind": "idle"}
+                elif kind == "result":
+                    task_id = payload.get("task_id")
+                    assignment = self._assignments.get(task_id)
+                    if assignment is None or assignment[0] != agent_id:
+                        raise PermissionError("result does not match an active agent task")
+                    if task_id in self._results:
+                        raise PermissionError("duplicate task result")
+                    result = payload.get("result")
+                    if not isinstance(result, Mapping) or not isinstance(result.get("observations"), list):
+                        raise ValueError("agent result must contain an observations array")
+                    allowed = tuple(ipaddress.ip_network(x) for x in assignment[1])
+                    if len(result["observations"]) > MAX_TASK_TARGETS:
+                        raise ValueError("agent result exceeds observation limit")
+                    for observation in result["observations"]:
+                        if not isinstance(observation, Mapping):
+                            raise ValueError("agent observation must be an object")
+                        address = ipaddress.ip_address(observation.get("address", ""))
+                        if not any(address.version == net.version and address in net for net in allowed):
+                            raise PermissionError("agent result contains an address outside its assigned scope")
+                    self._results[task_id] = {"agent_id": agent_id, "received_at": time.time(),
+                                              "result": dict(result)}
+                    self._health[agent_id]["completed_tasks"] += 1
+                    self._assignments.pop(task_id, None)
+                    response = {"kind": "accepted", "task_id": task_id}
+                else:
+                    raise ValueError("unsupported agent message kind")
+            await _write_frame(writer, _envelope(agent_id, self.authenticator._agents[agent_id].secret, response))
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, UnicodeError, json.JSONDecodeError,
+                ValueError, PermissionError, KeyError, TypeError):
+            # Close without returning detailed authentication/parser errors.
+            pass
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (OSError, asyncio.CancelledError):
+                pass
+
+
+class AgentWorker:
+    """Long-running remote agent that polls over verified mutual TLS."""
+    def __init__(self, agent_id: str, secret: bytes, host: str, port: int,
+                 tls_context: ssl.SSLContext, allowed_scopes: tuple[str, ...],
+                 *, poll_interval: float = 2.0) -> None:
+        if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 128:
+            raise ValueError("invalid agent ID")
+        if not isinstance(secret, bytes) or len(secret) < 32:
+            raise ValueError("agent secret must contain at least 32 bytes")
+        if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED or not tls_context.check_hostname:
+            raise ValueError("agent TLS client context must verify the server certificate and hostname")
+        self.agent_id, self.secret = agent_id, bytes(secret)
+        self.host, self.port, self.tls_context = host, port, tls_context
+        self.allowed_scopes = tuple(str(ipaddress.ip_network(x, strict=False)) for x in allowed_scopes)
+        if not self.allowed_scopes:
+            raise ValueError("agent requires explicit local allowed scopes")
+        if not 0.1 <= float(poll_interval) <= 60:
+            raise ValueError("poll_interval must be between 0.1 and 60 seconds")
+        self.poll_interval = float(poll_interval)
+        self._pending_result: Optional[dict[str, Any]] = None
+
+    def _authorize_task(self, scope: list[str]) -> tuple[str, ...]:
+        requested = tuple(str(ipaddress.ip_network(x, strict=False)) for x in scope)
+        allowed = tuple(ipaddress.ip_network(x) for x in self.allowed_scopes)
+        for value in requested:
+            network = ipaddress.ip_network(value)
+            if not any(network.version == parent.version and network.subnet_of(parent) for parent in allowed):
+                raise PermissionError("coordinator task exceeds the agent's local allowed scope")
+        return requested
+
+    async def poll_once(self) -> Optional[dict[str, Any]]:
+        request_payload = self._pending_result or {"kind": "poll"}
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(self.host, self.port, ssl=self.tls_context,
+                                    server_hostname=self.host), timeout=15.0)
+        try:
+            await _write_frame(writer, _envelope(self.agent_id, self.secret, request_payload))
+            response = await asyncio.wait_for(_read_frame(reader), timeout=30.0)
+            payload = response.get("payload")
+            if (response.get("agent_id") != self.agent_id or
+                    not isinstance(payload, Mapping) or
+                    not isinstance(response.get("timestamp"), int) or
+                    abs(time.time() - response["timestamp"]) > 60 or
+                    not isinstance(response.get("nonce"), str)):
+                raise PermissionError("coordinator response authentication failed")
+            expected = _signature(self.secret, self.agent_id, response["timestamp"],
+                                  response["nonce"], payload)
+            if not isinstance(response.get("signature"), str) or not hmac.compare_digest(
+                    expected, response["signature"]):
+                raise PermissionError("coordinator response signature is invalid")
+            if request_payload.get("kind") == "result":
+                self._pending_result = None
+                return None
+            if payload.get("kind") != "discover":
+                return None
+            scope = self._authorize_task(payload.get("scope", []))
+            ports = payload.get("ports")
+            if not isinstance(ports, list) or not ports:
+                raise ValueError("coordinator sent invalid port list")
+            discovered = await discover_hosts(
+                scope, ports=ports, timeout=payload.get("timeout", 0.8),
+                rate_per_second=payload.get("rate_per_second", 100.0))
+            self._pending_result = {
+                "kind": "result", "task_id": payload.get("task_id"),
+                "result": discovered.to_dict(),
+            }
+            return self._pending_result
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+    async def run_forever(self, stop: Optional[asyncio.Event] = None) -> None:
+        while stop is None or not stop.is_set():
+            try:
+                await self.poll_once()
+            except (OSError, asyncio.TimeoutError, PermissionError, ValueError):
+                await asyncio.sleep(min(self.poll_interval * 2, 30.0))
+            else:
+                await asyncio.sleep(self.poll_interval)
