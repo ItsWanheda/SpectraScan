@@ -25,6 +25,17 @@ class TopologyCliTests(unittest.TestCase):
         self.assertIsNone(args.checkpoint)
         self.assertFalse(args.resume)
 
+    def test_discovery_cli_selects_existing_python_engine_by_default_and_supports_go(self):
+        python_args = build_parser().parse_args([
+            "discover", "--scope", "192.0.2.0/24", "--authorization", "approval.json",
+        ])
+        go_args = build_parser().parse_args([
+            "discover", "--engine", "go", "--scope", "192.0.2.0/24",
+            "--authorization", "approval.json",
+        ])
+        self.assertEqual(python_args.engine, "python")
+        self.assertEqual(go_args.engine, "go")
+
     def test_discovery_cli_checkpoints_and_resumes_real_runner(self):
         from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
         class FakeServer:
@@ -61,6 +72,70 @@ class TopologyCliTests(unittest.TestCase):
                 self.assertEqual(calls,[])
             payload=json.loads(output.read_text(encoding="utf-8"))
             self.assertTrue(any(node["kind"]=="host" for node in payload["nodes"]))
+
+    def test_discover_routes_opt_in_go_engine_through_canonical_python_graph(self):
+        from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
+        from modules.topology.go_engine import GoEngineResult
+        evidence = ObservationEvidence("go-cli-test", "authorized TCP connection",
+                                       details={"port": 443, "outcome": "connected"})
+        discovery = DiscoveryResult(
+            observations=(DiscoveryObservation(
+                "192.0.2.7", "responsive", "go-engine-discovery", 0.98,
+                evidence=(evidence,), open_ports=(443,),
+            ),),
+            networks=("192.0.2.7/32",),
+            started_at=10.0,
+            completed_at=11.0,
+        )
+        go_result = GoEngineResult(
+            discovery, (), "go-cli-snapshot", "0.1.0-dev", "completed",
+            report={"targets": [{"status": "responsive"}]},
+        )
+        captured = {}
+
+        class FakeServer:
+            def __init__(self, hub, **_kwargs):
+                self.hub = hub
+            def start(self):
+                return "http://127.0.0.1:8765/events"
+            def close(self):
+                return None
+
+        class FakeAdapter:
+            def __init__(self, *, config):
+                captured["config"] = config
+            async def discover(self, scope, authorization, *, event_hub=None):
+                captured["scope"] = tuple(scope)
+                captured["ticket"] = authorization.ticket
+                captured["hub"] = event_hub
+                return go_result
+
+        with tempfile.TemporaryDirectory() as directory:
+            authorization = Path(directory) / "authorization.json"
+            authorization.write_text(json.dumps({
+                "authorized": True, "authorized_by": "test", "ticket": "GO-CLI-1",
+                "purpose": "authorized CLI integration test",
+                "expires_at": "2099-01-01T00:00:00Z",
+                "networks": ["192.0.2.0/24"],
+            }), encoding="utf-8")
+            output = Path(directory) / "go-topology.json"
+            args = build_parser().parse_args([
+                "discover", "--engine", "go", "--scope", "192.0.2.7/32",
+                "--authorization", str(authorization), "--profile", "quiet",
+                "--ports", "443", "--timeout", "0.05", "--concurrency", "1",
+                "--scan-timeout", "5", "--rate", "10", "-o", str(output),
+            ])
+            with patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer), \\
+                 patch("modules.topology.go_engine.GoEngineAdapter", FakeAdapter):
+                self.assertEqual(_discover(args), 0)
+            payload = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(captured["scope"], ("192.0.2.7/32",))
+        self.assertEqual(captured["ticket"], "GO-CLI-1")
+        self.assertEqual(captured["config"].ports, (443,))
+        self.assertEqual(payload["discovery_status"]["engine"], "go")
+        self.assertEqual(payload["discovery_status"]["snapshot_id"], "go-cli-snapshot")
+        self.assertTrue(any(node["kind"] == "host" for node in payload["nodes"]))
+        self.assertIn("discovery_report", payload)
 
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
