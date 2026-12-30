@@ -38,9 +38,11 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
         script = (
             "import json, resource; "
             "from modules.resource_limits import apply_process_memory_limit; "
+            "original_hard = resource.getrlimit(resource.RLIMIT_AS)[1]; "
             "result = apply_process_memory_limit(4096); "
             "soft, hard = resource.getrlimit(resource.RLIMIT_AS); "
-            "print(json.dumps({'result': result, 'soft': soft, 'hard': hard}))"
+            "print(json.dumps({'result': result, 'soft': soft, 'hard': hard, "
+            "'hard_unchanged': hard == original_hard}))"
         )
         completed = subprocess.run(
             [sys.executable, "-c", script],
@@ -52,6 +54,7 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn('"backend": "RLIMIT_AS"', completed.stdout)
         self.assertIn('"hard":', completed.stdout)
+        self.assertIn('"hard_unchanged": true', completed.stdout)
 
     def test_windows_job_object_limit_is_installed_in_a_child_process(self):
         import subprocess
