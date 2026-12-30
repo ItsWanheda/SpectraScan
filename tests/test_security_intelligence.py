@@ -57,6 +57,33 @@ class SecurityIntelligenceTests(unittest.TestCase):
                              for x in report.findings))
         self.assertEqual(report.metadata["validated_open_tcp_endpoints"], 0)
 
+    def test_imported_cve_requires_exact_open_service_version(self):
+        graph, host, service = topology()
+        report = analyze_security_surface(
+            graph, validation={"services": [
+                {"target": "192.0.2.10", "address": "192.0.2.10", "port": 443,
+                 "state": "open", "service": "https", "fingerprint": "nginx 1.24.0",
+                 "banner": "nginx/1.24.0"}],
+                "vulnerabilities": []},
+            vulnerability_intelligence=[{"product": "nginx", "version": "1.24.0",
+                                         "cve": "CVE-2099-0003", "severity": "high"}])
+        row = next(x for x in report.vulnerability_exposures if x["cve"] == "CVE-2099-0003")
+        self.assertEqual(row["classification"], "suspected_version_correlation")
+        self.assertIn(host.id, row["asset_ids"])
+        self.assertEqual(sum(x["cve"] == "CVE-2099-0003"
+                             for x in report.vulnerability_exposures), 1)
+
+    def test_flow_records_are_rendered_as_observed_graph_relationships(self):
+        graph, host, _ = topology()
+        flow = CommunicationObservation("192.0.2.10", "203.0.113.8",
+                                        "2026-12-29T10:00:00Z", destination_port=443)
+        report = analyze_security_surface(graph, communications=[flow])
+        edge = next(x for x in report.relationships
+                    if x["relationship"] == "observed_communication")
+        self.assertEqual(edge["classification"], "observed")
+        self.assertEqual(edge["reachability"], "observed_flow_not_active_validation")
+        self.assertIn(host.id, {edge["source"], edge["target"]})
+
     def test_unknown_reachability_does_not_promote_external_asset(self):
         graph, _, _ = topology()
         report = analyze_security_surface(graph)
