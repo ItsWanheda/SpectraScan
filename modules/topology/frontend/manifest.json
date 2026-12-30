@@ -170,6 +170,16 @@
       ]
     },
     {
+      "id": "digital-twin",
+      "path": "digital-twin.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "history-timeline"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -195,7 +205,8 @@
         "advanced-filters",
         "attack-surface",
         "attack-paths",
-        "history-timeline"
+        "history-timeline",
+        "digital-twin"
       ]
     }
   ]
