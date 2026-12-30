@@ -55,6 +55,7 @@ def build_parser():
     d.add_argument("--timeout",type=float,help="Per-port connect timeout; defaults to the selected profile")
     d.add_argument("--concurrency",type=int,help="Maximum concurrent hosts; defaults to the selected profile")
     d.add_argument("--min-concurrency",type=int,help="Minimum adaptive concurrency; defaults to the selected profile")
+    d.add_argument("--max-targets",type=int,help="Maximum scoped addresses; defaults to the selected profile")
     d.add_argument("--rate",type=float,help="Global probe start rate per second; defaults to the selected profile")
     d.add_argument("--scan-timeout",type=float,help="Whole scan deadline; defaults to the selected profile")
     d.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
@@ -266,11 +267,13 @@ def _discover(args):
     timeout_arg = getattr(args, "timeout", None)
     concurrency_arg = getattr(args, "concurrency", None)
     min_concurrency_arg = getattr(args, "min_concurrency", None)
+    max_targets_arg = getattr(args, "max_targets", None)
     scan_timeout_arg = getattr(args, "scan_timeout", None)
     rate_arg = getattr(args, "rate", None)
     timeout = profile.connect_timeout if timeout_arg is None else timeout_arg
     concurrency = profile.max_concurrency if concurrency_arg is None else concurrency_arg
     min_concurrency = profile.min_concurrency if min_concurrency_arg is None else min_concurrency_arg
+    max_targets = profile.max_targets if max_targets_arg is None else max_targets_arg
     scan_timeout = profile.scan_timeout if scan_timeout_arg is None else scan_timeout_arg
     rate_per_second = profile.rate_per_second if rate_arg is None else rate_arg
     hub = DiscoveryEventHub()
@@ -289,7 +292,8 @@ def _discover(args):
         local = discover_local()
         active = await discover_hosts(args.scope, ports=ports, timeout=timeout,
                                       concurrency=concurrency, min_concurrency=min_concurrency,
-                                      scan_timeout=scan_timeout, rate_per_second=rate_per_second,
+                                      max_targets=max_targets, scan_timeout=scan_timeout,
+                                      rate_per_second=rate_per_second,
                                       adaptive=profile.adaptive,
                                       event_callback=hub.publish)
         return merge_discovery_results(local, active)
