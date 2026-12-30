@@ -64,6 +64,19 @@ class TopologyViewerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_topology_html(payload)
 
+    def test_rejects_invalid_node_classification_and_confidence(self):
+        payload = self.graph().to_dict()
+        payload["nodes"][0]["classification"] = "verified-by-ai"
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload = self.graph().to_dict()
+        payload["nodes"][0]["confidence"] = 1.01
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload["nodes"][0]["confidence"] = 10 ** 10000
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
     def test_rejects_duplicate_node_ids_and_dangling_edges(self):
         payload = self.graph().to_dict()
         payload["nodes"].append(dict(payload["nodes"][0]))
