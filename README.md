@@ -530,9 +530,9 @@ Automated tests do not replace integration testing. Validate protocol behavior a
 
 ## 🧭 SpectraScan 3.0.0 development
 
-The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving network topology model. It does not yet add network discovery or a 3D viewer.
+The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving topology model. Phase B adds IPv4/IPv6 normalization, interface and Linux gateway discovery, subnet derivation, bounded explicit scope validation, explainable device classification, and evidence-backed graph construction. Local discovery reads interface and route metadata; it does not send packets. The 3D viewer and topology inference remain future work.
 
-See [the network topology data model](docs/network-topology-data-model.md) and [the topology JSON Schema](schemas/network-topology-v1.schema.json). Development branch: `feat/network-intelligence-3.0.0`.
+See the [network topology data model](docs/network-topology-data-model.md), [topology JSON Schema](schemas/network-topology-v1.schema.json), and [Phase B discovery design](docs/network-discovery-phase-b.md). Development branch: `feat/network-intelligence-3.0.0`.
 
 ## 🛡️ Security & responsible use
 
