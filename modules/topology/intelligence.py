@@ -41,7 +41,7 @@ _RISKY_PORTS = {
 # Vendor prefixes are deliberately limited to well-known, deterministic OUI hints.
 _OUI_HINTS = {
     "000c29": "VMware", "005056": "VMware", "080027": "VirtualBox",
-    "001c42": "Parallels", "b827eb": "Raspberry Pi", "dc a632": "Raspberry Pi",
+    "001c42": "Parallels", "b827eb": "Raspberry Pi", "dca632": "Raspberry Pi",
     "00163e": "Xen",
 }
 _DEVICE_PATTERNS = (
@@ -149,17 +149,29 @@ def _fingerprint(observation: DiscoveryObservation, vendor: Optional[str] = None
 
 def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                     services: Iterable[ServiceObservation] = (),
-                    vendor_by_address: Optional[Mapping[str, str]] = None) -> IntelligenceReport:
+                    vendor_by_address: Optional[Mapping[str, str]] = None,
+                    mac_by_address: Optional[Mapping[str, str]] = None) -> IntelligenceReport:
     """Build explainable intelligence from supplied observations; no active probes."""
     if not isinstance(discovery, DiscoveryResult): raise ValueError("discovery must be DiscoveryResult")
     supplied = tuple(services)
     if any(not isinstance(s, ServiceObservation) for s in supplied): raise ValueError("services must contain ServiceObservation")
     vendors = dict(vendor_by_address or {})
+    macs = dict(mac_by_address or {})
     if any(not isinstance(k,str) or not isinstance(v,str) or len(v)>120 for k,v in vendors.items()):
         raise ValueError("vendor hints must map addresses to bounded strings")
+    for address, mac in macs.items():
+        try:
+            ipaddress.ip_address(address.split("%", 1)[0])
+        except (AttributeError, ValueError) as exc:
+            raise ValueError("MAC hint keys must be IP addresses") from exc
+        if not isinstance(mac, str) or not re.fullmatch(r"(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}", mac):
+            raise ValueError("MAC hints must use six hexadecimal octets")
+        oui = re.sub(r"[:-]", "", mac).lower()[:6]
+        if address not in vendors and oui in _OUI_HINTS:
+            vendors[address] = _OUI_HINTS[oui]
     base = build_topology(discovery, snapshot_id=snapshot_id)
     nodes = {n.id:n for n in base.nodes}; edges = {e.id:e for e in base.edges}
-    fingerprints = {}; findings = []; service_intel = []
+    fingerprints = {}; findings = []; service_intel = []; service_evidence = {}
     observations = {o.address:o for o in discovery.observations if o.status == "responsive"}
     for address, obs in observations.items():
         vendor = vendors.get(address)
@@ -186,6 +198,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
         version = _version(item.banner)
         evidence = item.evidence or (ObservationEvidence("service observation","port/banner",item.observed_at,
                          {"address":item.address,"port":item.port,"banner_present":bool(item.banner)}),)
+        service_evidence[(item.address,item.port,item.transport)] = evidence
         service_intel.append(ServiceIntel(item.address,item.port,item.transport,name,category,version,
                                            "network-reachable",evidence))
         host_id = stable_entity_id("host",item.address)
@@ -224,7 +237,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
     for item in supplied:
         key=(item.address,item.port,item.transport)
         if key in seen and seen[key].banner != item.banner:
-            evidence=seen[key].evidence+item.evidence
+            evidence=service_evidence.get(key,())
             findings.append(_finding("conflicting_service_fingerprint","low","Conflicting service observations",
                 f"Different banners were recorded for {item.address}:{item.port}/{item.transport}; service identity may have changed or been intermediated.",
                 0.65,(stable_entity_id("host",item.address),),evidence))
