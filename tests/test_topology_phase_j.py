@@ -61,6 +61,6 @@ class PhaseJTests(unittest.TestCase):
 
     def test_probe_budgets_and_ports(self):
         with self.assertRaises(ValueError): validate_services(["127.0.0.1"],[0],scope())
-        with self.assertRaises(ValueError): validate_services(["127.0.0.1"]*257,[80],scope())
+        with self.assertRaises(ValueError): validate_services([f"host{i}.example" for i in range(257)],[80],scope())
 
 if __name__=="__main__": unittest.main()
