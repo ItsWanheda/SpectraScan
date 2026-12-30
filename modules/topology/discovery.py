@@ -447,6 +447,7 @@ async def discover_hosts(
     ports: Iterable[int] = (22, 80, 443),
     timeout: float = 0.6,
     concurrency: int = 128,
+    min_concurrency: int = 8,
     max_targets: int = MAX_DISCOVERY_TARGETS,
     scan_timeout: float = 120.0,
     rate_per_second: float = 200.0,
@@ -467,6 +468,8 @@ async def discover_hosts(
         raise ValueError("timeout must be between 0.05 and 10 seconds")
     if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 512:
         raise ValueError("concurrency must be an integer between 1 and 512")
+    if isinstance(min_concurrency, bool) or not isinstance(min_concurrency, int) or not 1 <= min_concurrency <= concurrency:
+        raise ValueError("min_concurrency must be between 1 and concurrency")
     if isinstance(scan_timeout, bool) or not isinstance(scan_timeout, (int, float)):
         raise ValueError("scan_timeout must be a finite number between 1 and 3600 seconds")
     scan_timeout = float(scan_timeout)
@@ -481,7 +484,7 @@ async def discover_hosts(
         raise ValueError("adaptive must be boolean")
     from .scan_engine import AdaptiveConcurrency, RateLimiter
     rate_limiter = RateLimiter(rate_per_second, max(1, min(4096, concurrency)))
-    controller = AdaptiveConcurrency(min(8, concurrency), concurrency, min(32, concurrency))
+    controller = AdaptiveConcurrency(min_concurrency, concurrency, min(concurrency, max(min_concurrency, 32)))
     try:
         selected_ports = tuple(sorted(set(ports)))
     except TypeError as exc:
