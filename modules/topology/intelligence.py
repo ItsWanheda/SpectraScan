@@ -36,7 +36,7 @@ _PORTS = {
 }
 _RISKY_PORTS = {
     23: ("cleartext_remote_access", "Telnet exposes a remote-access service without transport encryption."),
-    2375: ("unauthenticated_container_api_exposure", "A Docker API commonly uses this port without TLS; verify access controls."),
+    2375: ("container_api_exposure_review", "A Docker API endpoint may be exposed without TLS; verify authentication and network access controls."),
  }
 # Vendor prefixes are deliberately limited to well-known, deterministic OUI hints.
 _OUI_HINTS = {
@@ -266,9 +266,9 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             edges[edge_id] = NetworkEdge(edge_id,host_id,service_id,"provides_service","observed",0.95,evidence)
         if item.port in _RISKY_PORTS:
             code, description = _RISKY_PORTS[item.port]
-            findings.append(_finding(code,"high",f"Potentially risky service: {name}",description,0.82,
+            findings.append(_finding(code,"medium" if item.port == 2375 else "high",f"Potentially risky service: {name}",description,0.82,
                                      (host_id,service_id),evidence))
-        if item.port in {2375,6379,9200,27017,5432,3306,1433}:
+        if item.port in {6379,9200,27017,5432,3306,1433}:
             findings.append(_finding("exposed_data_or_management_service","medium",
                 f"Review exposed {name} service","A database or management service is reachable; verify authentication, network ACLs and intended exposure.",
                 0.72,(host_id,service_id),evidence))
