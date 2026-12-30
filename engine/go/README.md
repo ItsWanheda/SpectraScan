@@ -1,8 +1,8 @@
 # SpectraScan Go Engine
 
-K1 introduces a standard-library-only Go runtime foundation. It does not
-perform discovery, service validation, traffic capture, or open a network
-listener. Those features belong to later phases.
+The Go module is an optional runtime foundation for SpectraScan. Python
+remains the authoritative orchestration, security-intelligence, and reporting
+layer. The canonical topology schema remains the shared interchange contract.
 
 ## Requirements and commands
 
@@ -16,7 +16,22 @@ go run ./cmd/spectrascan-engine --version
 go run ./cmd/spectrascan-engine --check-config
 ```
 
-## Configuration
+K1 provides validated configuration, component lifecycle management, bounded
+work admission, health aggregation, structured logging, and evidence-contract
+validation.
+
+K2 adds authorized, bounded network discovery:
+
+```sh
+go run ./cmd/spectrascan-engine discover --authorization ./approved-scope.json --scope 192.0.2.0/29 --output -
+```
+
+Read `docs/go-engine-k2.md` before running discovery. Every run requires an
+explicit authorization file and a requested scope contained in that record.
+The collector caps expansion at 4,096 targets, applies global rate limits,
+and retains partial results. A timeout is never proof that a host is offline.
+
+## K1 configuration
 
 | Environment variable | Default | Bounds |
 | --- | ---: | --- |
@@ -26,8 +41,22 @@ go run ./cmd/spectrascan-engine --check-config
 | SPECTRASCAN_ENGINE_SHUTDOWN_TIMEOUT | 10s | 1s–5m |
 | SPECTRASCAN_ENGINE_LOG_LEVEL | info | debug/info/warn/error |
 
-Python remains authoritative for orchestration, intelligence and reporting.
-The existing topology schema remains authoritative for interchange.
-Evidence classes match Python: observed, inferred and unidentified. Observed
-data requires source and method provenance; inference is never promoted to
-observation by the Go layer.
+The K2 discovery command applies a stricter 256-worker and 4,096-queued-job
+ceiling even where the shared engine configuration permits higher values.
+
+## Package boundaries
+
+- cmd/spectrascan-engine: diagnostics and discovery command
+- internal/config: validated process configuration
+- internal/engine: component lifecycle and rollback
+- internal/health: deterministic health aggregation
+- internal/limits: bounded active work and waiting queue
+- internal/contracts: evidence classification and provenance
+- internal/observability: structured JSON logging
+- internal/discovery: authorization, scope expansion, probes, interfaces,
+  neighbor cache, OUI lookup, worker execution, and topology projection
+- internal/buildinfo: engine build identity
+
+Go does not replace existing Python modules. K2 does not perform service
+identification, vulnerability validation, traffic capture, TLS inspection,
+graph analytics, gRPC integration, or remediation; those are later phases.

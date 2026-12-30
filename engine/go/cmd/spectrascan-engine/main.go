@@ -1,24 +1,31 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
 	"github.com/itswanheda/spectrascan/engine/go/internal/buildinfo"
 	"github.com/itswanheda/spectrascan/engine/go/internal/config"
 )
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return runContext(context.Background(),args,stdout,stderr)
+}
+
+func runContext(ctx context.Context,args []string,stdout,stderr io.Writer) int {
+	if len(args)>0 && args[0]=="discover" {
+		return runDiscover(ctx,args[1:],stdout,stderr)
+	}
 	flags := flag.NewFlagSet("spectrascan-engine", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	version := flags.Bool("version", false, "print engine version")
 	check := flags.Bool("check-config", false, "validate configuration and print readiness")
-	if err := flags.Parse(args); err != nil {
-		return 2
-	}
+	if err := flags.Parse(args); err != nil { return 2 }
 	if flags.NArg() != 0 || (*version && *check) {
 		fmt.Fprintln(stderr, "choose --version or --check-config")
 		return 2
@@ -29,25 +36,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *check {
 		cfg, err := config.LoadFromEnv(os.LookupEnv)
-		if err != nil {
-			fmt.Fprintf(stderr, "configuration invalid: %v\n", err)
-			return 1
-		}
+		if err != nil { fmt.Fprintf(stderr, "configuration invalid: %v\n", err); return 1 }
 		result := struct {
-			Status  string        `json:"status"`
-			Version string        `json:"version"`
-			Config  config.Config `json:"config"`
-		}{Status: "ready", Version: buildinfo.Version, Config: cfg}
-		if err := json.NewEncoder(stdout).Encode(result); err != nil {
-			fmt.Fprintf(stderr, "write readiness result: %v\n", err)
-			return 1
-		}
+			Status string `json:"status"`
+			Version string `json:"version"`
+			Config config.Config `json:"config"`
+		}{Status:"ready", Version:buildinfo.Version, Config:cfg}
+		if err := json.NewEncoder(stdout).Encode(result); err != nil { fmt.Fprintf(stderr, "write readiness result: %v\n", err); return 1 }
 		return 0
 	}
-	fmt.Fprintln(stderr, "use --version or --check-config; runtime services are added in later phases")
+	fmt.Fprintln(stderr, "use --version, --check-config, or discover --help")
 	return 2
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt)
+	defer stop()
+	os.Exit(runContext(ctx,os.Args[1:],os.Stdout,os.Stderr))
 }
