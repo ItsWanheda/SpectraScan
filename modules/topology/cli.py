@@ -142,6 +142,7 @@ def _workbench(args):
                     add_finding({"code":"segmentation_policy_violation","severity":"high","title":f"Unexpected {item.get('observed')} connectivity: {item.get('source')} → {item.get('destination')}:{item.get('port')}","description":"Active TCP connectivity differed from the declared segmentation expectation.","evidence":[item.get("evidence",{})],"confidence":1.0},"phase-j-segmentation",len(findings))
     topology["findings"]=findings
     topology["services"]=services
+    topology["phase_reports"]=reports
     output=write_topology_html(topology,args.output,title="SpectraScan — Unified 3D Security Workbench",overwrite=args.overwrite)
     print(f"3D workbench written: {output}")
     print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
@@ -151,7 +152,7 @@ def main(argv=None):
     args=build_parser().parse_args(argv)
     try:
         return _validate(args) if args.command=="validate" else _workbench(args)
-    except (ValueError,PermissionError,OSError,InterruptedError) as exc:
+    except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
         print(f"error: {exc}",file=sys.stderr)
         return 2
 
