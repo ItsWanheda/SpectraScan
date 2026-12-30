@@ -1,25 +1,12 @@
 """
-SpectraScan Modules Registry
-Import all protocol/service enumerators for easy access.
-"""
+SpectraScan module registry.
 
-from . import smb_enum
-from . import snmp_enum
-from . import ldap_enum
-from . import rdp_enum
-from . import smtp_enum
-from . import dns_zone
-from . import nfs_enum
-from . import vnc_enum
-from . import redis_enum
-from . import mongodb_enum
-from . import sip_enum
-from . import rtsp_enum
-from . import database_enum
-from . import network_services
-from . import web_enumerator
-from . import darkweb
-from . import models
+Protocol enumerators are loaded lazily so importing a focused package such as
+modules.topology does not require every optional protocol dependency.
+Use from modules import smb_enum or from modules import * for the
+legacy module access pattern.
+"""
+from importlib import import_module
 
 __all__ = [
     "smb_enum", "snmp_enum", "ldap_enum", "rdp_enum", "smtp_enum",
@@ -27,3 +14,15 @@ __all__ = [
     "sip_enum", "rtsp_enum", "database_enum", "network_services",
     "web_enumerator", "darkweb", "models",
 ]
+
+
+def __getattr__(name):
+    if name not in __all__:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = import_module(f".{name}", __name__)
+    globals()[name] = module
+    return module
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))
