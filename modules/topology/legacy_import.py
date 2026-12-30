@@ -1,0 +1,153 @@
+"""Evidence-preserving ingestion of legacy SpectraScan scan reports."""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+from collections.abc import Mapping, Sequence
+from typing import Any, Iterable
+
+from .models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
+
+
+def _records(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    if isinstance(value, Mapping):
+        return [value]
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return list(value)
+    return []
+
+
+def _evidence(source: str, method: str, details: Mapping[str, Any]) -> ObservationEvidence:
+    encoded = json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
+    if len(encoded) > 16_384:
+        details = {"truncated": True, "sha256": hashlib.sha256(encoded.encode()).hexdigest(),
+                   "preview": encoded[:2048]}
+    return ObservationEvidence(source, method, details=dict(details))
+
+
+def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
+                          snapshot_id: str = "legacy-import") -> NetworkGraph:
+    """Merge host/service/relationship facts without discarding report provenance."""
+    if isinstance(reports, (str, bytes, Mapping)):
+        raise ValueError("reports must be an iterable of report objects")
+    report_list = list(reports)
+    if any(not isinstance(report, Mapping) for report in report_list):
+        raise ValueError("each legacy report must be an object")
+    nodes: dict[str, NetworkNode] = {}
+    edges: dict[str, NetworkEdge] = {}
+    node_evidence: dict[str, list[ObservationEvidence]] = {}
+    edge_evidence: dict[str, list[ObservationEvidence]] = {}
+
+    def add_node(kind: str, identity: str, label: str, evidence: ObservationEvidence,
+                 attributes: Mapping[str, Any], confidence: float = 0.75) -> str:
+        identifier = stable_entity_id(kind, identity)
+        if identifier in nodes:
+            node_evidence[identifier].append(evidence)
+            old = nodes[identifier]
+            merged = dict(old.attributes)
+            for key, value in attributes.items():
+                if value not in (None, "", [], {}):
+                    merged.setdefault(key, value)
+            nodes[identifier] = NetworkNode(identifier, old.kind, old.label, old.classification,
+                                            max(old.confidence or 0, confidence), old.identity,
+                                            tuple(node_evidence[identifier]), merged)
+        else:
+            node_evidence[identifier] = [evidence]
+            nodes[identifier] = NetworkNode(identifier, kind, label, "observed", confidence,
+                                            identity, (evidence,), dict(attributes))
+        return identifier
+
+    def add_edge(source: str, target: str, relationship: str,
+                 evidence: ObservationEvidence, attributes: Mapping[str, Any] | None = None) -> None:
+        if source == target or source not in nodes or target not in nodes:
+            return
+        identifier = stable_entity_id("legacyrel", f"{source}:{target}:{relationship}")
+        if identifier in edges:
+            edge_evidence[identifier].append(evidence)
+            old = edges[identifier]
+            edges[identifier] = NetworkEdge(old.id, old.source, old.target, old.relationship,
+                                            old.classification, old.confidence,
+                                            tuple(edge_evidence[identifier]), old.attributes)
+        else:
+            edge_evidence[identifier] = [evidence]
+            edges[identifier] = NetworkEdge(identifier, source, target, relationship,
+                                             evidence=(evidence,), attributes=attributes or {})
+
+    for report_index, report in enumerate(report_list):
+        source_name = str(report.get("module") or report.get("scan_type") or report.get("tool") or "legacy scan report")[:120]
+        host_rows = _records(report.get("hosts")) + _records(report.get("results")) + _records(report.get("devices"))
+        if not host_rows and any(key in report for key in ("target", "ip", "address", "host")):
+            host_rows = [report]
+        for host_index, host in enumerate(host_rows):
+            if not isinstance(host, Mapping):
+                continue
+            raw_address = host.get("address", host.get("ip", host.get("host", host.get("target"))))
+            if not isinstance(raw_address, str):
+                continue
+            try:
+                address = str(ipaddress.ip_address(raw_address.strip()))
+            except ValueError:
+                continue
+            evidence = _evidence(source_name, "legacy-report-import",
+                                 {"report_index": report_index, "host_index": host_index,
+                                  "record": dict(host)})
+            hostname = host.get("hostname") or host.get("host_name")
+            host_id = add_node("host", address, str(hostname or address)[:300], evidence,
+                               {"address": address, "hostname": hostname,
+                                "legacy_source": source_name, "report_index": report_index})
+            mac = host.get("mac") or host.get("mac_address")
+            if isinstance(mac, str) and mac.strip():
+                mac_id = add_node("interface", f"{address}:{mac.lower()}", f"{mac} · {address}",
+                                  evidence, {"mac_address": mac, "address": address})
+                add_edge(host_id, mac_id, "has_interface", evidence)
+
+            service_rows = _records(host.get("services")) + _records(host.get("open_ports")) + _records(host.get("ports"))
+            for port_index, service in enumerate(service_rows):
+                raw_port = service.get("port") if isinstance(service, Mapping) else service
+                if isinstance(raw_port, str) and raw_port.isdigit():
+                    raw_port = int(raw_port)
+                if isinstance(raw_port, bool) or not isinstance(raw_port, int) or not 1 <= raw_port <= 65535:
+                    continue
+                protocol = str(service.get("protocol", "tcp")).lower() if isinstance(service, Mapping) else "tcp"
+                if protocol not in {"tcp", "udp", "sctp"}:
+                    protocol = "unknown"
+                name = str(service.get("name") or service.get("service") or "unknown") if isinstance(service, Mapping) else "unknown"
+                service_id = add_node("service", f"{address}:{protocol}:{raw_port}",
+                                      f"{name} ({raw_port}/{protocol})",
+                                      _evidence(source_name, "legacy-service-record",
+                                                {"report_index": report_index, "host_index": host_index,
+                                                 "service_index": port_index,
+                                                 "record": dict(service) if isinstance(service, Mapping) else {"port": raw_port}}),
+                                      {"address": address, "port": raw_port, "transport": protocol,
+                                       "name": name, "legacy_import": True})
+                add_edge(host_id, service_id, "provides_service", evidence,
+                         {"port": raw_port, "protocol": protocol})
+
+    for report_index, report in enumerate(report_list):
+        for index, row in enumerate(_records(report.get("relationships")) + _records(report.get("connections"))):
+            if not isinstance(row, Mapping):
+                continue
+            source_raw = row.get("source") or row.get("src")
+            target_raw = row.get("destination") or row.get("target") or row.get("dst")
+            try:
+                source_ip, target_ip = str(ipaddress.ip_address(source_raw)), str(ipaddress.ip_address(target_raw))
+            except (ValueError, TypeError):
+                continue
+            source_id, target_id = stable_entity_id("host", source_ip), stable_entity_id("host", target_ip)
+            if source_id not in nodes or target_id not in nodes:
+                continue
+            evidence = _evidence(str(report.get("module") or "legacy relationship report"),
+                                 "legacy-relationship-import",
+                                 {"report_index": report_index, "relationship_index": index,
+                                  "record": dict(row)})
+            add_edge(source_id, target_id, "observed_communication", evidence,
+                     {"protocol": row.get("protocol"), "port": row.get("port")})
+
+    return NetworkGraph(snapshot_id, tuple(nodes.values()), tuple(edges.values()),
+                        {"imported_legacy_reports": True, "report_count": len(report_list)})
+
+
+__all__ = ["import_legacy_reports"]
