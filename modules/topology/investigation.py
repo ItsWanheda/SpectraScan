@@ -387,13 +387,16 @@ def correlate_risks(graph: NetworkGraph, *, findings: Iterable[Any] = ()) -> tup
             tuple(f"{MANAGEMENT_PORTS[p]} (port {p}) is listed in supplied node attributes" for p in ports) +
             ("Port presence alone does not establish a vulnerability or external exposure.",)))
     # Correlate an exposed management service with a sensitive target reachable through supplied edges.
-    for source in sorted(nodes):
+    management_sources = [key for key, value in nodes.items() if _management_ports(value)]
+    sensitive_targets = [key for key, value in nodes.items() if _is_sensitive(value)]
+    if len(management_sources) * len(sensitive_targets) > 256:
+        raise ValueError("management-to-sensitive correlation exceeds the 256-pair analysis budget")
+    for source in sorted(management_sources):
         if not _management_ports(nodes[source]): continue
         paths_seen = set()
-        for target in sorted(nodes):
-            if source == target or not _is_sensitive(nodes[target]): continue
-            try: paths = find_paths(graph, source, target, max_hops=8, max_paths=1, max_expansions=10000)
-            except ValueError: continue
+        for target in sorted(sensitive_targets):
+            if source == target: continue
+            paths = find_paths(graph, source, target, max_hops=8, max_paths=1, max_expansions=5000)
             if not paths: continue
             path = paths[0]
             key = (source, target)
@@ -420,11 +423,17 @@ def correlate_risks(graph: NetworkGraph, *, findings: Iterable[Any] = ()) -> tup
         severity = str(finding.get("severity", "informational")).lower()
         if severity not in {"critical", "high", "medium", "low", "informational"}:
             severity = "informational"
+        evidence_items = finding.get("evidence", [])
+        evidence_refs = tuple(
+            (str(item.get("source", "evidence")) + ":" + str(item.get("method", "unknown")))
+            if isinstance(item, Mapping) else str(item)
+            for item in evidence_items if isinstance(item, (Mapping, str))
+        ) if isinstance(evidence_items, (list, tuple)) else ()
         risks.append(RiskFinding(_risk_id(str(finding.get("code", "external_finding")), entities),
             str(finding.get("code", "external_finding")), severity,
             str(finding.get("title", "Correlated intelligence finding")),
             str(finding.get("description", "Finding correlated with known topology entities.")),
-            entities, tuple(str(x) for x in finding.get("evidence", []) if isinstance(x, str)),
+            entities, evidence_refs,
             float(confidence), str(finding.get("classification", "inferred")),
             ("Correlated from supplied intelligence finding.",)))
     return tuple(sorted(risks, key=lambda r: ({"critical": 0, "high": 1, "medium": 2, "low": 3}.get(r.severity, 4), -r.confidence, r.id)))
@@ -455,7 +464,7 @@ def analyze_attack_paths(graph: NetworkGraph, entry_points: Iterable[str], sensi
                 confidences = [_node_confidence(nodes[x]) for x in path.nodes]
                 confidence = path.confidence * math.prod(confidences) ** (1 / len(confidences))
                 evidence_score = sum(1.0 if e.evidence else 0.0 for e in edges) / len(edges)
-                impact = 1.0 if nodes[target].attributes.get("critical") or nodes[target].attributes.get("sensitive") else (0.85 if nodes[target].kind in SENSITIVE_KINDS else 0.55)
+                impact = 1.0 if nodes[target].attributes.get("critical") or nodes[target].attributes.get("sensitive") else (0.85 if _is_sensitive(nodes[target]) else 0.55)
                 crossings = []
                 for left, right in zip(path.nodes, path.nodes[1:]):
                     a = nodes[left].attributes.get("segment_id") or nodes[left].attributes.get("subnet")
