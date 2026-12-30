@@ -95,24 +95,7 @@ function networkGroup(n){const a=attrs(n),links=adj.get(n.id)||[],parent=links.m
 function layerOf(n){return ["network","subnet","gateway","interface"].includes(n.kind)?"network":["service","port"].includes(n.kind)?"services":n.kind==="finding"?"security":"assets";}
 function visibleLayer(n){const layer=$("layerFilter")?.value||"all";return layer==="all"||layer===layerOf(n);}
 let currentLayout="layered";
-function makePositions(mode=currentLayout){
- const tier={network:0,subnet:0,gateway:1,interface:1,host:2,device:2,domain:2,unknown:2,service:3,port:3,finding:4};
- const groups=new Map();
- for(const node of nodes){const level=tier[node.kind]??2;if(!groups.has(level))groups.set(level,[]);groups.get(level).push(node);}
- const result=new Map();
- for(const [level,items] of groups){
-  const parentLabel=node=>{const candidates=(adj.get(node.id)||[]).map(link=>nodeById.get(link.other)).filter(other=>other&&(tier[other.kind]??2)<level).sort((a,b)=>(tier[a.kind]??2)-(tier[b.kind]??2)||a.label.localeCompare(b.label));return candidates[0]?.label||"";};
-  items.sort((a,b)=>parentLabel(a).localeCompare(parentLabel(b))||a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id));
-  const cols=Math.max(1,Math.ceil(Math.sqrt(items.length))),rows=Math.ceil(items.length/cols);
-  items.forEach((node,index)=>{
-   const row=Math.floor(index/cols),col=index%cols;
-   let x=(col-(Math.min(cols,items.length)-1)/2)*2.8,z=(row-(rows-1)/2)*2.8,y=(level-2)*3.2;
-   if(mode==="radial"){const angle=(index/Math.max(1,items.length))*Math.PI*2,r=2.8+Math.sqrt(items.length)*.48;x=Math.cos(angle)*r;z=Math.sin(angle)*r;}
-   result.set(node.id,{x,y,z,phase:(hash(node.id)%628)/100});
-  });
- }
- return nodes.map(node=>result.get(node.id)||{x:0,y:0,z:0,phase:0});
-}
+function makePositions(mode=currentLayout){const tier={network:0,subnet:0,gateway:1,interface:1,host:2,device:2,domain:2,unknown:2,service:3,port:3,finding:4},levels=new Map();for(const node of nodes){const level=tier[node.kind]??2;if(!levels.has(level))levels.set(level,[]);levels.get(level).push(node);}const result=new Map();for(const [level,items] of levels){const clusters=new Map();for(const node of items){const key=["host","device","interface"].includes(node.kind)?networkGroup(node):"__"+node.kind;if(!clusters.has(key))clusters.set(key,[]);clusters.get(key).push(node);}const clusterList=[...clusters.entries()].sort((a,b)=>a[0].localeCompare(b[0]));clusterList.forEach(([cluster,clusterNodes],clusterIndex)=>{clusterNodes.sort((a,b)=>a.label.localeCompare(b.label)||a.id.localeCompare(b.id));const cols=Math.max(1,Math.ceil(Math.sqrt(clusterNodes.length))),rows=Math.ceil(clusterNodes.length/cols),clusterWidth=Math.max(5,cols*2.7),offset=(clusterIndex-(clusterList.length-1)/2)*clusterWidth;clusterNodes.forEach((node,index)=>{const row=Math.floor(index/cols),col=index%cols;let x=offset+(col-(Math.min(cols,clusterNodes.length)-1)/2)*2.5,z=(row-(rows-1)/2)*2.5,y=(level-2)*3.2;if(mode==="radial"){const angle=(index/Math.max(1,clusterNodes.length))*Math.PI*2,r=2.4+Math.sqrt(clusterNodes.length)*.48;x=offset+Math.cos(angle)*r;z=Math.sin(angle)*r;}result.set(node.id,{x,y,z,phase:(hash(node.id)%628)/100});});});}return nodes.map(node=>result.get(node.id)||{x:0,y:0,z:0,phase:0});}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 function rotate(p){let cy=Math.cos(rotationY),sy=Math.sin(rotationY),cx=Math.cos(rotationX),sx=Math.sin(rotationX);let x=p.x*cy-p.z*sy,z=p.x*sy+p.z*cy,y=p.y*cx-z*sx;z=p.y*sx+z*cx;return{x,y,z};}
 function project(p,w,h){const q=rotate(p),f= Math.min(w,h)*.82*zoom,depth=12+q.z;const scale=f/Math.max(3,depth);return{x:w/2+panX+q.x*scale,y:h/2+panY-q.y*scale,scale,z:q.z};}
