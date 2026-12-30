@@ -111,10 +111,12 @@ function showTab(tab,options={}){
  $("workspace").classList.toggle("dashboard-active",route==="dashboard");
  $("workspace").classList.toggle("attack-surface-active",route==="attack-surface");
  $("workspace").classList.toggle("attack-paths-active",route==="attack-paths");
- $("workspace").classList.toggle("digital-twin-active",route==="digital-twin");\n $("workspace").classList.toggle("security-graph-active",route==="security-graph");
+ $("workspace").classList.toggle("digital-twin-active",route==="digital-twin");
+ $("workspace").classList.toggle("security-graph-active",route==="security-graph");
  if(route==="dashboard")renderDashboard();
  if(route==="attack-surface")renderAttackSurface();
  if(route==="attack-paths")renderAttackPaths();
- if(route==="digital-twin")renderDigitalTwin();\n if(route==="security-graph")renderSecurityGraph();
+ if(route==="digital-twin")renderDigitalTwin();
+ if(route==="security-graph")renderSecurityGraph();
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
