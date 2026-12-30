@@ -155,7 +155,15 @@ function renderSecurityGraph(){
  }
  for(const edge of filtered.edges){
   const start=positions.get(edge.source),end=positions.get(edge.target);if(!start||!end)continue;
-  const line=securityGraphSvg("line",{x1:start.x+82,y1:start.y,x2:end.x-82,y2:end.y,
+  let pathData;
+  if(start.lane===end.lane){
+   const side=start.y<=end.y?1:-1,x=start.x+side*82,bend=x+side*42;
+   pathData="M "+x+" "+start.y+" C "+bend+" "+start.y+", "+bend+" "+end.y+", "+x+" "+end.y;
+  }else{
+   const direction=end.x>=start.x?1:-1,sx=start.x+direction*82,ex=end.x-direction*82,mid=(sx+ex)/2;
+   pathData="M "+sx+" "+start.y+" C "+mid+" "+start.y+", "+mid+" "+end.y+", "+ex+" "+end.y;
+  }
+  const line=securityGraphSvg("path",{d:pathData,
    class:"security-graph-edge "+edge.classification,"marker-end":"url(#securityGraphArrow)"});
   line.dataset.edgeId=edge.id;line.setAttribute("tabindex","0");line.setAttribute("role","button");
   line.setAttribute("aria-label",edge.relationship+" relationship");
