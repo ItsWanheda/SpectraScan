@@ -65,5 +65,6 @@ function initCommandPalette(){
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();open();}
  });
  $("commandOpen").addEventListener("click",open);
+ $("commandClose").addEventListener("click",()=>dialog.close());
  dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
 }
