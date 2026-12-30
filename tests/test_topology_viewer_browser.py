@@ -13,10 +13,10 @@ from modules.topology.viewer import render_topology_html
 def _html():
     evidence = ObservationEvidence("browser-fixture", "synthetic-browser-test")
     node = NetworkNode("host:" + "a" * 24, "host", "mobile-lab-host", "observed",
-                       0.99, "192.0.2.20", (evidence,), {"address": "192.0.2.20"})
+                       0.99, "192.0.2.20", (evidence,), {"address": "192.0.2.20", "hostname": "mobile-lab-host"})
     peer = NetworkNode(stable_entity_id("host", "192.0.2.21"), "host", "peer-lab-host",
                        "observed", 0.98, "192.0.2.21", (evidence,),
-                       {"address": "192.0.2.21", "vlan": 20})
+                       {"address": "192.0.2.21", "hostname": "peer-lab-host", "vlan": 20})
     edge = NetworkEdge(stable_entity_id("link", "192.0.2.20-peer"), node.id, peer.id,
                        "communicates_with", "observed", 0.9, (evidence,), {"vlan": 20})
     graph = NetworkGraph("browser-layout-current", (node, peer), (edge,), {})
