@@ -461,8 +461,12 @@ def _parse_interfaces(raw: Any) -> tuple[NetworkInterface, ...]:
         if_index, mtu, up = row.get("index", 0), row.get("mtu", 0), row.get("up")
         if isinstance(if_index, bool) or not isinstance(if_index, int) or if_index < 0:
             raise GoEngineProtocolError(f"interfaces[{index}].index is invalid")
-        if isinstance(mtu, bool) or not isinstance(mtu, int) or mtu < 0:
+        if isinstance(mtu, bool) or not isinstance(mtu, int):
             raise GoEngineProtocolError(f"interfaces[{index}].mtu is invalid")
+        # Be tolerant of older/platform-specific Go reports that expose -1
+        # for an unknown loopback MTU; the producer now emits the 0 sentinel.
+        if mtu < 0:
+            mtu = 0
         if not isinstance(up, bool):
             raise GoEngineProtocolError(f"interfaces[{index}].up must be boolean")
         mac = row.get("mac")
