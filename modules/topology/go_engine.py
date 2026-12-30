@@ -525,7 +525,9 @@ def _parse_report(
             if tls_info is not None:
                 tls_info = _mapping(tls_info, "TLS observation")
             service_evidence = [
-                item for item in evidence if item.method in {"service_fingerprint", "tls_handshake"}
+                item for item in evidence
+                if item.method in {"service_fingerprint", "tls_handshake"}
+                and item.details.get("port", port) == port
             ]
             if confirmed:
                 if tcp_states.get(port) != "connected":
@@ -694,6 +696,7 @@ class GoEngineAdapter:
             "--max-targets", str(config.max_targets),
             "--rate", f"{config.rate_per_second:g}",
             "--burst", str(config.burst),
+            "--overwrite",
         ]
         for scope in scopes:
             command.extend(("--scope", scope))
@@ -887,7 +890,19 @@ class GoEngineAdapter:
             combined, result.services, result.snapshot_id, result.engine_version,
             result.status, result.events, report=result.report,
         )
+        before_replay_errors = len(callback_errors)
         await self._replay_events(result, emit, total)
+        if len(callback_errors) > before_replay_errors:
+            updated_discovery = DiscoveryResult(
+                result.discovery.interfaces, result.discovery.gateways, result.discovery.networks,
+                result.discovery.observations,
+                result.discovery.errors + tuple(callback_errors[before_replay_errors:]),
+                result.discovery.started_at, result.discovery.completed_at,
+            )
+            result = GoEngineResult(
+                updated_discovery, result.services, result.snapshot_id, result.engine_version,
+                result.status, result.events, report=result.report,
+            )
         return result
 
     async def _stop_process(self, process: Any, communication: "asyncio.Task[Any]") -> None:
