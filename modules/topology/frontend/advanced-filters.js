@@ -23,7 +23,7 @@ function filterValue(category,field,item){
   return values[key];
  }
  if(category==="relationship"){
-  const values={type:item?.relationship,direction:item?.direction??"undirected",classification:item?.classification};
+  const values={type:item?.relationship,direction:item?.direction,classification:item?.classification};
   return values[key];
  }
  return undefined;
@@ -60,7 +60,7 @@ function persistAdvancedPresets(){
  try{localStorage.setItem(ADVANCED_FILTER_STORAGE,JSON.stringify(advancedFilterPresets.slice(0,50)));return true;}catch(_error){return false;}
 }
 function loadAdvancedPresets(){
- try{const parsed=JSON.parse(localStorage.getItem(ADVANCED_FILTER_STORAGE)||"[]");if(Array.isArray(parsed))advancedFilterPresets=parsed.filter(item=>item&&typeof item.name==="string"&&Array.isArray(item.conditions)&&item.conditions.length<=20&&["and","or"].includes(item.logic)).slice(0,50);}catch(_error){advancedFilterPresets=[];}
+ try{const parsed=JSON.parse(localStorage.getItem(ADVANCED_FILTER_STORAGE)||"[]");if(Array.isArray(parsed))advancedFilterPresets=parsed.filter(item=>item&&typeof item.id==="string"&&typeof item.name==="string"&&Array.isArray(item.conditions)&&item.conditions.length>0&&item.conditions.length<=20&&["and","or"].includes(item.logic)&&item.conditions.every(condition=>condition&&Object.hasOwn(ADVANCED_FILTER_FIELDS,filterCategory(condition.field))&&ADVANCED_FILTER_FIELDS[filterCategory(condition.field)].includes(String(condition.field).split(".")[1])&&["contains","not_contains","is","is_not","equals","greater","less","exists","missing"].includes(condition.operator)&&typeof condition.value==="string")).slice(0,50);}catch(_error){advancedFilterPresets=[];}
 }
 function renderAdvancedFilters(){
  const chips=$("advancedFilterChips"),summary=$("advancedFilterSummary"),preset=$("advancedPresetSelect");
@@ -102,7 +102,7 @@ function initAdvancedFilters(){
   if(advancedFilterPresets.length>=50){$("advancedFilterStatus").textContent="Preset limit reached (50). Delete a preset first.";return;}
   const id="preset-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
   advancedFilterPresets.push({id,name:name.trim().slice(0,64),logic:advancedFilterLogic,conditions:advancedFilterConditions.map(item=>({...item}))});
-  persistAdvancedPresets();preset.value=id;renderAdvancedFilters();$("advancedFilterStatus").textContent="Preset saved locally in this browser.";
+  const persisted=persistAdvancedPresets();preset.value=id;renderAdvancedFilters();$("advancedFilterStatus").textContent=persisted?"Preset saved locally in this browser.":"Preset saved for this session only; browser storage is unavailable.";
  });
  $("advancedPresetApply").addEventListener("click",()=>{
   const item=advancedFilterPresets.find(entry=>entry.id===preset.value);if(!item)return;
