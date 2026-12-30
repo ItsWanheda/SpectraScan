@@ -208,6 +208,18 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
                 ["host.example"], approval, max_targets=64, resolver=resolver,
             )
 
+    async def test_interface_parser_treats_negative_platform_mtu_as_unknown(self):
+        from modules.topology.go_engine import _parse_interfaces
+        interfaces = _parse_interfaces([{
+            "name": "Loopback Pseudo-Interface",
+            "index": 1,
+            "mtu": -1,
+            "up": True,
+            "addresses": [],
+        }])
+        self.assertEqual(len(interfaces), 1)
+        self.assertIsNone(interfaces[0].mtu)
+
     async def test_versioned_report_preserves_open_ports_service_tls_and_provenance(self):
         approval = AuthorizationScope.from_mapping(authorization())
         scopes, targets, allowed, names = await _prepare_authorized_scope(
