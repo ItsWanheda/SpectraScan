@@ -7,18 +7,18 @@ function attackSurfaceExternalLabel(service){
  const positive=new Set(["internet-facing","internet-exposed","external","external-facing","public","public-facing","publicly-exposed"]);
  return [service.internet_facing,service.internet_exposed,service.externally_reachable,service.publicly_exposed].some(value=>value===true)||labels.some(value=>positive.has(value));
 }
-function attackSurfaceVantageValues(record){
+function attackSurfaceExternalVantageRecord(record){
  const d=record?.details&&typeof record.details==="object"?record.details:{};
- return [record?.vantage,record?.observer,record?.observer_type,record?.observer_role,record?.network_position,
-  record?.source,record?.method,d.vantage,d.observer,d.observer_type,d.observer_role,d.network_position,d.scope,d.location,d.method,d.source]
-  .map(attackSurfaceNorm).filter(Boolean);
+ const named=[record?.vantage,record?.observer,record?.observer_type,record?.observer_role,record?.network_position,
+  d.vantage,d.observer_type,d.observer_role,d.network_position].map(attackSurfaceNorm);
+ const explicit=new Set(["external","internet","public","outside","off-network","external-vantage","internet-vantage","public-vantage"]);
+ if(named.some(value=>explicit.has(value)))return true;
+ const descriptions=[record?.source,record?.method,d.source,d.method].map(attackSurfaceNorm);
+ return descriptions.some(value=>/(?:^|-)(?:external|internet|public)-(?:vantage|observer|scan|probe|perspective)(?:-|$)/.test(value));
 }
 function attackSurfaceExternalVantage(service){
  const evidence=Array.isArray(service.evidence)?service.evidence:[];
- const serviceVantage=attackSurfaceVantageValues(service);
- const matches=values=>values.some(value=>["external","internet","public","outside","off-network","internet-vantage","external-vantage","public-vantage","external-observer"].includes(value)||
-  /(?:^|[- ])(?:external|internet|public)(?:[- ](?:vantage|observer|scan|probe|perspective))$/.test(value));
- return evidence.length>0&&(matches(serviceVantage)||evidence.some(item=>matches(attackSurfaceVantageValues(item))));
+ return evidence.length>0&&(attackSurfaceExternalVantageRecord(service)||evidence.some(attackSurfaceExternalVantageRecord));
 }
 function attackSurfaceReachability(service){
  const state=attackSurfaceNorm(service.state||service.status||service.reachability_state);
