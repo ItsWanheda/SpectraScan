@@ -323,6 +323,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
 
                 self.assertIn("2 of 2 entities", page.locator("#inventoryCount").inner_text())
+                self.assertFalse(page.locator("#advancedFiltersPanel").evaluate("(el) => el.open"))
+                page.locator("#advancedFiltersPanel > summary").click()
                 page.locator("#advancedFilterField").select_option("asset.hostname")
                 page.locator("#advancedFilterOperator").select_option("contains")
                 page.locator("#advancedFilterValue").fill("peer-lab-host")
