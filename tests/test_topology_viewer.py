@@ -66,6 +66,7 @@ class TopologyViewerTests(unittest.TestCase):
         self.assertIn('id="fitView"', html)
         self.assertIn('id="signalToggle"', html)
         self.assertIn('function makePositions', html)
+        self.assertIn('function kv(key,value)', html)
         self.assertIn('function riskForNode', html)
         self.assertIn('stream.addEventListener("traffic"', html)
         self.assertIn('Live traffic', html)

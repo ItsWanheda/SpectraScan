@@ -93,6 +93,7 @@ let selected=null,activeTab="details",showLabels=true,showEdges=true,showZones=t
 const canvas=$("scene"),ctx=canvas.getContext("2d",{alpha:true});
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function confidence(v){return v==null?"Not scored":Math.round(Number(v)*100)+"%";}
+function kv(key,value){return '<div class="kv"><span class="key">'+esc(key)+'</span><span class="value">'+esc(value??"Not supplied")+'</span></div>';}
 function kindName(k){return ({host:"Host",network:"Network",subnet:"Subnet",gateway:"Gateway",interface:"Interface",device:"Device",service:"Service",port:"Port",domain:"Domain",finding:"Finding"})[k]||k;}
 function attrs(n){return n.attributes||{};}
 function deviceType(n){const a=attrs(n),raw=[a.device_type,a.deviceType,a.device_class,a.vendor,a.model,a.os,n.label].filter(Boolean).join(" ").toLowerCase();for(const [key,words] of [["router",["router","gateway"]],["switch",["switch"]],["firewall",["firewall","utm"]],["server",["server","nas","storage"]],["printer",["printer","print"]],["phone",["phone","mobile","smartphone","voip"]],["access_point",["access point","access-point","wireless ap","wifi ap"]],["camera",["camera","cctv"]],["workstation",["desktop","workstation","laptop","pc"]]])if(words.some(w=>raw.includes(w)))return key;return n.kind==="gateway"?"router":n.kind==="device"?"device":n.kind==="host"?"workstation":n.kind;}
