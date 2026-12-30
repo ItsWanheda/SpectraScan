@@ -53,7 +53,7 @@ function digitalTwinMetrics(snapshot,index){
   ["Relationships",snapshot.relationship_count,"Observed in selected snapshot"],
   ["Evidence records",snapshot.evidence_count,"Attached evidence records"],
   ["Entity tracks",temporalTwin.summary.entity_track_count,"Stable IDs across archive"],
-  ["First observed",delta?delta.nodes.added.length:0,"First appearance since prior frame"],
+  ["Added vs prior",delta?delta.nodes.added.length:0,"Present in this frame, absent from the previous frame"],
   ["Changed records",delta?delta.nodes.changed.length+delta.edges.changed.length:0,"Material supplied fields changed"]
  ];
 }
@@ -106,7 +106,8 @@ function digitalTwinRenderSelection(rows,index){
   });
   root.append(inspect);
  }else{
-  root.append(digitalTwinElement("p","muted",row.status+" · last seen in "+String(row.track.last_seen_snapshot_id)+". Absence is not a deletion or availability verdict."));
+  const temporalSpan="Track observations span "+String(row.track.first_seen_snapshot_id)+" through "+String(row.track.last_seen_snapshot_id)+". ";
+  root.append(digitalTwinElement("p","muted",row.status+" · "+temporalSpan+"Absence is not a deletion or availability verdict."));
  }
 }
 function renderDigitalTwin(){
