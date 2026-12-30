@@ -12,6 +12,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 from .history import _graph
 from .models import NetworkGraph, ObservationEvidence, stable_entity_id
+from .threat import _node_values
 
 SECURITY_GRAPH_SCHEMA = "spectrascan-security-relationship-graph"
 SECURITY_GRAPH_VERSION = "1.0.0"
@@ -408,27 +409,43 @@ def build_security_relationship_graph(
         if not isinstance(kind, str) or not isinstance(value, str) or not value:
             unresolved["indicator_matches"] += 1
             continue
+        topology_node = next((item for item in graph.nodes if item.id == entity_id), None) if isinstance(entity_id, str) else None
+        exact_match = (
+            topology_node is not None
+            and row.get("match_type") == "exact_normalized_value"
+            and value in _node_values(topology_node, kind)
+        )
         indicator_id = stable_entity_id("threat_indicator", f"{kind}:{value}")
+        freshness = str(row.get("freshness") or "unknown")
+        status = row.get("classification")
+        current_confirmed = exact_match and freshness == "current" and status == "confirmed_indicator_match"
         if indicator_id not in nodes:
-            evidence = _evidence(row.get("evidence", indicator.get("evidence", [])),
-                                 fallback_source=str(indicator.get("source") or "threat intelligence"),
-                                 fallback_method="exact normalized indicator match",
-                                 fallback_details={"indicator_type": kind, "indicator_value": value, "match_type": row.get("match_type")})
-            add_node(_new_node(indicator_id, "threat_indicator", f"{kind}:{value}",
-                               classification=_classification(row.get("classification"), len(evidence)),
-                               confidence=row.get("confidence", indicator.get("confidence")),
-                               attributes={"indicator_type": kind, "value": value, "source": indicator.get("source"),
-                                           "freshness": row.get("freshness"), "match_type": row.get("match_type")},
-                               evidence=evidence, source_record_id=f"{kind}:{value}"))
-        if isinstance(entity_id, str) and entity_id in nodes and nodes[entity_id]["record_type"] in {"asset", "service"}:
-            freshness = str(row.get("freshness") or "unknown")
-            status = row.get("classification")
-            classification = "observed" if status == "confirmed_indicator_match" and freshness == "current" and row.get("match_type") == "exact_normalized_value" else "inferred"
-            evidence = _evidence(row.get("evidence", indicator.get("evidence", [])),
-                                 fallback_source=str(indicator.get("source") or "threat intelligence"),
-                                 fallback_method="indicator report correlation evidence",
-                                 fallback_details={"entity_id": entity_id, "indicator_type": kind, "indicator_value": value,
-                                                   "freshness": freshness, "match_type": row.get("match_type")})
+            evidence = _evidence(
+                row.get("evidence", indicator.get("evidence", [])),
+                fallback_source=str(indicator.get("source") or "threat intelligence"),
+                fallback_method="indicator supplied by threat intelligence",
+                fallback_details={"indicator_type": kind, "indicator_value": value,
+                                  "claimed_match_type": row.get("match_type"),
+                                  "exact_topology_value_verified": bool(exact_match)},
+            )
+            add_node(_new_node(
+                indicator_id, "threat_indicator", f"{kind}:{value}",
+                classification="observed" if current_confirmed else "inferred",
+                confidence=row.get("confidence", indicator.get("confidence")),
+                attributes={"indicator_type": kind, "value": value, "source": indicator.get("source"),
+                            "freshness": freshness, "claimed_match_type": row.get("match_type"),
+                            "exact_topology_value_verified": bool(exact_match)},
+                evidence=evidence, source_record_id=f"{kind}:{value}",
+            ))
+        if exact_match and entity_id in nodes and nodes[entity_id]["record_type"] in {"asset", "service"}:
+            classification = "observed" if current_confirmed else "inferred"
+            evidence = _evidence(
+                row.get("evidence", indicator.get("evidence", [])),
+                fallback_source=str(indicator.get("source") or "threat intelligence"),
+                fallback_method="indicator report correlation evidence",
+                fallback_details={"entity_id": entity_id, "indicator_type": kind, "indicator_value": value,
+                                  "freshness": freshness, "match_type": row.get("match_type")},
+            )
             evidence.append(ObservationEvidence(
                 "topology snapshot", "independent exact normalized indicator value verification", None,
                 {"entity_id": entity_id, "indicator_type": kind, "indicator_value": value,
@@ -436,9 +453,12 @@ def build_security_relationship_graph(
             ).to_dict())
             add_edge(entity_id, indicator_id, "matched_threat_indicator", classification=classification,
                      confidence=row.get("confidence", indicator.get("confidence")), evidence=evidence,
-                     attributes={"freshness": freshness, "match_type": row.get("match_type"), "indicator_status": status})
+                     attributes={"freshness": freshness, "match_type": row.get("match_type"),
+                                 "indicator_status": status, "exact_topology_value_verified": True})
         else:
             unresolved["indicator_entity_references"] += 1
+            if topology_node is not None and row.get("match_type") == "exact_normalized_value":
+                unresolved["indicator_value_mismatches"] += 1
 
     node_rows = sorted(nodes.values(), key=lambda item: (item["record_type"], item["label"].casefold(), item["id"]))
     edge_rows = sorted(edges.values(), key=lambda item: (item["relationship"], item["source"], item["target"]))
