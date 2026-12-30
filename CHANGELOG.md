@@ -1,3 +1,23 @@
+## [3.0.0] — Network Intelligence & 3D Visualization (development)
+
+> **Status:** Phase A foundation only. This is an in-progress development branch, not a release. The 2.6.0 snapshot and its report schema remain unchanged.
+
+### Added — Phase A
+- Add a separately versioned network-topology schema, `spectrascan-network-topology` 1.0.0.
+- Add canonical node, edge, graph, and observation-evidence models.
+- Add deterministic, type-scoped entity identifiers and deterministic graph serialization.
+- Require evidence provenance for observed nodes and relationships; distinguish inferred and unidentified entities.
+- Validate graph references, duplicate identifiers, confidence bounds, and JSON-compatible metadata.
+- Add topology-model regression tests and data-model documentation.
+
+### Not yet implemented
+- Network discovery and device classification.
+- Topology correlation and inference.
+- 3D scene generation, interactive viewer, and 3D exports.
+- Historical topology comparison and reporting integration.
+
+---
+
 ## [2.6.0] — Bug Bounty Workbench (pre-release snapshot)
 
 > **Status:** This entry documents the 2.6.0 source snapshot on the `2.6.0` branch. It is not an official stable release. Publication remains blocked until implementation review, full regression and cross-platform CI, security/dependency audits, and release metadata validation pass. Update `VERSION` and package metadata together only as part of that validated release.
