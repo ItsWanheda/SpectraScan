@@ -40,3 +40,6 @@ __all__ += [
     "GoEngineError", "GoEngineExecutionError", "GoEngineProtocolError", "GoEngineResult",
     "GoEngineTimeout", "GoEngineUnavailable", "discover_with_go_engine",
 ]
+
+from .security_relationships import (SECURITY_GRAPH_SCHEMA, SECURITY_GRAPH_VERSION, build_security_relationship_graph)
+__all__ += ["SECURITY_GRAPH_SCHEMA", "SECURITY_GRAPH_VERSION", "build_security_relationship_graph"]
