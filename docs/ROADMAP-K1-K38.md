@@ -215,6 +215,23 @@ K19 3D Device Visualization is implemented on `feat/network-intelligence-3.0.0`:
 
 See `docs/device-visualization-k19.md` for model selection, evidence semantics, LOD and lifecycle details.
 
+## K20 execution record (2026-12-30)
+
+K20 Relationship Visualization is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added `relationship-visualization.js` with deterministic, label/attribute-based relationship categories: physical, logical, routing, service, dependency and other/unclassified. Existing relationship labels and attributes remain the only source of classification; unrecognized relationships remain other.
+- Replaced the K18 generic 3D relationship line with category-specific Three.js line batches. Observed relationships render as continuous lines; inferred relationships render as segmented/dashed lines. Batches are grouped by category, evidence class, confidence bucket and interaction state.
+- Added direction arrows only when edge attributes explicitly contain `directed: true` or a recognized directed `directionality`/`direction` value. A source/target pair alone is not treated as proof of direction.
+- Confidence is reflected in line/arrow opacity only when the edge supplies a finite 0–1 confidence value. Missing confidence retains the category's neutral base opacity and is not fabricated.
+- Added a relationship-category selector for all, physical, logical, routing, service, dependency and other relationships. It filters the 3D relationship batches and the 2D fallback without changing topology records.
+- Selecting or hovering a node highlights its connected relationships; selecting or hovering a relationship highlights that relationship. Unrelated relationships are dimmed while an investigation focus is active. Relationship hit-testing remains available through the existing projected canvas interaction path.
+- Added lifecycle-managed shared arrow geometry, batched line buffers, per-group disposal and diagnostics for category counts, directed-edge counts and relationship draw calls. Existing traffic playback remains a separate data layer and is not conflated with topology relationships.
+- Added browser coverage for category classification, explicit directionality, confidence-backed edge rendering, category filtering and the relationship diagnostics. The offline viewer now contains 19 frontend modules.
+
+**Status: implementation committed; K20 remains open until the dedicated Chromium suite and required Linux/Windows regression gates pass.** Relationship categories are presentation groupings inferred from the supplied relationship label/attributes, not new validated network facts. Direction and confidence are displayed only when explicitly represented in edge attributes/fields.
+
+See `docs/relationship-visualization-k20.md` for classification, visual semantics, interaction and lifecycle details.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -237,4 +254,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending.**
+**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending. K20 implementation is committed; its phase gate is pending.**
