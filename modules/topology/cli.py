@@ -43,6 +43,7 @@ def build_parser():
     v.add_argument("--timeout",type=float,default=2.0,help="Per-connection timeout in seconds (0.05–15)")
     v.add_argument("--concurrency",type=int,default=8,help="Maximum concurrent TCP probes (1–32)")
     v.add_argument("--rate",type=float,default=4.0,help="Maximum probe start rate per second (0.1–100)")
+    v.add_argument("--scan-timeout",type=float,default=300.0,help="Total validation deadline in seconds (1–3600)")
     v.add_argument("--no-tls",action="store_true",help="Skip TLS version and certificate checks")
     v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional phase reports")
@@ -62,10 +63,14 @@ def _validate(args):
     for key in ("expected_services","vulnerability_intelligence"):
         if key in config and (not isinstance(config[key],list) or any(not isinstance(x,dict) for x in config[key])): raise ValueError(f"config.{key} must be an array of objects")
     if "asset_criticality" in config and not isinstance(config["asset_criticality"],dict): raise ValueError("config.asset_criticality must be an object")
+    if isinstance(args.scan_timeout,bool) or not 1<=args.scan_timeout<=3600: raise ValueError("--scan-timeout must be between 1 and 3600 seconds")
     cancel=threading.Event()
+    timer=threading.Timer(args.scan_timeout,cancel.set)
+    timer.daemon=True
     previous=signal.getsignal(signal.SIGINT)
     def stop(_sig,_frame): cancel.set()
     signal.signal(signal.SIGINT,stop)
+    timer.start()
     try:
         services=validate_services(targets,ports,auth,timeout=args.timeout,concurrency=args.concurrency,rate=args.rate,tls=not args.no_tls,cancel_event=cancel,expected_services=config.get("expected_services",()))
         paths=config.get("segmentation_paths",[])
@@ -76,8 +81,10 @@ def _validate(args):
         path=export_validation_report(report,args.output,format=fmt,overwrite=args.overwrite)
         print(f"Validation complete: {path}")
         print(f"TCP probes: {len(services)} | open: {sum(x.state=='open' for x in services)} | segmentation violations: {sum(x.violation for x in seg)} | vulnerability leads: {len(report.vulnerabilities)}")
+        if cancel.is_set(): print("Validation stopped by cancellation/deadline; partial evidence was exported.")
         return 0
     finally:
+        timer.cancel()
         signal.signal(signal.SIGINT,previous)
 
 def _workbench(args):
