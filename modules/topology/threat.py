@@ -278,6 +278,24 @@ def analyze_threats(graph,*,indicators=(),observations=(),baseline=None,previous
                     [sid,did],[_flow_evidence(row,"destination classified as non-private")],.45,.25,.7,_importance(src),
                     ["External destination classification","Confirm allow-list, business purpose and destination ownership."],row.timestamp,row.timestamp))
     if previous_graph is not None:
+        old_nodes={n.id:n for n in previous_graph.nodes}
+        old_edges={e.id:e for e in previous_graph.edges}
+        added_nodes=sorted(set(nodes)-set(old_nodes))
+        removed_nodes=sorted(set(old_nodes)-set(nodes))
+        added_edges=sorted({e.id for e in graph.edges}-set(old_edges))
+        removed_edges=sorted(set(old_edges)-{e.id for e in graph.edges})
+        if added_nodes or removed_nodes or added_edges or removed_edges:
+            changed_entities=added_nodes[:100]+removed_nodes[:100]
+            findings.append(_finding("historical_topology_change","Historical topology change detected",
+                "The current snapshot differs from the supplied prior topology. Added or missing records require validation; absence does not prove an asset was removed or disabled.",
+                changed_entities,
+                [{"source":"Phase E topology comparison","method":"snapshot entity and relationship set difference",
+                  "added_nodes":added_nodes[:100],"removed_nodes":removed_nodes[:100],
+                  "added_edges":added_edges[:100],"removed_edges":removed_edges[:100]}],
+                .7,.6,.45,max((_importance(nodes.get(x) or old_nodes.get(x)) for x in changed_entities),default=.35),
+                [f"Added nodes: {len(added_nodes)}",f"Missing nodes: {len(removed_nodes)}",
+                 f"Added relationships: {len(added_edges)}",f"Missing relationships: {len(removed_edges)}",
+                 "Snapshot differences are not proof of an outage or compromise."]))
         previous={(n.label,n.attributes.get("port"),n.attributes.get("transport","tcp")) for n in previous_graph.nodes if n.kind in {"service","port"}}
         for node in graph.nodes:
             key=(node.label,node.attributes.get("port"),node.attributes.get("transport","tcp"))
@@ -306,6 +324,18 @@ def analyze_threats(graph,*,indicators=(),observations=(),baseline=None,previous
                 entities,[{"source":phase,"method":"correlated prior-phase finding","finding":dict(item)}],
                 item.get("confidence",.5),.55,.55,max((_importance(nodes.get(x)) for x in entities),default=.35),
                 [f"Source: {phase}","Prior-phase context is not independent confirmation."]))
+        if phase=="phase_f_investigation":
+            correlated_ids={entity for finding in findings for entity in finding.entities}
+            for path in payload.get("attack_paths",[]):
+                if not isinstance(path,Mapping): continue
+                path_nodes=[x for x in path.get("nodes",[]) if isinstance(x,str)]
+                if not set(path_nodes).intersection(correlated_ids): continue
+                findings.append(_finding("correlated_attack_path","Threat lead intersects an analyzed attack path",
+                    "An affected asset also appears in a Phase F attack-path analysis. This is a prioritization relationship, not proof that the path is exploitable or traversed.",
+                    path_nodes,[{"source":"phase_f_investigation","method":"attack-path entity overlap","attack_path":dict(path)}],
+                    path.get("confidence",.5),.65,.85,
+                    max((_importance(nodes.get(x)) for x in path_nodes),default=.35),
+                    ["Asset overlap with Phase F attack-path analysis","Attack paths may contain inferred relationships."]))
     merged={}
     for item in findings:
         if item.id not in merged: merged[item.id]=item
