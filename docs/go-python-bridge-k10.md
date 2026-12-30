@@ -155,4 +155,11 @@ python -m pytest -q tests/test_go_engine_bridge.py tests/test_topology_discovery
 
 To run the real executable integration case, build the Go binary and set `SPECTRASCAN_GO_ENGINE` to its absolute path. The test starts a TCP listener on loopback, authorizes only that loopback host, and verifies that the Python adapter receives the real Go result. It does not scan public or third-party targets.
 
-K10 is not closed until the bridge tests, the real loopback integration test, existing Python regressions, and Linux/Windows CI gates pass.
+## K10 validation result
+
+K10 passed its integration phase gate on December 30, 2026:
+
+- [Controlled Discovery and Go/Python Bridge workflow](https://github.com/ItsWanheda/SpectraScan/actions/runs/52803178588): all four jobs succeeded (Python 3.10 and 3.12 on Ubuntu and Windows). The run built the native Go binary per OS and executed the real loopback integration test plus bridge, CLI, history and existing topology/scan-engine regression suites.
+- [Go Engine workflow](https://github.com/ItsWanheda/SpectraScan/actions/runs/52802405769): Ubuntu and Windows unit tests/static analysis succeeded. macOS remained queued and is non-blocking under the project gate.
+
+K10 is closed. Its documented limits remain: no Go-owned persistence, no live per-probe stream, and no claim of full Nmap parity. Python remains the authority for application state and downstream workflows.
