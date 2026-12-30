@@ -49,6 +49,7 @@ def build_parser():
     v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
     d=sub.add_parser("discover",help="Discover an explicitly scoped network and publish live workbench events")
     d.add_argument("--scope",action="append",required=True,help="Authorized IP/CIDR scope; repeatable")
+    d.add_argument("--authorization",required=True,help="Authorization JSON covering every requested address and a non-expired approval")
     d.add_argument("--profile",choices=("quiet","balanced","fast"),default="balanced",
                    help="Validated discovery profile; explicit options below override profile values")
     d.add_argument("--ports",help="TCP ports to probe; defaults to the selected profile")
@@ -261,8 +262,17 @@ def _archive(args):
 def _discover(args):
     from .discovery import build_topology, discover_hosts, discover_local, merge_discovery_results
     from .event_stream import DiscoveryEventHub, DiscoveryEventServer
+    from .phase_j import AuthorizationScope
+    from .discovery import normalize_scope
     from .scan_engine import PROFILES
     profile = PROFILES[getattr(args, "profile", "balanced")]
+    authorization = AuthorizationScope.load(args.authorization)
+    normalized_scope = normalize_scope(args.scope, max_targets=profile.max_targets)
+    for scope_value in normalized_scope:
+        network = __import__("ipaddress").ip_network(scope_value)
+        addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
+        for address in addresses:
+            authorization.check(str(address))
     ports = _ports(args.ports) if getattr(args, "ports", None) else profile.ports
     timeout_arg = getattr(args, "timeout", None)
     concurrency_arg = getattr(args, "concurrency", None)
@@ -290,7 +300,7 @@ def _discover(args):
         print(f"Open this workbench while discovery runs: {workbench_path}")
     async def run():
         local = discover_local()
-        active = await discover_hosts(args.scope, ports=ports, timeout=timeout,
+        active = await discover_hosts(normalized_scope, ports=ports, timeout=timeout,
                                       concurrency=concurrency, min_concurrency=min_concurrency,
                                       max_targets=max_targets, scan_timeout=scan_timeout,
                                       rate_per_second=rate_per_second,
