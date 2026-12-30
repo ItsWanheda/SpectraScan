@@ -521,6 +521,7 @@ async def run_bounded(
                     latency_seconds=elapsed / max(1, len(batch)),
                     failures=batch_failures, completed=len(batch),
                 )
+            save_checkpoint()
         save_checkpoint()
         if exhausted:
             raise RuntimeError(f"{len(exhausted)} target probes failed after three attempts")
@@ -529,6 +530,106 @@ async def run_bounded(
         raise
     return tuple(results)
 
+
+
+
+class PersistentScheduleState:
+    """Atomic restart-safe schedule state."""
+    MAX_BYTES = 4096
+
+    def __init__(self, path: os.PathLike[str] | str) -> None:
+        self.path = Path(path)
+
+    def load(self, interval_seconds: int) -> RecurringSchedule:
+        if self.path.is_symlink():
+            raise ValueError("schedule state must not be a symlink")
+        if not self.path.exists():
+            return RecurringSchedule(interval_seconds)
+        raw = self.path.read_bytes()
+        if len(raw) > self.MAX_BYTES:
+            raise ValueError("schedule state exceeds size limit")
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("schedule state is not valid UTF-8 JSON") from exc
+        if not isinstance(value, dict) or value.get("version") != 1:
+            raise ValueError("unsupported schedule state")
+        if value.get("interval_seconds") != interval_seconds:
+            raise ValueError("configured interval does not match persisted schedule")
+        return RecurringSchedule(interval_seconds, next_run_at=_finite(
+            value.get("next_run_at"), "next_run_at", 0.0, 1e12))
+
+    def save(self, schedule: RecurringSchedule) -> None:
+        payload = json.dumps({"version": 1, "interval_seconds": schedule.interval_seconds,
+                              "next_run_at": schedule.next_run_at},
+                             sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.is_symlink():
+            raise ValueError("schedule state must not be a symlink")
+        fd, temporary = tempfile.mkstemp(prefix=".schedule-state-", dir=self.path.parent)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+
+class PersistentRecurringSnapshotCollector:
+    """Restart-safe recurring snapshot service with process-exclusive ownership."""
+    def __init__(self, store: Any, state: PersistentScheduleState,
+                 schedule: RecurringSchedule, collect: Callable[[], Awaitable[Any]]) -> None:
+        from .history import SnapshotStore
+        if not isinstance(store, SnapshotStore) or not isinstance(state, PersistentScheduleState):
+            raise ValueError("persistent collector requires SnapshotStore and PersistentScheduleState")
+        if not isinstance(schedule, RecurringSchedule) or not callable(collect):
+            raise ValueError("persistent collector requires a schedule and async collect callback")
+        self.store, self.state, self.schedule, self.collect = store, state, schedule, collect
+        self.lock_path = state.path.with_suffix(state.path.suffix + ".lock")
+
+    async def run_forever(self, cancellation: Optional[CancellationToken] = None) -> tuple[Path, ...]:
+        token = cancellation or CancellationToken()
+        archived: list[Path] = []
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            try:
+                owner_pid = int(self.lock_path.read_text(encoding="ascii").strip())
+                os.kill(owner_pid, 0)
+            except (ValueError, OSError, ProcessLookupError):
+                with contextlib.suppress(FileNotFoundError):
+                    self.lock_path.unlink()
+                try:
+                    fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError as exc:
+                    raise RuntimeError("another recurring collector owns the schedule lock") from exc
+            else:
+                raise RuntimeError("another recurring collector owns the schedule lock")
+        try:
+            with os.fdopen(fd, "w", encoding="ascii") as lock:
+                lock.write(str(os.getpid()))
+                lock.flush()
+            self.state.save(self.schedule)
+            while not token.cancelled:
+                now = time.time()
+                if self.schedule.due(now):
+                    token.raise_if_cancelled()
+                    # Persist the claim before collection: a crash cannot replay
+                    # the same interval and silently create duplicate snapshots.
+                    self.schedule.advance(now)
+                    self.state.save(self.schedule)
+                    snapshot = await self.collect()
+                    archived.append(self.store.save(snapshot))
+                    continue
+                await asyncio.sleep(min(1.0, max(0.05, self.schedule.next_run_at - now)))
+            return tuple(archived)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                self.lock_path.unlink()
 
 
 class RecurringSnapshotCollector:
