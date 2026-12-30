@@ -31,6 +31,17 @@ class TopologyViewerTests(unittest.TestCase):
         return NetworkGraph("phase-d-fixture", (host, service), (edge,),
                             {"intelligence_version": "1.0.0"})
 
+    def test_workbench_exposes_structured_layout_and_signal_controls(self):
+        html = render_topology_html(self.graph())
+        self.assertIn('id="layoutMode"', html)
+        self.assertIn('Layered layout', html)
+        self.assertIn('Radial layout', html)
+        self.assertIn('id="fitView"', html)
+        self.assertIn('id="signalToggle"', html)
+        self.assertIn('function makePositions', html)
+        self.assertIn('classification==="observed"', html)
+        self.assertIn('function animateSignals', html)
+
     def test_renders_self_contained_offline_html(self):
         html = render_topology_html(self.graph())
         self.assertIn("Network investigation workbench", html)
