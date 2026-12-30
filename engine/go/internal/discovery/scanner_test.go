@@ -55,7 +55,12 @@ func TestScannerProducesEvidenceBackedResultsAndCanonicalTopology(t *testing.T){
 	if statuses["192.0.2.3"]!="responsive"{t.Fatalf("TCP refusal should prove response, status=%s",statuses["192.0.2.3"])}
 	if statuses["192.0.2.5"]!="no_response_observed"{t.Fatalf("timeout became %s",statuses["192.0.2.5"])}
 	if len(report.Topology.Nodes)!=4{t.Fatalf("topology nodes=%d, want 4",len(report.Topology.Nodes))}
-	for _,node:=range report.Topology.Nodes{if node.Classification!="observed"||len(node.Evidence)==0{t.Fatalf("node lacks provenance: %+v",node)}}
+	for _,node:=range report.Topology.Nodes{
+  if node.Classification!="observed"||len(node.Evidence)==0{t.Fatalf("node lacks provenance: %+v",node)}
+  profile,ok:=node.Attributes["device_profile"].(DeviceProfile)
+  if !ok||profile.SchemaVersion!="1.0.0"||profile.Classification!="inferred"{t.Fatalf("topology node lacks K4 profile: %#v",node.Attributes["device_profile"])}
+ }
+ for _,target:=range report.Targets{if target.DeviceProfile.SchemaVersion!="1.0.0"||target.DeviceProfile.DeviceType!="unknown"{t.Fatalf("unexpected conservative profile for fixture: %#v",target.DeviceProfile)}}
 	var cacheOnly HostResult
 	for _,item:=range report.Targets{if item.Address=="192.0.2.2"{cacheOnly=item}}
 	if len(cacheOnly.Evidence)==0||cacheOnly.Evidence[0].Source!="operating_system_neighbor_table"{t.Fatalf("neighbor evidence missing: %+v",cacheOnly.Evidence)}
