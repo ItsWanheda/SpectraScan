@@ -411,6 +411,13 @@ class AgentAuthenticator:
             self._nonces[agent_id] = set(tuple(seen)[-5000:])
         return True
 
+    def supports(self, agent_id: str, capability: str) -> bool:
+        """Return whether a registered, unexpired agent has a named capability."""
+        if not isinstance(agent_id, str) or not isinstance(capability, str):
+            return False
+        agent = self._agents.get(agent_id)
+        return bool(agent and agent.expires_at > self._clock() and capability in agent.capabilities)
+
     def authorize_scope(self, agent_id: str, requested: Iterable[str]) -> tuple[str, ...]:
         if not isinstance(agent_id, str):
             raise PermissionError("agent ID must be a string")
