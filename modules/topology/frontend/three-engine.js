@@ -1,6 +1,6 @@
 // K19 evidence-aware device models on the K18 Three.js scene foundation.
 function createThreeEngine({document,window,lifecycle,overlay,deviceModels,inferDeviceType}){
- const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},reason:""};
+ const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},modelEvidence:{explicit:0,heuristic:0,unidentified:0},reason:""};
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
  let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
@@ -55,10 +55,10 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
   const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,inferDeviceType:unused}=input;
-  const items=[],positions=new Map(),byId=new Map(nodes.map(node=>[node.id,node])),modelCounts={};let devices=0,high=0,medium=0,low=0;
+  const items=[],positions=new Map(),byId=new Map(nodes.map(node=>[node.id,node])),modelCounts={},modelEvidence={explicit:0,heuristic:0,unidentified:0};let devices=0,high=0,medium=0,low=0;
   for(let i=0;i<nodes.length;i++){
    const node=nodes[i];if(!visibleNode(node))continue;const point=points[i]||{x:0,y:0,z:0};positions.set(node.id,point);
-   const info=modelInfo(node),lod=isDevice(node)?lodFor(point,zoom):0;items.push({node,point,info,lod});if(isDevice(node)){devices++;modelCounts[info.type]=(modelCounts[info.type]||0)+1;if(lod===2)high++;else if(lod===1)medium++;else low++;}
+   const info=modelInfo(node),lod=isDevice(node)?lodFor(point,zoom):0;items.push({node,point,info,lod});if(isDevice(node)){devices++;modelCounts[info.type]=(modelCounts[info.type]||0)+1;modelEvidence[info.evidence]=(modelEvidence[info.evidence]||0)+1;if(lod===2)high++;else if(lod===1)medium++;else low++;}
   }
   const key=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");if(key!==lastNodeKey)rebuild(items);
   for(const batch of batches.values()){
@@ -80,7 +80,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   }
   const attribute=edgeGeometry.getAttribute("position");if(required)attribute.array.set(lineValues);attribute.needsUpdate=true;edgeGeometry.setDrawRange(0,required/3);edgeGeometry.computeBoundingSphere();
   root.rotation.set(rotationX,rotationY,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale;camera.position.set(px,py,12/Math.max(.35,zoom));camera.lookAt(px,py,0);
-  renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=lineValues.length/6;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;
+  renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=lineValues.length/6;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;
  }
  function dispose(){if(disposed)return;disposed=true;clearBatches();if(nodeGeometry)nodeGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
  init();lifecycle.defer(dispose);return Object.freeze({resize,render,dispose,getStatus:()=>Object.freeze({...state,lod:Object.freeze({...state.lod})})});
