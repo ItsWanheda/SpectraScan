@@ -235,7 +235,14 @@ class AgentCoordinator:
                     response = {"kind": "accepted", "task_id": task_id}
                 else:
                     raise ValueError("unsupported agent message kind")
-            await _write_frame(writer, _envelope(agent_id, self.authenticator._agents[agent_id].secret, response))
+            response_timestamp = int(time.time())
+            response_nonce = secrets.token_urlsafe(24)
+            await _write_frame(writer, {
+                "agent_id": agent_id, "timestamp": response_timestamp,
+                "nonce": response_nonce, "payload": response,
+                "signature": self.authenticator.sign(
+                    agent_id, response_timestamp, response_nonce, response),
+            })
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, UnicodeError, json.JSONDecodeError,
                 ValueError, PermissionError, KeyError, TypeError):
             if isinstance(agent_id, str) and agent_id in self._health:
