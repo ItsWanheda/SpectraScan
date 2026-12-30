@@ -1,6 +1,6 @@
 """Deterministic secure builder for offline frontend modules."""
 from __future__ import annotations
-import json,re,stat
+import json,os,re,stat
 from pathlib import Path
 from typing import Any
 FRONTEND_DIR=Path(__file__).resolve().parent
@@ -18,7 +18,7 @@ def _read_regular_file(path:Path,limit:int,label:str)->bytes:
         if not stat.S_ISREG(before.st_mode):raise FrontendBuildError(f"{label} must be a regular file")
         if before.st_size>limit:raise FrontendBuildError(f"{label} exceeds its {limit}-byte limit")
         with path.open("rb") as handle:
-            after=stat.fstat(handle.fileno())
+            after=os.fstat(handle.fileno())
             if not stat.S_ISREG(after.st_mode) or (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino):raise FrontendBuildError(f"{label} changed while being opened")
             data=handle.read(limit+1)
         if len(data)>limit:raise FrontendBuildError(f"{label} exceeds its {limit}-byte limit")
