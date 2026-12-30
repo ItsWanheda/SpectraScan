@@ -73,11 +73,17 @@
       ]
     },
     {
+      "id": "layout-engine",
+      "path": "layout-engine.js",
+      "depends_on": []
+    },
+    {
       "id": "topology",
       "path": "topology.js",
       "depends_on": [
         "bootstrap",
-        "three-engine"
+        "three-engine",
+        "layout-engine"
       ]
     },
     {
