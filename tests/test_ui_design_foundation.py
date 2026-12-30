@@ -52,7 +52,8 @@ class UIDesignFoundationTests(unittest.TestCase):
                                      "history_snapshots":[{"topology":graph.to_dict()},
                                                           {"topology":latest}]})
         self.assertIn('class="pill historical">Historical snapshot</span>', html)
-        self.assertIn('class="pill observed">Latest snapshot</span>', html)
+        self.assertIn('class="pill current">Latest snapshot</span>', html)
+        self.assertIn(".pill.current", html)
 
 
 if __name__ == "__main__":

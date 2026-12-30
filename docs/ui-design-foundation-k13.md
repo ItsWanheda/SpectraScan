@@ -38,7 +38,7 @@ The default type stack is system-first with Inter as an optional installed font;
 | Historical | Muted neutral, dotted outline and hollow marker | A record belongs to an earlier snapshot or temporal comparison. |
 | Unidentified | Neutral, dotted outline and hollow square marker | Entity identity/type is unresolved. |
 
-The current topology model accepts node classifications `observed`, `inferred`, and `unidentified`, and edge classifications `observed` and `inferred`. K13 does not extend those data contracts or relabel records. The `validated` treatment is a reserved presentation token only; code must not assign it unless a future schema and producing subsystem explicitly provide that state. Historical is temporal context, not a confidence level. A removed item means it was absent from a newer observation, not that it was deleted or offline.
+The current topology model accepts node classifications `observed`, `inferred`, and `unidentified`, and edge classifications `observed` and `inferred`. K13 does not extend those data contracts or relabel records. The `validated` treatment is a reserved presentation token only; code must not assign it unless a future schema and producing subsystem explicitly provide that state. Historical is temporal context, not a confidence level. The neutral `current` badge marks the newest loaded snapshot and is not an evidence classification. A removed item means it was absent from a newer observation, not that it was deleted or offline.
 
 Color is never the only state cue: badges retain readable text and pair state color with distinct border/marker shapes. Canvas entity/evidence colors resolve from the same CSS token source used by HTML components.
 
