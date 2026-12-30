@@ -160,6 +160,16 @@
       ]
     },
     {
+      "id": "history-timeline",
+      "path": "history-timeline.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "attack-paths"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -184,7 +194,8 @@
         "commands",
         "advanced-filters",
         "attack-surface",
-        "attack-paths"
+        "attack-paths",
+        "history-timeline"
       ]
     }
   ]
