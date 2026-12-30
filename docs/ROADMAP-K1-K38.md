@@ -176,6 +176,15 @@ K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef
 
 **K17 implementation is committed; CI validation is pending.**
 
+## Advanced filtering early delivery (requested as K18, 2026-12-30)
+
+- Implemented the requested advanced-filtering work package in modules/topology/frontend/advanced-filters.js, with AND/OR conditions across assets, services, findings and relationships; field/operator validation; removable filter chips; live matching/total summaries; and bounded local saved presets.
+- Applied active conditions to the inventory, 3D relationship rendering, finding review, linked service exposure, dashboard metrics/evidence activity and K17 global search. Live updates and snapshot changes refresh the summaries.
+- No missing status, OS, exposure, evidence state or relationship direction is inferred. Filters inspect only supplied workbench fields and do not initiate network activity.
+- Added responsive filter-builder controls, preset management and Chromium/architecture regression coverage. Details: docs/advanced-filtering-investigation-views.md.
+- **Canonical milestone note:** The canonical table above still defines K18 as Three.js Engine and K34 as UI Advanced Features. This is an early delivery of advanced-filtering capability from the K34 scope, requested in this conversation under the K18 label. It does not rename or close canonical K18 or K34.
+- **Status: implementation committed; CI validation pending.**
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
