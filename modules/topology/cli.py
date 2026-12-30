@@ -295,7 +295,9 @@ def _discover(args):
                               RateLimiter, run_bounded)
     profile = PROFILES[getattr(args, "profile", "balanced")]
     authorization = AuthorizationScope.load(args.authorization)
-    normalized_scope = normalize_scope(args.scope, max_targets=profile.max_targets)
+    max_targets_arg = getattr(args, "max_targets", None)
+    scope_limit = profile.max_targets if max_targets_arg is None else max_targets_arg
+    normalized_scope = normalize_scope(args.scope, max_targets=scope_limit)
     for scope_value in normalized_scope:
         network = ipaddress.ip_network(scope_value)
         addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
@@ -305,7 +307,6 @@ def _discover(args):
     timeout_arg = getattr(args, "timeout", None)
     concurrency_arg = getattr(args, "concurrency", None)
     min_concurrency_arg = getattr(args, "min_concurrency", None)
-    max_targets_arg = getattr(args, "max_targets", None)
     scan_timeout_arg = getattr(args, "scan_timeout", None)
     rate_arg = getattr(args, "rate", None)
     timeout = profile.connect_timeout if timeout_arg is None else timeout_arg
@@ -328,6 +329,8 @@ def _discover(args):
         print(f"Open this workbench while discovery runs: {workbench_path}")
     if getattr(args, "resume", False) and not getattr(args, "checkpoint", None):
         raise ValueError("--resume requires --checkpoint")
+    if getattr(args, "checkpoint", None) and Path(args.checkpoint).exists() and not getattr(args, "resume", False):
+        raise FileExistsError("checkpoint already exists; use --resume or choose a new checkpoint path")
     if getattr(args, "resume", False) and not Path(args.checkpoint).is_file():
         raise FileNotFoundError("resume checkpoint does not exist")
     selected_profile = ScanProfile(
@@ -580,6 +583,9 @@ def main(argv=None):
         if args.command=="schedule": return _schedule(args)
         if args.command=="archive": return _archive(args)
         return _workbench(args)
+    except KeyboardInterrupt:
+        print("operation interrupted; any completed discovery batches were checkpointed", file=sys.stderr)
+        return 130
     except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
         print(f"error: {exc}",file=sys.stderr)
         return 2
