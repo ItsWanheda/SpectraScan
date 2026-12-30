@@ -459,6 +459,7 @@ async def discover_hosts(
     timeout: float = 0.6,
     concurrency: int = 128,
     max_targets: int = MAX_DISCOVERY_TARGETS,
+    scan_timeout: float = 120.0,
 ) -> DiscoveryResult:
     """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
 
@@ -474,6 +475,11 @@ async def discover_hosts(
         raise ValueError("timeout must be between 0.05 and 10 seconds")
     if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 512:
         raise ValueError("concurrency must be an integer between 1 and 512")
+    if isinstance(scan_timeout, bool) or not isinstance(scan_timeout, (int, float)):
+        raise ValueError("scan_timeout must be a finite number between 1 and 3600 seconds")
+    scan_timeout = float(scan_timeout)
+    if not math.isfinite(scan_timeout) or not 1.0 <= scan_timeout <= 3600.0:
+        raise ValueError("scan_timeout must be between 1 and 3600 seconds")
     try:
         selected_ports = tuple(sorted(set(ports)))
     except TypeError as exc:
@@ -534,7 +540,10 @@ async def discover_hosts(
             0.98 if responsive else 0.25, evidence=(evidence,), open_ports=tuple(open_ports),
         )
 
-    observations = await asyncio.gather(*(probe(address) for address in addresses))
+    observations = await asyncio.wait_for(
+        asyncio.gather(*(probe(address) for address in addresses)),
+        timeout=scan_timeout,
+    )
     observations.sort(key=lambda item: (ipaddress.ip_address(item.address).version,
                                         int(ipaddress.ip_address(item.address))))
     return DiscoveryResult(observations=tuple(observations), started_at=started,
