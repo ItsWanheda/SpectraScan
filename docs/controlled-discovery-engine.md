@@ -97,6 +97,7 @@ Example, restricted to an explicitly authorized test subnet:
 
 ```powershell
 py -m uv run python -m modules.topology.cli discover `
+  --authorization .\\reports\\approved-scope.json `
   --scope 192.0.2.0/24 `
   --profile quiet `
   --rate 20 `
