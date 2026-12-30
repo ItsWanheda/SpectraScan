@@ -130,7 +130,7 @@ class DiscoveryObservation:
 
     def __post_init__(self) -> None:
         _ip(self.address)
-        if self.status not in {"responsive", "unresponsive", "unresolved", "unknown"}:
+        if not isinstance(self.status, str) or self.status not in {"responsive", "unresponsive", "unresolved", "unknown"}:
             raise ValueError("unsupported discovery status")
         _text(self.method, "discovery method", 120)
         if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)):
