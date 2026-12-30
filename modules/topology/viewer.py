@@ -80,7 +80,7 @@ const DATA=__TOPOLOGY_DATA__;
 const $=id=>document.getElementById(id);
 const COLORS={host:"#62d8ef",network:"#62d8ef",subnet:"#62d8ef",gateway:"#f2bd66",interface:"#8eb9d9",device:"#b99aff",service:"#64d6a0",port:"#64d6a0",domain:"#91a9ff",finding:"#ff6e79",unknown:"#9aa8b8"};
 const GLYPHS={host:"H",network:"N",subnet:"S",gateway:"G",interface:"I",device:"D",service:"⌘",port:"P",domain:"◎",finding:"!",unknown:"?"};
-const nodes=DATA.topology.nodes||[],edges=DATA.topology.edges||[],findings=DATA.findings||[],services=DATA.services||[],phaseReports=DATA.phase_reports||[],trafficFlows=DATA.traffic_flows||[],history=DATA.history||{},discoveryStatus=DATA.discovery_status||{};
+const nodes=DATA.topology.nodes||[],edges=DATA.topology.edges||[],findings=DATA.findings||[],services=DATA.services||[],phaseReports=DATA.phase_reports||[],trafficFlows=DATA.traffic_flows||[],history=DATA.history||{},discoveryStatus=DATA.discovery_status||{};\nconst removedHistory=history.removed_nodes||history.removed||[];
 const nodeById=new Map(nodes.map(n=>[n.id,n])),adj=new Map(nodes.map(n=>[n.id,[]])),hasObservedSignals=edges.some(e=>e.classification==="observed");
 for(const e of edges){if(adj.has(e.source))adj.get(e.source).push({edge:e,other:e.target});if(adj.has(e.target))adj.get(e.target).push({edge:e,other:e.source});}
 let selected=null,activeTab="details",showLabels=true,showEdges=true,showZones=true,signalsEnabled=true,pathSource=null,pathTarget=null,investigationPath=[],rotationX=-.28,rotationY=.48,zoom=1,panX=0,panY=0,drag=null,hovered=null,points=[],projected=[],lastSize=[0,0];
