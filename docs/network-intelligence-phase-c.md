@@ -43,14 +43,14 @@ print(report.to_dict())
 
 ## Service evidence boundaries
 
-Phase B's TCP-connect observations establish reachability of a port, not the application protocol or version. Version extraction is only attempted from a separately supplied `ServiceObservation.banner`; Phase C does not perform banner grabbing. Vendor hints are optional caller-supplied values; a small deterministic OUI hint table can derive a tentative vendor from caller-supplied MAC mappings. MAC/OUI-derived vendors remain hints, not verified asset ownership or device identity. Explicit service dependencies are accepted only when both endpoint services exist in supplied service observations; their observed/inferred classification and evidence are retained.
+Phase B's TCP-connect observations establish reachability of a port, not the application protocol or version. Version extraction is only attempted from a separately supplied `ServiceObservation.banner`; Phase C does not perform banner grabbing. Vendor hints are optional caller-supplied values; a small deterministic OUI hint table can derive a tentative vendor from caller-supplied MAC mappings. MAC/OUI-derived vendors remain hints, not verified asset ownership or device identity. Explicit service dependencies are accepted only when both endpoint services exist in supplied service observations; their TCP/UDP transport, observed/inferred classification and evidence are retained.
 
 ## Relationship semantics
 
 - `provides_service`: observed service association when the caller supplies a service observation.
 - `fingerprinted_as`: inferred device classification.
 - `shares_default_gateway`: inferred correlation based on known subnet membership and a local default route; not a measured forwarding path.
-- `depends_on_service`: explicitly supplied service dependency, with observed/inferred status and evidence.
+- `depends_on_service`: explicitly supplied TCP/UDP service dependency, with observed/inferred status and evidence.
 - `overlapping_subnets`: finding describing overlapping CIDR ranges, not automatically a routing fault.
 
 Every finding includes a stable ID, severity, confidence, related entity IDs, and evidence. Observed and inferred graph edges remain distinct.
