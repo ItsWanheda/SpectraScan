@@ -19,7 +19,7 @@ function filterValue(category,field,item){
   return values[key];
  }
  if(category==="finding"){
-  const values={severity:item?.severity,type:item?.finding_type??item?.type??item?.category,confidence:item?.confidence==null?undefined:(Number(item.confidence)<=1?Number(item.confidence)*100:Number(item.confidence)),evidence_status:evidence.length?"with_evidence":"without_evidence"};
+  const values={severity:item?.severity,type:item?.finding_type??item?.type??item?.category,confidence:item?.confidence==null?undefined:(Number(item.confidence)<=1?Number(item.confidence)*100:Number(item.confidence)),evidence_status:Array.isArray(item?.evidence)?(evidence.length?"with_evidence":"without_evidence"):undefined};
   return values[key];
  }
  if(category==="relationship"){
@@ -73,7 +73,7 @@ function renderAdvancedFilters(){
   chip.append(label,remove);chips.append(chip);
  });
  const counts=advancedFilterCounts();
- summary.textContent=advancedFilterConditions.length+" conditions · "+advancedFilterLogic.toUpperCase()+" · Assets "+counts.filtered.assets+"/"+counts.total.assets+" · Relationships "+counts.filtered.relationships+"/"+counts.total.relationships+" · Services "+counts.filtered.services+"/"+counts.total.services+" · Findings "+counts.filtered.findings+"/"+counts.total.findings;
+ const describe=(label,matching,total)=>label+" "+matching+" matching / "+(total-matching)+" excluded / "+total+" total";\n summary.textContent=advancedFilterConditions.length+" conditions · "+advancedFilterLogic.toUpperCase()+" · "+[describe("Assets",counts.filtered.assets,counts.total.assets),describe("Relationships",counts.filtered.relationships,counts.total.relationships),describe("Services",counts.filtered.services,counts.total.services),describe("Findings",counts.filtered.findings,counts.total.findings)].join(" · ");
  const current=preset.value;preset.replaceChildren(new Option("Saved presets",""));
  for(const item of advancedFilterPresets)preset.add(new Option(item.name,item.id));
  if(advancedFilterPresets.some(item=>item.id===current))preset.value=current;
