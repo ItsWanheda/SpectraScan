@@ -525,6 +525,28 @@ async def discover_hosts(
                            completed_at=time.time())
 
 
+def merge_discovery_results(*results: DiscoveryResult) -> DiscoveryResult:
+    """Merge local and active discovery facts without discarding provenance."""
+    if any(not isinstance(result, DiscoveryResult) for result in results):
+        raise ValueError("all inputs must be DiscoveryResult values")
+    interfaces = {item.name: item for result in results for item in result.interfaces}
+    gateways = {(item.gateway, item.family, item.interface): item
+                for result in results for item in result.gateways}
+    networks = {network for result in results for network in result.networks}
+    observations = {(item.address, item.method): item
+                    for result in results for item in result.observations}
+    errors = tuple(error for result in results for error in result.errors)
+    starts = [result.started_at for result in results if result.started_at > 0]
+    ends = [result.completed_at for result in results if result.completed_at > 0]
+    return DiscoveryResult(
+        tuple(sorted(interfaces.values(), key=lambda item: item.name.casefold())),
+        tuple(sorted(gateways.values(), key=lambda item: (item.family, item.gateway))),
+        tuple(sorted(networks)),
+        tuple(sorted(observations.values(), key=lambda item: (item.address, item.method))),
+        errors, min(starts) if starts else 0.0, max(ends) if ends else 0.0,
+    )
+
+
 def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph:
     """Convert discovery facts into canonical evidence-backed topology entities."""
     nodes: dict[str, NetworkNode] = {}
@@ -586,6 +608,27 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             edge_id = stable_entity_id("deviceof", f"{host_id}:{device_id}")
             edges[edge_id] = NetworkEdge(edge_id, host_id, device_id, "classified_as",
                                          classification="inferred", confidence=score)
+        address = _ip(observation.address)
+        for network_value in result.networks:
+            try:
+                network = ipaddress.ip_network(network_value, strict=False)
+            except ValueError:
+                continue
+            if address.version != network.version or address not in network:
+                continue
+            membership_evidence = ObservationEvidence(
+                "network address calculation", "CIDR membership",
+                details={"address": str(address), "network": str(network)},
+            )
+            subnet_id = add_node("subnet", str(network), str(network), membership_evidence,
+                                 {"ip_version": network.version, "prefix_length": network.prefixlen},
+                                 0.99, classification="inferred")
+            edge_id = stable_entity_id("member", f"{host_id}:{subnet_id}")
+            edges[edge_id] = NetworkEdge(
+                edge_id, host_id, subnet_id, "member_of",
+                classification="inferred", confidence=0.99,
+                evidence=(membership_evidence,),
+            )
     return NetworkGraph(snapshot_id, tuple(nodes.values()), tuple(edges.values()),
                         {"discovery_errors": list(result.errors), "network_count": len(result.networks),
                          "discovery_started_at": result.started_at,
@@ -615,5 +658,5 @@ __all__ = [
     "MAX_DISCOVERY_TARGETS", "InterfaceAddress", "NetworkInterface", "GatewayRoute",
     "DiscoveryObservation", "DiscoveryResult", "classify_device", "parse_linux_ipv4_routes",
     "parse_linux_ipv6_routes", "derive_networks", "normalize_scope", "resolve_host_addresses",
-    "collect_interfaces", "collect_gateways", "build_topology", "discover_local", "discover_hosts",
+    "collect_interfaces", "collect_gateways", "build_topology", "discover_local", "discover_hosts", "merge_discovery_results",
 ]
