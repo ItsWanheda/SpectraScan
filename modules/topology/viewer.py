@@ -198,6 +198,24 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 .command-footer{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding-top:12px;margin-top:8px;border-top:1px solid var(--ss-color-border);color:var(--ss-color-text-muted);font-size:10px}
 .command-footer kbd{font:inherit;color:var(--ss-color-text);border:1px solid var(--ss-color-border-strong);border-radius:4px;padding:2px 5px}
 @media(max-width:560px){.command-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 20px)}.command-shell{padding:11px}.command-footer{justify-content:center;gap:8px}}
+
+/* Evidence-aware advanced investigation filters. */
+.advanced-filters{margin-top:12px;padding:11px;border:1px solid var(--ss-color-border);border-radius:9px;background:var(--ss-color-surface-raised)}
+.advanced-filter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.advanced-filter-head h3{margin:0;font-size:11px}
+.advanced-filter-head .muted{font-size:9px}
+.advanced-filter-row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:7px;margin:6px 0}
+.advanced-filter-row label,.advanced-filter-presets>label{color:var(--ss-color-text-muted);font-size:10px}
+.advanced-filter-row select,.advanced-filter-presets select{width:100%;min-width:0;padding:6px 7px;border:1px solid var(--ss-color-border);border-radius:6px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);font-size:10px}
+.advanced-filter-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.advanced-filter-actions button{padding:5px 7px;font-size:9px}
+.advanced-filter-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.advanced-filter-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 5px;border:1px solid var(--ss-color-border-strong);border-radius:5px;background:var(--ss-color-surface-inset);font-size:9px}
+.advanced-filter-chip span{overflow-wrap:anywhere}
+.advanced-filter-chip button{padding:0 3px;border:0;background:transparent;color:var(--ss-color-text-muted);font-size:13px}
+.advanced-filter-summary,.advanced-filter-status{margin-top:7px;color:var(--ss-color-text-muted);font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.advanced-filter-presets{margin-top:9px;padding-top:8px;border-top:1px solid var(--ss-color-border)}
+.advanced-filter-presets select{margin-top:4px}
 </style>
 </head>
 <body>
@@ -218,6 +236,25 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
     <div class="filters"><select id="layerFilter" aria-label="Visible topology layer"><option value="all">All layers</option><option value="network">Network infrastructure</option><option value="assets">Devices and hosts</option><option value="services">Services and ports</option><option value="security">Security findings</option></select></div>
     <div class="filters"><select id="zoneFilter" aria-label="Filter VLAN or network zone"><option value="all">All network zones</option></select><select id="riskFilter" aria-label="Filter risk level"><option value="all">All risk levels</option><option value="high">High risk</option><option value="medium">Medium risk</option><option value="low">Low risk</option><option value="none">No linked finding</option></select></div>
     <div class="filters"><input id="portFilter" class="search" style="margin-top:0" inputmode="numeric" placeholder="Port number" aria-label="Filter by service port"><select id="protocolFilter" aria-label="Filter protocol"><option value="all">All protocols</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select></div><label class="check"><input id="showEdges" type="checkbox" checked> Show relationships</label><label class="check"><input id="showZones" type="checkbox" checked> Show network zones</label>
+    <section class="advanced-filters" aria-labelledby="advancedFilterTitle">
+      <div class="advanced-filter-head"><h3 id="advancedFilterTitle">Advanced investigation filters</h3><span class="muted">Local · evidence-aware</span></div>
+      <div class="advanced-filter-row"><label for="advancedFilterLogic">Combine</label><select id="advancedFilterLogic"><option value="and">All conditions (AND)</option><option value="or">Any condition (OR)</option></select></div>
+      <div class="advanced-filter-row"><label for="advancedFilterField">Field</label><select id="advancedFilterField">
+        <optgroup label="Assets"><option value="asset.hostname">Hostname</option><option value="asset.ip">IP / identity</option><option value="asset.os">Operating system</option><option value="asset.type">Asset type</option><option value="asset.classification">Evidence classification</option><option value="asset.status">Reported status</option></optgroup>
+        <optgroup label="Services"><option value="service.port">Port</option><option value="service.protocol">Protocol</option><option value="service.name">Service name</option><option value="service.state">Service state</option><option value="service.exposure">Exposure field</option></optgroup>
+        <optgroup label="Security findings"><option value="finding.severity">Severity</option><option value="finding.type">Finding type</option><option value="finding.confidence">Confidence (percent)</option><option value="finding.evidence_status">Evidence status</option></optgroup>
+        <optgroup label="Relationships"><option value="relationship.type">Relationship type</option><option value="relationship.direction">Direction</option><option value="relationship.classification">Evidence classification</option></optgroup>
+      </select></div>
+      <div class="advanced-filter-row"><label for="advancedFilterOperator">Operator</label><select id="advancedFilterOperator"><option value="contains">Contains</option><option value="not_contains">Does not contain</option><option value="is">Is</option><option value="is_not">Is not</option><option value="equals">Equals (number)</option><option value="greater">Greater than</option><option value="less">Less than</option><option value="exists">Has a value</option><option value="missing">Is missing</option></select></div>
+      <div class="advanced-filter-row"><label for="advancedFilterValue">Value</label><input id="advancedFilterValue" class="search" style="margin:0" placeholder="e.g. 443, linux, observed"></div>
+      <div class="advanced-filter-actions"><button id="advancedFilterAdd" type="button">Add condition</button><button id="advancedFilterClear" type="button">Clear filters</button></div>
+      <div id="advancedFilterChips" class="advanced-filter-chips" aria-label="Active filter conditions"></div>
+      <div id="advancedFilterSummary" class="advanced-filter-summary" role="status" aria-live="polite"></div>
+      <div class="advanced-filter-presets"><label for="advancedPresetSelect">Saved presets</label><select id="advancedPresetSelect"><option value="">Saved presets</option></select>
+        <div class="advanced-filter-actions"><button id="advancedPresetSave" type="button">Save</button><button id="advancedPresetApply" type="button">Apply</button><button id="advancedPresetRename" type="button">Rename</button><button id="advancedPresetDelete" type="button">Delete</button></div>
+      </div>
+      <div id="advancedFilterStatus" class="advanced-filter-status" role="status" aria-live="polite"></div>
+    </section>
   </div>
   <div class="scroll inventory" id="inventory" role="list" aria-label="Network entities"></div>
   <div class="foot" id="inventoryCount"></div>
