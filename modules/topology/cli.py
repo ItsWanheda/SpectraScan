@@ -287,6 +287,7 @@ def _discover(args):
         active = await discover_hosts(args.scope, ports=ports, timeout=timeout,
                                       concurrency=concurrency, scan_timeout=scan_timeout,
                                       rate_per_second=rate_per_second,
+                                      adaptive=profile.adaptive,
                                       event_callback=hub.publish)
         return merge_discovery_results(local, active)
     try:
