@@ -75,10 +75,11 @@ does not store packet payloads. The resulting flow report can be added to the
 
 Classification combines available hostname, vendor, service, banner and
 protocol signals. It is conservative: weak or conflicting evidence stays
-unknown. OUI attribution is accepted only from a caller-supplied trusted
-mapping; SpectraScan does not treat an incomplete hard-coded OUI list as
-authoritative. Classification reasons and confidence are stored with inferred
-device entities.
+unknown. Supply an optional trusted OUI JSON mapping with
+`--oui-database .\\data\\oui-vendors.json`; keys may be six hexadecimal digits
+or colon-separated prefixes, and values are vendor names. SpectraScan does not
+treat an incomplete hard-coded OUI list as authoritative. Classification
+reasons and confidence are stored with inferred device entities.
 
 ## Historical scene markers
 
