@@ -63,6 +63,11 @@ class PhaseEHistoryTests(unittest.TestCase):
         for kwargs in ({"max_hops":0},{"max_paths":0},{"max_hops":True}):
             with self.assertRaises(ValueError): find_paths(g,self.ids[0],self.ids[2],**kwargs)
         with self.assertRaises(ValueError): find_paths(g,"host:"+"0"*24,self.ids[2])
+    def test_path_search_has_an_expansion_budget(self):
+        g=self.graph("budget",[self.node(i) for i in range(4)],[self.edge(0,1),self.edge(1,2),self.edge(2,3)])
+        with self.assertRaises(RuntimeError):
+            find_paths(g,self.ids[0],self.ids[3],max_expansions=1)
+
     def test_cycles_do_not_repeat_nodes(self):
         g=self.graph("cycle",[self.node(i) for i in range(3)],[self.edge(0,1),self.edge(1,2),self.edge(2,0)])
         for p in find_paths(g,self.ids[0],self.ids[2],max_paths=5):
