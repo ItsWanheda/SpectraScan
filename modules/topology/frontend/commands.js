@@ -7,6 +7,7 @@ function initCommandPalette(){
   {label:"Open dashboard",hint:"Operational overview",route:"dashboard",keywords:"home overview"},
   {label:"Open topology",hint:"3D network graph",route:"details",keywords:"network graph assets"},
   {label:"Open attack surface",hint:"Exposed services and qualified security leads",route:"attack-surface",keywords:"attack surface exposure external public ports services"},
+  {label:"Open attack paths",hint:"Evidence-backed network relationship paths",route:"attack-paths",keywords:"attack paths relationships reachability route graph pivot"},
   {label:"Review security findings",hint:"Evidence-backed findings",route:"findings",keywords:"security risk vulnerability"},
   {label:"Open traffic intelligence",hint:"Imported flow records",route:"traffic",keywords:"flows packets communication"},
   {label:"Open history",hint:"Historical snapshots",route:"history",keywords:"timeline snapshots changes"},
