@@ -42,14 +42,7 @@ jobs:
         run: go vet ./...
       - name: Run performance benchmarks (Linux, diagnostic)
         if: runner.os == 'Linux'
-        run: go test -run '^      - name: Verify command version
-        run: go run ./cmd/spectrascan-engine --version
-      - name: Verify configuration diagnostics
-        run: go run ./cmd/spectrascan-engine --check-config
-      - name: Race detector
-        if: runner.os == 'Linux'
-        run: go test -race ./...
- -bench . -benchmem -benchtime=100ms ./...
+        run: go test -run='a^' -bench . -benchmem -benchtime=100ms ./...
       - name: Verify command version
         run: go run ./cmd/spectrascan-engine --version
       - name: Verify configuration diagnostics
