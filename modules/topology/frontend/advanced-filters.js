@@ -11,7 +11,7 @@ function filterCategory(field){return String(field||"").split(".")[0];}
 function filterValue(category,field,item){
  const key=String(field||"").split(".")[1]||"",a=item?.attributes||{},evidence=Array.isArray(item?.evidence)?item.evidence:[];
  if(category==="asset"){
-  const values={hostname:item?.hostname??a.hostname??a.host_name??(item?.kind==="host"?item?.label:undefined),ip:item?.identity??a.ip??a.address??(Array.isArray(a.addresses)?a.addresses.join(" "):undefined),os:item?.os??a.os??a.operating_system??a.platform,type:item?.device_type??a.device_type??a.device_class??item?.kind,classification:item?.classification,status:item?.status??a.status??a.state};
+  const values={hostname:item?.hostname??a.hostname??a.host_name??(item?.kind==="host"?item?.label:undefined),ip:item?.identity??a.ip??a.address??(Array.isArray(a.addresses)?a.addresses.join(" "):undefined),os:item?.os??a.os??a.os_name??a.operating_system??a.operatingSystem??a.platform,type:item?.device_type??a.device_type??a.device_class??item?.kind,classification:item?.classification,status:item?.status??a.status??a.state};
   return values[key];
  }
  if(category==="service"){
