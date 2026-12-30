@@ -111,7 +111,6 @@ def classify_os_fingerprint(*, ttl: Optional[int] = None,
         elif tcp_window in {29200, 5840}:
             add("linux_unix", 0.28, "TCP window is common in Linux/Unix network stacks")
     option_text = " ".join(x.casefold() for x in tcp_options)
-    banner_text = " ".join(x.casefold() for x in service_banners)
     if "sack" in option_text and "timestamp" in option_text and "nop" in option_text:
         add("linux_unix", 0.20, "TCP option ordering is compatible with common Linux stacks")
     for index, banner in enumerate(service_banners):
