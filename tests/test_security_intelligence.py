@@ -76,8 +76,9 @@ class SecurityIntelligenceTests(unittest.TestCase):
                  "state": "open", "service": "https", "fingerprint": "nginx 1.24.0",
                  "banner": "nginx/1.24.0"}],
                 "vulnerabilities": []},
-            vulnerability_intelligence=[{"product": "nginx", "version": "1.24.0",
-                                         "cve": "CVE-2099-0003", "severity": "high"}])
+            vulnerability_intelligence=[{"product": "nginx", "detected_version": "1.24.0",
+                                         "id": "CVE-2099-0003", "severity": "high",
+                                         "ports": [443], "cvss_score": 8.1}])
         row = next(x for x in report.vulnerability_exposures if x["cve"] == "CVE-2099-0003")
         self.assertEqual(row["classification"], "suspected_version_correlation")
         self.assertIn(host.id, row["asset_ids"])
