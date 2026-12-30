@@ -554,7 +554,7 @@ python SpectraScan.py topology --help
 python SpectraScan.py topology validate \
   --authorization ./authorization.json \
   --config ./validation-job.json \
-  --timeout 2 --concurrency 8 --rate 4 \
+  --timeout 2 --scan-timeout 300 --concurrency 8 --rate 4 \
   --output ./reports/active-validation.json --format json
 
 # Combine the canonical topology with Phase C–J reports in one 3D workbench
