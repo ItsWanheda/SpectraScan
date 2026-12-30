@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .models import NetworkGraph, TOPOLOGY_SCHEMA_NAME, TOPOLOGY_SCHEMA_VERSION
+from .history import build_temporal_twin
 from .frontend.build import build_frontend_bundle
 
 MAX_VIEWER_INPUT_BYTES = 32 * 1024 * 1024
