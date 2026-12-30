@@ -300,6 +300,18 @@ class TestReportExports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_output_destination(link, "json")
 
+    def test_symlink_output_directory_is_rejected_when_supported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "target"
+            target.mkdir()
+            link = Path(temp) / "linked"
+            try:
+                link.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are not available in this environment")
+            with self.assertRaises(ValueError):
+                validate_output_destination(link / "report.json", "json")
+
 
 class TestReportComparison(unittest.TestCase):
     def test_scan_comparison_tracks_service_add_remove_and_version_change(self):
