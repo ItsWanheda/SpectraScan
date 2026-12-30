@@ -21,7 +21,7 @@ function renderDashboard(){
  health.append(healthGrid,make("p","dashboard-subtitle","Health reflects supplied report and stream state. An imported snapshot is not evidence of a running scan."));
  const findingsPanel=make("section","dashboard-section");findingsPanel.append(make("h2","","Priority findings"));
  const findingList=make("div","dashboard-list"),priority=[...filteredFindings].sort((a,b)=>{const w={critical:5,high:4,medium:3,low:2,info:1};return (w[String(b.severity||"").toLowerCase()]||0)-(w[String(a.severity||"").toLowerCase()]||0);}).slice(0,5);
- if(!priority.length)findingList.append(make("div","dashboard-empty","No security findings were supplied with this snapshot."));
+ if(!priority.length)findingList.append(make("div","dashboard-empty",findings.length?"No findings match the active investigation filters.":"No security findings were supplied with this snapshot."));
  for(const f of priority){const row=make("button","dashboard-row");row.type="button";const main=make("span","dashboard-row-main");main.append(make("strong","",f.title||f.id||"Untitled finding"),make("small","",String(f.classification||"unclassified")+" · "+String(f.confidence??"Confidence not supplied")+" confidence"));row.append(main,make("span","dashboard-severity",String(f.severity||"unknown")));row.addEventListener("click",()=>showTab("findings"));findingList.append(row);}
  findingsPanel.append(findingList);cols.append(health,findingsPanel);root.append(cols);
  const activity=make("section","dashboard-section");activity.style.maxWidth="1500px";activity.style.margin="14px auto 0";activity.append(make("h2","","Recent evidence activity"));
