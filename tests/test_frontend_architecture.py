@@ -1,4 +1,4 @@
-"""K14–K16 frontend manifest and deterministic builder tests."""
+"""K14–K17 frontend manifest and deterministic builder tests."""
 import json,os,tempfile,unittest
 from pathlib import Path
 from modules.topology.frontend.build import FrontendBuildError,build_frontend_bundle,read_frontend_manifest
