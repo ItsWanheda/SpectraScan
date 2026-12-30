@@ -65,6 +65,46 @@ def _html():
     })
 
 
+
+def _attack_paths_html():
+    evidence = ObservationEvidence("k26-browser-fixture", "synthetic-path-observation")
+    origin = NetworkNode(stable_entity_id("host", "192.0.2.40"), "host", "Origin Host",
+                         "observed", 0.99, "192.0.2.40", (evidence,),
+                         {"address": "192.0.2.40", "hostname": "origin"})
+    middle = NetworkNode(stable_entity_id("device", "192.0.2.41"), "device", "Middle Device",
+                         "observed", 0.98, "192.0.2.41", (evidence,),
+                         {"address": "192.0.2.41", "device_type": "server"})
+    destination = NetworkNode(stable_entity_id("host", "192.0.2.42"), "host", "Destination Host",
+                              "observed", 0.97, "192.0.2.42", (evidence,),
+                              {"address": "192.0.2.42", "hostname": "destination"})
+    observed_one = NetworkEdge(stable_entity_id("link", "k26-origin-middle"),
+                               origin.id, middle.id, "connects_to", "observed", 0.96,
+                               (evidence,), {"directed": True, "validated": True})
+    observed_two = NetworkEdge(stable_entity_id("link", "k26-middle-destination"),
+                               middle.id, destination.id, "routes_to", "observed", 0.91,
+                               (evidence,), {"directed": True})
+    inferred_shortcut = NetworkEdge(stable_entity_id("link", "k26-origin-destination"),
+                                    origin.id, destination.id, "may_reach", "inferred", 0.55,
+                                    (), {"directed": True})
+    reverse_only = NetworkEdge(stable_entity_id("link", "k26-destination-origin"),
+                               destination.id, origin.id, "return_path", "observed", 0.93,
+                               (evidence,), {"directed": True})
+    graph = NetworkGraph("k26-attack-path-fixture",
+                         (origin, middle, destination),
+                         (observed_one, observed_two, inferred_shortcut, reverse_only), {})
+    return render_topology_html({
+        "topology": graph.to_dict(),
+        "services": [{"address": "192.0.2.42", "port": 443, "transport": "tcp",
+                      "protocol": "tcp", "service": "https", "state": "open",
+                      "exposure": "internet-facing", "evidence": [{"source": "k26-fixture",
+                      "method": "service observation", "details": {"vantage": "unspecified"}}]}],
+        "findings": [{"id": "finding:k26-middle", "title": "Synthetic intermediate finding",
+                      "severity": "high", "description": "Path context fixture.",
+                      "entities": [middle.id], "evidence": [{"source": "k26-fixture",
+                      "method": "intermediate finding observation", "details": {"fixture": True}}]}]
+    })
+
+
 class TopologyViewerBrowserTests(unittest.TestCase):
     def test_workbench_layout_and_controls_at_real_viewports(self):
         if sync_playwright is None:
@@ -667,6 +707,70 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     self.assertEqual(page.evaluate("location.hash"), "#attack-surface")
                     self.assertTrue(page.locator("#attackSurfacePane").is_visible())
                     dimensions = page.locator("#attackSurfacePane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertGreater(dimensions["width"], 0)
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
+
+    def test_k26_attack_paths_rank_observed_paths_and_separate_inferences(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_attack_paths_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#attackPathsToggle").click()
+                self.assertEqual(page.evaluate("location.hash"), "#attack-paths")
+                page.locator("#attackPathSource").select_option(label="Origin Host · Host · observed")
+                page.locator("#attackPathTarget").select_option(label="Destination Host · Host · observed")
+                page.locator("#attackPathsPane button").filter(has_text="Find recorded paths").click()
+                self.assertEqual(page.locator(".attack-path-card").count(), 2)
+                first = page.locator(".attack-path-card").nth(0).inner_text()
+                second = page.locator(".attack-path-card").nth(1).inner_text()
+                self.assertIn("Mixed validated and observed", first)
+                self.assertIn("Validated 1", first)
+                self.assertIn("Observed 1", first)
+                self.assertIn("Inferred path", second)
+                self.assertIn("Middle Device", first)
+                self.assertIn("linked finding(s)", first)
+                page.locator("#attackPathIncludeInferred").uncheck()
+                page.locator("#attackPathsPane button").filter(has_text="Find recorded paths").click()
+                self.assertEqual(page.locator(".attack-path-card").count(), 1)
+                self.assertIn("Mixed validated and observed",
+                              page.locator(".attack-path-card").inner_text())
+                page.locator("#attackPathSource").select_option(label="Destination Host · Host · observed")
+                page.locator("#attackPathTarget").select_option(label="Origin Host · Host · observed")
+                page.locator("#attackPathsPane button").filter(has_text="Find recorded paths").click()
+                self.assertEqual(page.locator(".attack-path-card").count(), 1)
+                self.assertIn("return_path", page.locator(".attack-path-card").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k26_attack_paths_mobile_layout_and_inferred_exclusion(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_attack_paths_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    page.locator("#dashboardToggle").click()
+                    page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Attack paths").click()
+                    self.assertEqual(page.evaluate("location.hash"), "#attack-paths")
+                    self.assertTrue(page.locator("#attackPathsPane").is_visible())
+                    dimensions = page.locator("#attackPathsPane").evaluate(
                         "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
                     self.assertGreater(dimensions["width"], 0)
                     self.assertLessEqual(dimensions["scroll"], dimensions["width"])
