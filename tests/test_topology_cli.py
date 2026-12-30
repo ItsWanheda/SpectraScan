@@ -125,8 +125,10 @@ class TopologyCliTests(unittest.TestCase):
                 "--ports", "443", "--timeout", "0.05", "--concurrency", "1",
                 "--scan-timeout", "5", "--rate", "10", "-o", str(output),
             ])
-            with patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer), \\
-                 patch("modules.topology.go_engine.GoEngineAdapter", FakeAdapter):
+            with (
+                patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer),
+                patch("modules.topology.go_engine.GoEngineAdapter", FakeAdapter),
+            ):
                 self.assertEqual(_discover(args), 0)
             payload = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(captured["scope"], ("192.0.2.7/32",))
