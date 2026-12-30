@@ -58,8 +58,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   const items=[],positions=new Map(),byId=new Map(nodes.map(node=>[node.id,node])),modelCounts={};let devices=0,high=0,medium=0,low=0;
   for(let i=0;i<nodes.length;i++){
    const node=nodes[i];if(!visibleNode(node))continue;const point=points[i]||{x:0,y:0,z:0};positions.set(node.id,point);
-   const info=modelInfo(node),lod=isDevice(node)?lodFor(point,zoom):0;items.push({node,point,info,lod});if(isDevice(node)){devices++;modelCounts[info.type]=(modelCounts[info.type]||0)+1;}
-   if(lod===2)high++;else if(lod===1)medium++;else low++;
+   const info=modelInfo(node),lod=isDevice(node)?lodFor(point,zoom):0;items.push({node,point,info,lod});if(isDevice(node)){devices++;modelCounts[info.type]=(modelCounts[info.type]||0)+1;if(lod===2)high++;else if(lod===1)medium++;else low++;}
   }
   const key=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");if(key!==lastNodeKey)rebuild(items);
   for(const batch of batches.values()){
