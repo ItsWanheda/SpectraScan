@@ -36,8 +36,7 @@ class UIDesignFoundationTests(unittest.TestCase):
         self.assertIn("border-style:dashed", html)
         self.assertIn("border-style:dotted", html)
         self.assertIn(".pill:before", html)
-        self.assertIn('class="pill inferred"', html)
-        self.assertIn('class="pill observed"', html)
+        self.assertIn("class=\"pill '+esc(n.classification)+'\"", html)
 
     def test_validated_is_reserved_not_an_inferred_data_state(self):
         payload = self.graph().to_dict()
