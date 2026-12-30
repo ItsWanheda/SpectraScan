@@ -1,4 +1,4 @@
-name: Controlled Discovery Engine
+name: Controlled Discovery Engine and Go/Python Bridge
 
 on:
   push:
@@ -14,6 +14,7 @@ on:
       - "modules/topology/viewer.py"
       - "modules/topology/device_fingerprints.py"
       - "modules/topology/discovery.py"
+      - "modules/topology/go_engine.py"
       - "modules/topology/cli.py"
       - "tests/test_topology_discovery.py"
       - "tests/test_topology_cli.py"
@@ -23,6 +24,10 @@ on:
       - "tests/test_security_intelligence.py"
       - "tests/test_security_intelligence_cli.py"
       - "tests/test_device_os_fingerprints.py"
+      - "tests/test_topology_live_features.py"
+      - "tests/test_go_engine_bridge.py"
+      - "schemas/go-discovery-report-v1.schema.json"
+      - "docs/go-python-bridge-k10.md"
       - "docs/controlled-discovery-engine.md"
       - "pyproject.toml"
       - "uv.lock"
@@ -40,6 +45,7 @@ on:
       - "modules/topology/viewer.py"
       - "modules/topology/device_fingerprints.py"
       - "modules/topology/discovery.py"
+      - "modules/topology/go_engine.py"
       - "modules/topology/cli.py"
       - "tests/test_topology_discovery.py"
       - "tests/test_topology_cli.py"
@@ -49,6 +55,10 @@ on:
       - "tests/test_security_intelligence_cli.py"
       - "tests/test_topology_intelligence.py"
       - "tests/test_device_os_fingerprints.py"
+      - "tests/test_topology_live_features.py"
+      - "tests/test_go_engine_bridge.py"
+      - "schemas/go-discovery-report-v1.schema.json"
+      - "docs/go-python-bridge-k10.md"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/scan-engine.yml"
@@ -66,6 +76,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       PYTHONPATH: .
+      SPECTRASCAN_GO_ENGINE: ${{ github.workspace }}/engine/go/spectrascan-engine${{ runner.os == 'Windows' && '.exe' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +87,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+          cache-dependency-path: engine/go/go.mod
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: "0.13.14"
@@ -83,7 +99,18 @@ jobs:
           cache-dependency-glob: "uv.lock"
       - name: Verify locked dependencies
         run: uv sync --locked --group dev
+      - name: Build Go engine for bridge integration (Unix)
+        if: runner.os != 'Windows'
+        working-directory: engine/go
+        run: go build -o spectrascan-engine ./cmd/spectrascan-engine
+      - name: Build Go engine for bridge integration (Windows)
+        if: runner.os == 'Windows'
+        working-directory: engine/go
+        run: go build -o spectrascan-engine.exe ./cmd/spectrascan-engine
+      - name: Verify Go engine executable
+        run: |
+          uv run python -c "import os, pathlib; p=pathlib.Path(os.environ['SPECTRASCAN_GO_ENGINE']); assert p.is_file(), p"
       - name: Compile changed modules and tests
-        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/agent_runtime.py modules/topology/phase_j.py modules/topology/history.py modules/topology/intelligence.py modules/topology/threat.py modules/topology/security_intelligence.py modules/topology/viewer.py modules/topology/device_fingerprints.py modules/topology/discovery.py modules/topology/cli.py tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_security_intelligence_cli.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
-      - name: Run scan engine and fingerprint tests
-        run: uv run pytest -q tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_security_intelligence_cli.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
+        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/agent_runtime.py modules/topology/phase_j.py modules/topology/history.py modules/topology/intelligence.py modules/topology/threat.py modules/topology/security_intelligence.py modules/topology/viewer.py modules/topology/device_fingerprints.py modules/topology/discovery.py modules/topology/go_engine.py modules/topology/cli.py tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_security_intelligence_cli.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py tests/test_topology_live_features.py tests/test_go_engine_bridge.py
+      - name: Run scan engine, topology and Go bridge tests
+        run: uv run pytest -q tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_security_intelligence_cli.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py tests/test_topology_live_features.py tests/test_go_engine_bridge.py
