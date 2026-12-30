@@ -68,6 +68,17 @@
 - K9 optimizes indexed discovery result collection, bounded concurrent reverse-DNS enrichment, package-level compiled fingerprint expressions, logarithmic sorting of expanded target addresses, and product/version-indexed vulnerability matching.
 - K9 phase gate passed on workflow run `52781409934`: Ubuntu and Windows jobs succeeded; Ubuntu unit tests, `go vet`, diagnostic benchmarks, CLI diagnostics and the race detector all passed. Windows unit tests, `go vet` and CLI diagnostics passed. macOS remained queued and is non-blocking under the project gate. Benchmark numbers are recorded as baselines, not cross-runner performance claims.
 
+## K10 execution record (2026-12-30)
+
+K10 implementation is in progress on `feat/network-intelligence-3.0.0`:
+
+- Added `modules/topology/go_engine.py` with bridge schema `spectrascan-python-go-bridge/1.0`, using the existing Go discovery report `spectrascan-discovery/1.0`.
+- The Python adapter resolves and pins authorized hostname answers before launching Go, writes an ephemeral authorization file, invokes a pre-built executable without a shell, bounds report size/time, validates authorization and exact target coverage, and converts the report to existing Python `DiscoveryResult` and `ServiceObservation` types.
+- The result flows through Python's existing `analyze_network` and canonical `NetworkGraph` builder. Local interface/gateway observations are merged by the Python discovery model. The existing `DiscoveryEventHub` receives a post-scan graph replay; Go live per-probe streaming is not claimed.
+- Added a JSON Schema for the Go discovery report, an integration guide, exported Python adapter APIs, fake-process contract tests, and a loopback-only real-executable integration test.
+- The Python CI workflow now builds the Go executable on Linux and Windows and runs the real loopback bridge test in the existing Python 3.10/3.12 test matrix.
+- **K10 remains open** until Python bridge contract tests, the real Go executable loopback test, existing Python topology/CLI regressions, and Linux/Windows CI all pass. No database integration, live Go event stream, or full Go/Python application cutover is claimed.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -90,4 +101,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**Next phase after K8 is K9 — Go Performance. K10 — Go/Python Integration follows K9.**
+**K9 — Go Performance is closed. K10 — Go/Python Integration is in progress and is the active phase.**
