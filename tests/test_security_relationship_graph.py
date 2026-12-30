@@ -47,7 +47,9 @@ class SecurityRelationshipGraphTests(unittest.TestCase):
         pairs={(edge["source"],edge["relationship"],edge["target"]):edge for edge in result["edges"]}
         self.assertIn((self.host,"provides_service",self.service),pairs)
         self.assertIn((self.host,"associated_with_identity",stable_entity_id("identity","user_id:directory:alice")),pairs)
-        self.assertIn((self.host,"associated_with_identity",stable_entity_id("identity","directory:alice")),pairs)
+        identity_id=stable_entity_id("identity","user_id:directory:alice")
+        self.assertIn((self.host,"associated_with_identity",identity_id),pairs)
+        self.assertEqual(sum(node["record_type"]=="identity" for node in nodes.values()),1)
         self.assertIn((self.host,"has_security_finding",stable_entity_id("security_finding","finding:api-risk")),pairs)
         self.assertIn((self.service,"has_vulnerability_lead",stable_entity_id("security_vulnerability","vulnerability:lead-1")),pairs)
         self.assertIn((self.peer,"has_threat_finding",stable_entity_id("threat_finding","threat:peer-finding")),pairs)
