@@ -1,0 +1,252 @@
+"""Self-contained interactive 3D topology viewer and investigation workbench.
+
+The renderer is dependency-free and works offline. It consumes validated
+Phase A topology snapshots and Phase C intelligence reports without probing
+the network or executing content from the input document.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Any, Mapping
+
+from .models import NetworkGraph, TOPOLOGY_SCHEMA_NAME, TOPOLOGY_SCHEMA_VERSION
+
+MAX_VIEWER_INPUT_BYTES = 32 * 1024 * 1024
+MAX_VIEWER_NODES = 50_000
+MAX_VIEWER_EDGES = 100_000
+
+_HTML = r'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SpectraScan — Network Investigation Workbench</title>
+<style>
+:root{color-scheme:dark;--bg:#090d14;--panel:#101722;--panel2:#141e2b;--line:#243244;--text:#e8eef6;--muted:#91a1b5;--cyan:#62d8ef;--blue:#6c9cff;--amber:#f2bd66;--red:#ff6e79;--green:#64d6a0;--purple:#b99aff}
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,select{font:inherit}button{color:inherit;background:#182332;border:1px solid #2a3a4d;border-radius:7px;padding:7px 10px;cursor:pointer}button:hover{border-color:var(--cyan);background:#1b2b3c}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}button:disabled{opacity:.45;cursor:not-allowed}
+.app{height:100%;display:grid;grid-template-rows:58px 1fr;min-height:0}.topbar{display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--line);background:#0d131d;z-index:3}.brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.02em;white-space:nowrap}.mark{width:28px;height:28px;border:1px solid #3c6179;border-radius:8px;display:grid;place-items:center;color:var(--cyan);font-size:16px;background:#102332}.brand small{display:block;color:var(--muted);font-weight:500;font-size:10px;letter-spacing:.11em;text-transform:uppercase}.snapshot{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:28vw}.top-actions{margin-left:auto;display:flex;gap:7px}.layout{min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr) 320px}.left,.right{min-height:0;background:var(--panel);display:flex;flex-direction:column}.left{border-right:1px solid var(--line)}.right{border-left:1px solid var(--line)}.panel-head{padding:14px 14px 10px;border-bottom:1px solid var(--line)}.eyebrow{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.13em;font-weight:700}.panel-title{font-size:14px;font-weight:700;margin-top:3px}.search{width:100%;margin-top:11px;background:#0b111a;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:9px 10px}.filters{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.filters select{min-width:0;flex:1;background:#0b111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px}.check{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;margin-top:9px}.scroll{overflow:auto;min-height:0;scrollbar-color:#33465c transparent}.inventory{padding:8px}.item{width:100%;display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border:1px solid transparent;padding:8px;border-radius:7px;margin:2px 0}.item:hover{background:#172231}.item.active{background:#162b3a;border-color:#28546a}.glyph{width:25px;height:25px;flex:none;border-radius:7px;display:grid;place-items:center;background:#1a2b3b;color:var(--cyan);font-size:12px}.item-main{min-width:0;flex:1}.item-name{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item-sub{font-size:10px;color:var(--muted);margin-top:2px}.pill{font-size:9px;border-radius:20px;padding:2px 6px;border:1px solid #31445a;color:#aab8c8;white-space:nowrap}.pill.inferred{color:var(--amber);border-color:#66502c}.pill.observed{color:var(--green);border-color:#285b4a}.pill.unidentified{color:#a1aab8}.stage{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#152536 0%,#0b1420 46%,#080d15 100%)}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}.stage-top{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}.stage-title{font-size:12px;font-weight:700;text-shadow:0 1px 5px #000}.stage-sub{font-size:10px;color:#91a7bc;margin-top:3px}.stage-tools{display:flex;gap:6px;pointer-events:auto}.stage-tools button{background:#101b28d9;backdrop-filter:blur(8px)}.legend{position:absolute;bottom:15px;left:15px;display:flex;gap:12px;flex-wrap:wrap;background:#0b121bd9;border:1px solid #27384b;border-radius:8px;padding:8px 10px;font-size:10px;color:#b1bfce;pointer-events:none}.legend span{display:flex;align-items:center;gap:5px}.dot{width:7px;height:7px;border-radius:50%;display:inline-block}.hud{position:absolute;bottom:15px;right:15px;background:#0b121bd9;border:1px solid #27384b;border-radius:8px;padding:8px 10px;color:#a6b6c8;font-size:10px;pointer-events:none}.empty{padding:22px 12px;color:var(--muted);text-align:center}.right-content{padding:13px;overflow:auto;min-height:0}.empty-state{border:1px dashed #34465b;border-radius:9px;padding:20px;color:var(--muted);text-align:center}.node-head{display:flex;gap:10px;align-items:flex-start}.node-head .glyph{width:34px;height:34px;font-size:16px}.node-head h2{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}.muted{color:var(--muted)}.section{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.section h3{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#9eb0c4;margin:0 0 8px}.kv{display:grid;grid-template-columns:94px minmax(0,1fr);gap:7px;padding:5px 0;border-bottom:1px solid #1d2a39;font-size:11px}.kv .key{color:var(--muted)}.kv .value{overflow-wrap:anywhere}.evidence{border:1px solid #26384b;border-radius:7px;padding:9px;margin:7px 0;background:#0d151f}.evidence strong{display:block;font-size:11px}.evidence p{margin:4px 0;color:#aab9c9;font-size:10px;overflow-wrap:anywhere}.severity{font-size:9px;text-transform:uppercase;letter-spacing:.07em;padding:3px 7px;border-radius:5px;border:1px solid #3b4656}.severity.high,.severity.critical{color:#ff8790;border-color:#75414a}.severity.medium{color:#f3c477;border-color:#6b542d}.severity.low{color:#a9b9ce}.finding{padding:10px;border:1px solid #2a394b;border-radius:8px;margin:7px 0;background:#0d151f;cursor:pointer}.finding:hover{border-color:#57758e}.finding-title{font-weight:650;font-size:11px;margin:5px 0}.finding-desc{font-size:10px;color:#a7b6c7}.finding-meta{display:flex;justify-content:space-between;align-items:center;gap:8px}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stat{padding:9px;border:1px solid #253548;border-radius:7px;background:#0c141e}.stat b{display:block;font-size:17px}.stat span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.tabs{display:flex;gap:5px;padding:10px 12px;border-bottom:1px solid var(--line)}.tabs button{flex:1;font-size:10px;padding:7px 5px}.tabs button.active{border-color:#38708a;background:#173043;color:#b9effb}.tab-pane[hidden]{display:none}.foot{padding:9px 13px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}.toast{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);background:#152638;border:1px solid #3c6279;border-radius:8px;padding:8px 12px;opacity:0;pointer-events:none;transition:opacity .2s}.toast.show{opacity:1}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1100px){.layout{grid-template-columns:235px minmax(0,1fr) 285px}.snapshot{max-width:20vw}}
+@media(max-width:820px){.layout{grid-template-columns:210px minmax(0,1fr)}.right{display:none}.snapshot{display:none}}
+@media(max-width:560px){.app{grid-template-rows:52px 1fr}.topbar{padding:0 10px}.brand small{display:none}.top-actions button{padding:6px 7px}.layout{grid-template-columns:minmax(0,1fr)}.left{display:none}.stage-top{top:10px;left:10px;right:10px}.legend{left:8px;right:8px;bottom:8px;gap:7px}.hud{display:none}.stage-tools button{font-size:10px;padding:6px}.stage-title{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+  <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
+  <div class="snapshot" id="snapshot"></div>
+  <div class="top-actions"><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+</header>
+<div class="layout">
+<aside class="left">
+  <div class="panel-head"><div class="eyebrow">Explore</div><div class="panel-title">Network inventory</div>
+    <input id="search" class="search" type="search" placeholder="Search nodes, addresses, services…" aria-label="Search network inventory">
+    <div class="filters"><select id="kindFilter" aria-label="Filter node type"><option value="all">All entity types</option></select><select id="classFilter" aria-label="Filter classification"><option value="all">All evidence</option><option value="observed">Observed</option><option value="inferred">Inferred</option><option value="unidentified">Unidentified</option></select></div>
+    <label class="check"><input id="showEdges" type="checkbox" checked> Show relationships</label>
+  </div>
+  <div class="scroll inventory" id="inventory" role="list" aria-label="Network entities"></div>
+  <div class="foot" id="inventoryCount"></div>
+</aside>
+<main class="stage">
+  <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to rotate, scroll to zoom, click a node for evidence and details." tabindex="0"></canvas>
+  <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-preserving network model</div></div>
+    <div class="stage-tools"><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
+  <div class="legend"><span><i class="dot" style="background:#62d8ef"></i>Host / Network</span><span><i class="dot" style="background:#b99aff"></i>Device</span><span><i class="dot" style="background:#64d6a0"></i>Service</span><span><i class="dot" style="background:#f2bd66"></i>Inferred</span><span><i class="dot" style="background:#ff6e79"></i>Finding</span></div>
+  <div class="hud" id="hud">Drag to rotate · Wheel to zoom · Click to inspect</div><div class="toast" id="toast" role="status"></div>
+</main>
+<aside class="right">
+  <div class="tabs"><button class="active" data-tab="details">Details</button><button data-tab="findings">Findings <span id="findingTabCount"></span></button><button data-tab="overview">Overview</button></div>
+  <div class="right-content tab-pane" id="detailsPane"><div class="empty-state">Select a node or relationship in the 3D topology or inventory to inspect its evidence, attributes and connected entities.</div></div>
+  <div class="right-content tab-pane" id="findingsPane" hidden></div>
+  <div class="right-content tab-pane" id="overviewPane" hidden></div>
+</aside>
+</div>
+</div>
+<div class="sr-only" id="announcer" aria-live="polite"></div>
+<script>
+"use strict";
+const DATA=__TOPOLOGY_DATA__;
+const $=id=>document.getElementById(id);
+const COLORS={host:"#62d8ef",network:"#62d8ef",subnet:"#62d8ef",gateway:"#f2bd66",interface:"#8eb9d9",device:"#b99aff",service:"#64d6a0",port:"#64d6a0",domain:"#91a9ff",finding:"#ff6e79",unknown:"#9aa8b8"};
+const GLYPHS={host:"H",network:"N",subnet:"S",gateway:"G",interface:"I",device:"D",service:"⌘",port:"P",domain:"◎",finding:"!",unknown:"?"};
+const nodes=DATA.topology.nodes||[],edges=DATA.topology.edges||[],findings=DATA.findings||[],services=DATA.services||[];
+const nodeById=new Map(nodes.map(n=>[n.id,n])),adj=new Map(nodes.map(n=>[n.id,[]]));
+for(const e of edges){if(adj.has(e.source))adj.get(e.source).push({edge:e,other:e.target});if(adj.has(e.target))adj.get(e.target).push({edge:e,other:e.source});}
+let selected=null,activeTab="details",showLabels=true,showEdges=true,rotationX=-.28,rotationY=.48,zoom=1,panX=0,panY=0,drag=null,hovered=null,points=[],projected=[],lastSize=[0,0];
+const canvas=$("scene"),ctx=canvas.getContext("2d",{alpha:true});
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function confidence(v){return v==null?"Not scored":Math.round(Number(v)*100)+"%";}
+function kindName(k){return ({host:"Host",network:"Network",subnet:"Subnet",gateway:"Gateway",interface:"Interface",device:"Device",service:"Service",port:"Port",domain:"Domain",finding:"Finding"})[k]||k;}
+function makePositions(){const n=nodes.length;return nodes.map((node,i)=>{const h=hash(node.id),angle=i*2.399963229728653+(h%1000)/1000,r=2.2+Math.sqrt(i+1)*.52;let y=((i/(Math.max(1,n-1)))-.5)*5.5+(((h>>>8)%100)/100-.5)*.8;const layer={network:-3,subnet:-2,gateway:-1,host:0,interface:1,device:1.6,service:2.6,port:3,domain:-1,finding:3.5,unknown:0}[node.kind]||0;return{x:Math.cos(angle)*r,y:y+layer*.38,z:Math.sin(angle)*r,phase:(h%628)/100};});}
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rotate(p){let cy=Math.cos(rotationY),sy=Math.sin(rotationY),cx=Math.cos(rotationX),sx=Math.sin(rotationX);let x=p.x*cy-p.z*sy,z=p.x*sy+p.z*cy,y=p.y*cx-z*sx;z=p.y*sx+z*cx;return{x,y,z};}
+function project(p,w,h){const q=rotate(p),f= Math.min(w,h)*.82*zoom,depth=12+q.z;const scale=f/Math.max(3,depth);return{x:w/2+panX+q.x*scale,y:h/2+panY-q.y*scale,scale,z:q.z};}
+function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.setTransform(dpr,0,0,dpr,0,0);}lastSize=[rect.width,rect.height];draw();}
+function visibleNode(n){const q=$("search").value.trim().toLowerCase(),k=$("kindFilter").value,c=$("classFilter").value;return(k==="all"||n.kind===k)&&(c==="all"||n.classification===c)&&(!q||[n.label,n.id,n.identity,n.kind,JSON.stringify(n.attributes)].join(" ").toLowerCase().includes(q));}
+function draw(){const w=lastSize[0]||canvas.clientWidth,h=lastSize[1]||canvas.clientHeight;if(!w||!h)return;ctx.clearRect(0,0,w,h);ctx.save();ctx.globalAlpha=.16;ctx.strokeStyle="#34506a";ctx.lineWidth=1;for(let i=-5;i<=5;i++){const a=project({x:i*1.7,y:-4,z:-4},w,h),b=project({x:i*1.7,y:-4,z:4},w,h),c=project({x:-8.5,y:-4,z:i*1.7},w,h),d=project({x:8.5,y:-4,z:i*1.7},w,h);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.stroke();}ctx.restore();
+projected=points.map((p,i)=>({...project(p,w,h),i,node:nodes[i]}));const visible=new Set(projected.filter(p=>visibleNode(p.node)).map(p=>p.node.id));
+if(showEdges){for(const e of edges){if(!visible.has(e.source)||!visible.has(e.target))continue;const a=projected.find(p=>p.node.id===e.source),b=projected.find(p=>p.node.id===e.target);if(!a||!b)continue;const isSelected=selected&&(selected.id===e.id||selected.id===e.source||selected.id===e.target);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=isSelected?"#9de9fa":e.classification==="inferred"?"rgba(242,189,102,.32)":"rgba(91,157,190,.34)";ctx.lineWidth=isSelected?2:1;ctx.setLineDash(e.classification==="inferred"?[4,5]:[]);ctx.stroke();ctx.setLineDash([]);}}
+projected.sort((a,b)=>a.z-b.z);for(const p of projected){const n=p.node;if(!visible.has(n.id))continue;const radius=Math.max(3.2,Math.min(11,5.2*p.scale/40));const color=COLORS[n.kind]||COLORS.unknown,active=selected?.id===n.id,hot=hovered===n.id;ctx.beginPath();ctx.arc(p.x,p.y,radius+(active?3:hot?2:0),0,Math.PI*2);ctx.fillStyle=color;ctx.globalAlpha=n.classification==="inferred"?.76:.96;ctx.fill();ctx.globalAlpha=1;if(n.classification==="inferred"){ctx.strokeStyle="#f2bd66";ctx.setLineDash([2,2]);ctx.lineWidth=1.2;ctx.stroke();ctx.setLineDash([]);}if(active||hot){ctx.beginPath();ctx.arc(p.x,p.y,radius+6,0,Math.PI*2);ctx.strokeStyle=active?"#e9fbff":"#9ab8cb";ctx.lineWidth=1.3;ctx.stroke();}if(showLabels&&(radius>3.5||active||hot)){ctx.font=(active?"600 ":"500 ")+"11px system-ui";ctx.fillStyle=active?"#fff":"#b9c9d8";ctx.shadowColor="#07101a";ctx.shadowBlur=5;ctx.fillText(n.label.slice(0,28),p.x+radius+5,p.y+4);ctx.shadowBlur=0;}}
+if(!nodes.length){ctx.fillStyle="#91a1b5";ctx.textAlign="center";ctx.font="14px system-ui";ctx.fillText("No topology entities in this snapshot",w/2,h/2);ctx.textAlign="start";}}
+function init(){points=makePositions();$("snapshot").textContent=DATA.topology.snapshot_id+" · schema "+(DATA.topology.topology_schema?.version||"unknown");$("stageSub").textContent=nodes.length+" entities · "+edges.length+" relationships · "+findings.length+" findings";$("findingTabCount").textContent=findings.length?"("+findings.length+")":"";const kinds=[...new Set(nodes.map(n=>n.kind))].sort();for(const k of kinds){const o=document.createElement("option");o.value=k;o.textContent=kindName(k);$("kindFilter").append(o);}renderInventory();renderFindings();renderOverview();resize();window.addEventListener("resize",resize);}
+function renderInventory(){const list=$("inventory");list.replaceChildren();const visible=nodes.filter(visibleNode).sort((a,b)=>a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label));for(const n of visible){const b=document.createElement("button");b.className="item"+(selected?.id===n.id?" active":"");b.type="button";b.setAttribute("role","listitem");b.innerHTML='<span class="glyph">'+esc(GLYPHS[n.kind]||"?")+'</span><span class="item-main"><span class="item-name">'+esc(n.label)+'</span><span class="item-sub">'+esc(kindName(n.kind))+' · '+esc(n.id.slice(0,13))+'</span></span><span class="pill '+esc(n.classification)+'">'+esc(n.classification)+'</span>';b.addEventListener("click",()=>select(n));list.append(b);} $("inventoryCount").textContent=visible.length+" of "+nodes.length+" entities · "+edges.length+" relationships";}
+function kv(k,v){return '<div class="kv"><span class="key">'+esc(k)+'</span><span class="value">'+esc(v??"—")+'</span></div>';}
+function evidenceHtml(items){if(!items?.length)return '<div class="muted">No evidence records attached.</div>';return items.map(e=>'<div class="evidence"><strong>'+esc(e.source)+' · '+esc(e.method)+'</strong><p>'+esc(e.observed_at||"Timestamp not supplied")+'</p><p>'+esc(JSON.stringify(e.details||{},null,2))+'</p></div>').join("");}
+function select(item){selected=item;renderInventory();draw();showTab("details");if(item.type==="edge"){const a=nodeById.get(item.source),b=nodeById.get(item.target);$("detailsPane").innerHTML='<div class="eyebrow">Relationship</div><div class="panel-title">'+esc(item.relationship)+'</div>'+kv("Classification",item.classification)+kv("Confidence",confidence(item.confidence))+kv("Source",a?.label||item.source)+kv("Target",b?.label||item.target)+kv("Relationship ID",item.id)+'<div class="section"><h3>Evidence provenance</h3>'+evidenceHtml(item.evidence)+'</div>';}else{$("detailsPane").innerHTML='<div class="node-head"><div class="glyph">'+esc(GLYPHS[item.kind]||"?")+'</div><div><h2>'+esc(item.label)+'</h2><span class="pill '+esc(item.classification)+'">'+esc(item.classification)+'</span></div></div><div class="section"><h3>Identity & confidence</h3>'+kv("Entity type",kindName(item.kind))+kv("Confidence",confidence(item.confidence))+kv("Stable ID",item.id)+kv("Identity",item.identity)+'</div><div class="section"><h3>Attributes</h3>'+Object.entries(item.attributes||{}).map(([k,v])=>kv(k,typeof v==="object"?JSON.stringify(v):v)).join("")+'</div><div class="section"><h3>Connected entities</h3>'+((adj.get(item.id)||[]).map(x=>{const n=nodeById.get(x.other);return '<button class="item" data-related="'+esc(x.other)+'"><span class="glyph">'+esc(GLYPHS[n?.kind]||"?")+'</span><span class="item-main"><span class="item-name">'+esc(n?.label||x.other)+'</span><span class="item-sub">'+esc(x.edge.relationship)+' · '+esc(x.edge.classification)+'</span></span></button>'}).join("")||'<div class="muted">No connected entities.</div>')+'</div><div class="section"><h3>Evidence provenance</h3>'+evidenceHtml(item.evidence)+'</div>';$("detailsPane").querySelectorAll("[data-related]").forEach(b=>b.addEventListener("click",()=>{const n=nodeById.get(b.dataset.related);if(n)select(n);}));}$("announcer").textContent="Selected "+(item.label||item.relationship);}
+function renderFindings(){const p=$("findingsPane");if(!findings.length){p.innerHTML='<div class="empty-state">No intelligence findings were supplied with this snapshot.</div>';return;}p.innerHTML='<div class="eyebrow">Evidence-backed review queue</div><div class="panel-title">'+findings.length+' findings</div>'+findings.map(f=>'<article class="finding" tabindex="0" data-finding="'+esc(f.id)+'"><div class="finding-meta"><span class="severity '+esc(f.severity)+'">'+esc(f.severity)+'</span><span class="muted">'+esc(confidence(f.confidence))+' confidence</span></div><div class="finding-title">'+esc(f.title)+'</div><div class="finding-desc">'+esc(f.description)+'</div></article>').join("");p.querySelectorAll("[data-finding]").forEach(el=>{const f=findings.find(x=>x.id===el.dataset.finding);const action=()=>{const n=nodeById.get(f.entities?.[0]);if(n)select(n);else{$("detailsPane").innerHTML='<div class="panel-title">'+esc(f.title)+'</div><p class="muted">'+esc(f.description)+'</p>'+kv("Severity",f.severity)+kv("Confidence",confidence(f.confidence))+'<div class="section"><h3>Evidence</h3>'+evidenceHtml(f.evidence)+'</div>';showTab("details");}};el.addEventListener("click",action);el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();action();}});});}
+function renderOverview(){const count=k=>nodes.filter(n=>n.kind===k).length;const observed=nodes.filter(n=>n.classification==="observed").length,inferred=nodes.filter(n=>n.classification==="inferred").length;const severities=["critical","high","medium","low"].map(s=>[s,findings.filter(f=>f.severity===s).length]);$("overviewPane").innerHTML='<div class="eyebrow">Snapshot overview</div><div class="panel-title">Topology at a glance</div><div class="stats">'+[['Entities',nodes.length],['Relationships',edges.length],['Services',services.length],['Findings',findings.length],['Observed',observed],['Inferred',inferred]].map(([k,v])=>'<div class="stat"><b>'+v+'</b><span>'+k+'</span></div>').join("")+'</div><div class="section"><h3>Entity distribution</h3>'+Object.keys(COLORS).filter(k=>count(k)).map(k=>kv(kindName(k),count(k))).join("")+'</div><div class="section"><h3>Finding severity</h3>'+severities.map(([k,v])=>kv(k,v)).join("")+'</div><div class="section"><h3>Schema & provenance</h3>'+kv("Schema",DATA.topology.topology_schema?.name)+kv("Version",DATA.topology.topology_schema?.version)+kv("Snapshot",DATA.topology.snapshot_id)+kv("Intelligence",DATA.topology.metadata?.intelligence_version||"Not supplied")+'</div><div class="section"><h3>Interpretation</h3><p class="muted">Observed records represent supplied evidence. Inferred entities and relationships are hypotheses with confidence metadata, not confirmed network paths or asset identities.</p></div>';}
+function showTab(tab){activeTab=tab;for(const b of document.querySelectorAll("[data-tab]"))b.classList.toggle("active",b.dataset.tab===tab);for(const [id,p] of [["details","detailsPane"],["findings","findingsPane"],["overview","overviewPane"]])$(p).hidden=id!==tab;}
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+function hit(x,y){let best=null,dist=18;for(const p of projected){if(!visibleNode(p.node))continue;const d=Math.hypot(p.x-x,p.y-y);if(d<dist){dist=d;best=p.node;}}return best;}
+canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,rx:rotationX,ry:rotationY,px:panX,py:panY,moved:false,shift:e.shiftKey||e.button===1};canvas.classList.add("dragging");});
+canvas.addEventListener("pointermove",e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;if(drag.shift){panX=drag.px+dx;panY=drag.py+dy;}else{rotationY=drag.ry+dx*.008;rotationX=Math.max(-1.45,Math.min(1.45,drag.rx+dy*.008));}draw();}else{const n=hit(x,y);hovered=n?.id||null;canvas.style.cursor=n?"pointer":"grab";draw();}});
+canvas.addEventListener("pointerup",e=>{if(!drag)return;const wasMoved=drag.moved,shift=drag.shift;drag=null;canvas.classList.remove("dragging");if(!wasMoved&&!shift){const r=canvas.getBoundingClientRect(),n=hit(e.clientX-r.left,e.clientY-r.top);if(n)select(n);}});
+canvas.addEventListener("pointercancel",()=>{drag=null;canvas.classList.remove("dragging");});
+canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.35,Math.min(3.5,zoom*(e.deltaY>0?.9:1.1)));draw();},{passive:false});
+canvas.addEventListener("keydown",e=>{if(e.key==="+"||e.key==="="){zoom=Math.min(3.5,zoom*1.1);draw();}if(e.key==="-"){zoom=Math.max(.35,zoom*.9);draw();}if(e.key==="Escape"){selected=null;renderInventory();draw();$("detailsPane").innerHTML='<div class="empty-state">Selection cleared.</div>'; }});
+function reset(){rotationX=-.28;rotationY=.48;zoom=1;panX=0;panY=0;draw();}
+$("resetView").addEventListener("click",reset);$("toggleLabels").addEventListener("click",()=>{showLabels=!showLabels;$("toggleLabels").textContent="Labels: "+(showLabels?"on":"off");draw();});
+$("showEdges").addEventListener("change",e=>{showEdges=e.target.checked;draw();});
+for(const id of ["search","kindFilter","classFilter"])$(id).addEventListener(id==="search"?"input":"change",()=>{renderInventory();draw();});
+$("exportJson").addEventListener("click",()=>download(JSON.stringify(DATA,null,2),"spectrascan-topology-"+safeName(DATA.topology.snapshot_id)+".json","application/json"));
+$("exportPng").addEventListener("click",()=>{draw();const a=document.createElement("a");a.href=canvas.toDataURL("image/png");a.download="spectrascan-topology.png";a.click();});
+$("fullscreen").addEventListener("click",()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});
+function safeName(s){return String(s||"snapshot").replace(/[^a-z0-9._-]+/gi,"_").slice(0,80)||"snapshot";}
+function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+window.addEventListener("keydown",e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;if(e.key==="/"){e.preventDefault();$("search").focus();}if(e.key.toLowerCase()==="r")reset();if(e.key.toLowerCase()==="f")$("fullscreen").click();if(e.key==="Escape"&&document.fullscreenElement)document.exitFullscreen?.();});
+init();
+</script>
+</body></html>'''
+
+def _normalize_payload(source: Any) -> dict[str, Any]:
+    if isinstance(source, NetworkGraph):
+        payload: Any = {"topology": source.to_dict()}
+    elif hasattr(source, "to_dict") and callable(source.to_dict):
+        payload = source.to_dict()
+    else:
+        payload = source
+    if not isinstance(payload, Mapping):
+        raise ValueError("viewer input must be a NetworkGraph, intelligence report, or mapping")
+    payload = dict(payload)
+    topology = payload.get("topology", payload)
+    if not isinstance(topology, Mapping):
+        raise ValueError("topology must be an object")
+    schema = topology.get("topology_schema")
+    if not isinstance(schema, Mapping) or schema.get("name") != TOPOLOGY_SCHEMA_NAME:
+        raise ValueError("unsupported or missing topology schema name")
+    if schema.get("version") != TOPOLOGY_SCHEMA_VERSION:
+        raise ValueError("unsupported topology schema version")
+    raw_nodes, raw_edges = topology.get("nodes"), topology.get("edges")
+    if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
+        raise ValueError("topology nodes and edges must be arrays")
+    if len(raw_nodes) > MAX_VIEWER_NODES or len(raw_edges) > MAX_VIEWER_EDGES:
+        raise ValueError("topology exceeds viewer entity limits")
+    ids: set[str] = set()
+    for node in raw_nodes:
+        if not isinstance(node, Mapping) or not isinstance(node.get("id"), str):
+            raise ValueError("each topology node must have a string ID")
+        if node["id"] in ids:
+            raise ValueError("topology contains duplicate node IDs")
+        ids.add(node["id"])
+    edge_ids: set[str] = set()
+    for edge in raw_edges:
+        if not isinstance(edge, Mapping) or not isinstance(edge.get("id"), str):
+            raise ValueError("each topology edge must have a string ID")
+        if edge["id"] in edge_ids:
+            raise ValueError("topology contains duplicate edge IDs")
+        edge_ids.add(edge["id"])
+        if edge.get("source") not in ids or edge.get("target") not in ids:
+            raise ValueError("topology edge references an unknown node")
+    normalized = {
+        "topology": dict(topology),
+        "services": payload.get("services", []),
+        "findings": payload.get("findings", []),
+        "device_fingerprints": payload.get("device_fingerprints", {}),
+        "network_overlaps": payload.get("network_overlaps", []),
+    }
+    for key in ("services", "findings"):
+        if not isinstance(normalized[key], list):
+            raise ValueError(f"{key} must be an array")
+    encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if len(encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
+        raise ValueError("topology payload exceeds the 32 MiB viewer limit")
+    return normalized
+
+def render_topology_html(source: Any, *, title: str = "SpectraScan — Network Investigation Workbench") -> str:
+    """Render a fully self-contained, offline-capable interactive 3D workbench."""
+    if not isinstance(title, str) or not title.strip() or len(title) > 160:
+        raise ValueError("title must be non-empty text of at most 160 characters")
+    payload = _normalize_payload(source)
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    # Prevent a supplied label/banner from terminating the script element.
+    encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    encoded = encoded.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    html = _HTML.replace("__TOPOLOGY_DATA__", encoded)
+    safe_title = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    html = html.replace("<title>SpectraScan — Network Investigation Workbench</title>",
+                        f"<title>{safe_title}</title>")
+    return html
+
+def write_topology_html(source: Any, destination: os.PathLike[str] | str, *,
+                        title: str = "SpectraScan — Network Investigation Workbench",
+                        overwrite: bool = False) -> Path:
+    """Atomically write an HTML viewer; refuse overwrites unless explicitly allowed."""
+    target = Path(destination).expanduser()
+    if not target.name or target.is_dir():
+        raise ValueError("destination must be a file path")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise ValueError("refusing to write through a symbolic-link destination")
+    if target.exists() and not overwrite:
+        raise FileExistsError(f"refusing to overwrite existing viewer: {target}")
+    content = render_topology_html(source, title=title)
+    temporary: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="\n",
+                                         dir=target.parent, prefix=f".{target.name}.",
+                                         suffix=".tmp", delete=False) as handle:
+            temporary = handle.name
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if overwrite:
+            os.replace(temporary, target)
+            temporary = None
+        else:
+            # Hard-link creation is atomic and fails if another process won the race.
+            os.link(temporary, target)
+            os.unlink(temporary)
+            temporary = None
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+    return target
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Generate an offline SpectraScan 3D topology investigation workbench.")
+    parser.add_argument("input", help="Phase A topology JSON or Phase C intelligence-report JSON")
+    parser.add_argument("-o", "--output", required=True, help="Destination HTML file")
+    parser.add_argument("--title", default="SpectraScan — Network Investigation Workbench")
+    parser.add_argument("--overwrite", action="store_true", help="Allow replacing an existing output file")
+    args = parser.parse_args(argv)
+    source = Path(args.input)
+    if source.stat().st_size > MAX_VIEWER_INPUT_BYTES:
+        parser.error("input exceeds the 32 MiB viewer limit")
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+        output = write_topology_html(payload, args.output, title=args.title, overwrite=args.overwrite)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        parser.error(str(exc))
+    print(f"3D topology workbench written to {output}")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
