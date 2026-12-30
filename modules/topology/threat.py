@@ -134,6 +134,8 @@ def _node_values(node,kind):
     values={node.label}
     if node.identity: values.add(node.identity)
     values.update(v for k in keys if isinstance((v:=node.attributes.get(k)),str))
+    if kind == "ip" and isinstance(node.attributes.get("addresses"), list):
+        values.update(value for value in node.attributes["addresses"] if isinstance(value, str))
     result=set()
     for value in values:
         try:
