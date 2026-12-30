@@ -18,9 +18,11 @@ normalize_scope() requires explicit targets and rejects scopes larger than its c
 
 ## API sketch
 
-    from modules.topology.discovery import discover_local, build_topology
+    from modules.topology.discovery import (discover_local, discover_hosts, merge_discovery_results, build_topology)
     facts = discover_local()
-    graph = build_topology(facts, snapshot_id="local-snapshot")
+    hosts = await discover_hosts(["192.0.2.0/28"], ports=(22, 80, 443))
+    combined = merge_discovery_results(facts, hosts)
+    graph = build_topology(combined, snapshot_id="authorized-assessment-01")
     print(graph.to_json())
 
 For deterministic tests and platform adapters, inject an interface provider into collect_interfaces() and a route-file reader into collect_gateways(). The parsers parse_linux_ipv4_routes() and parse_linux_ipv6_routes() accept fixture text and do not read the host filesystem.
