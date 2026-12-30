@@ -625,8 +625,11 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
             raise ValueError("historical snapshot diff must be an object")
         normalized_snapshots.append({"topology": snapshot, **({"diff": dict(diff)} if diff is not None else {})})
     normalized["history_snapshots"] = normalized_snapshots
-    if normalized["security_intelligence"] is not None and not isinstance(normalized["security_intelligence"], Mapping) and not hasattr(normalized["security_intelligence"], "to_dict"):
-        raise ValueError("security_intelligence must be a report or object")
+    if normalized["security_intelligence"] is not None:
+        if hasattr(normalized["security_intelligence"], "to_dict") and callable(normalized["security_intelligence"].to_dict):
+            normalized["security_intelligence"] = normalized["security_intelligence"].to_dict()
+        if not isinstance(normalized["security_intelligence"], Mapping):
+            raise ValueError("security_intelligence must be a report or object")
     if not isinstance(normalized["identity_records"], list) or len(normalized["identity_records"]) > 50000 or any(not isinstance(item, Mapping) for item in normalized["identity_records"]):
         raise ValueError("identity_records must be an array of at most 50000 objects")
     normalized["security_relationship_graph"] = build_security_relationship_graph(
