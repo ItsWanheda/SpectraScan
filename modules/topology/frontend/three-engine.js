@@ -1,10 +1,10 @@
 // K19 evidence-aware device models on the K18 Three.js scene foundation.
 function createThreeEngine({document,window,lifecycle,overlay,deviceModels,inferDeviceType}){
- const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},modelEvidence:{explicit:0,heuristic:0,unidentified:0},reason:""};
+ const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},modelEvidence:{explicit:0,heuristic:0,unidentified:0},relationshipCategories:{},directedEdges:0,relationshipDrawCalls:0,reason:""};
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
  let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
- const batches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color();
+ const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),arrowQuaternion=new THREE.Quaternion();
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
  const evidenceColors={observed:0xffffff,validated:0x83b8ff,inferred:0xf2bd66,historical:0x8290a0,unidentified:0x91a1b5};
  function fail(reason){state.state="fallback";state.reason=String(reason||"WebGL unavailable").slice(0,240);canvas.hidden=true;}
@@ -51,7 +51,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   }
   lastNodeKey=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");
  }
- function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();}
+ function clearRelationshipBatches(){for(const batch of relationshipBatches.values()){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}}relationshipBatches.clear();}\n function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();}
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
   const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,inferDeviceType:unused}=input;
@@ -73,15 +73,46 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
     });mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
    });
   }
-  const lineValues=[];if(showEdges)for(const edge of edges){const a=positions.get(edge.source),b=positions.get(edge.target);if(!a||!b)continue;const na=byId.get(edge.source),nb=byId.get(edge.target);if(!na||!nb)continue;lineValues.push(a.x,a.y,a.z,b.x,b.y,b.z);}
-  const required=lineValues.length;
-  if(!edgeGeometry.getAttribute("position")||edgeGeometry.getAttribute("position").count<required/3){
-   const capacity=Math.max(96,Math.ceil(required/3/256)*256);edgeGeometry.setAttribute("position",new THREE.BufferAttribute(new Float32Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage));
+  const groupedEdges=new Map(),categoryCounts={},selectedEdge=selected&&edges.find(edge=>edge.id===selected.id),activeNode=selected&&!selectedEdge?selected.id:null,hoverNode=hovered||null;
+  let directedEdges=0;
+  if(showEdges)for(const edge of edges){
+   const a=positions.get(edge.source),b=positions.get(edge.target);if(!a||!b)continue;
+   const category=relationshipCategory(edge),filter=input.relationshipFilter||"all";if(filter!=="all"&&filter!==category)continue;
+   const connected=!!(activeNode&&(edge.source===activeNode||edge.target===activeNode)),hoverConnected=!!(hoverNode&&(edge.source===hoverNode||edge.target===hoverNode));
+   const highlighted=!!(selectedEdge&&selectedEdge.id===edge.id)||connected||!!(hoveredEdge&&hoveredEdge.id===edge.id)||hoverConnected;
+   const isolated=!!(activeNode||selectedEdge||hoverNode||hoveredEdge)&&!highlighted;
+   const inferred=edge.classification==="inferred",directed=relationshipIsDirected(edge);if(directed)directedEdges++;
+   const key=[category,edge.classification,highlighted?"active":"normal",isolated?"dim":"full"].join("|");
+   if(!groupedEdges.has(key))groupedEdges.set(key,{category,edges:[],segments:[],arrows:[],opacity:relationshipOpacity(edge,category),highlighted,isolated});
+   const group=groupedEdges.get(key);group.edges.push(edge);group.opacity=Math.max(group.opacity,relationshipOpacity(edge,category));
+   group.segments.push(...relationshipSegments(a,b,inferred));
+   if(directed){const t=.84;group.arrows.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,dx:b.x-a.x,dy:b.y-a.y,dz:b.z-a.z});}
+   categoryCounts[category]=(categoryCounts[category]||0)+1;
   }
-  const attribute=edgeGeometry.getAttribute("position");if(required)attribute.array.set(lineValues);attribute.needsUpdate=true;edgeGeometry.setDrawRange(0,required/3);edgeGeometry.computeBoundingSphere();
+  const retained=new Set();
+  for(const [key,group] of groupedEdges){
+   retained.add(key);let batch=relationshipBatches.get(key);
+   if(!batch){
+    const geometry=new THREE.BufferGeometry(),material=new THREE.LineBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});
+    const lines=new THREE.LineSegments(geometry,material);lines.frustumCulled=false;root.add(lines);
+    let arrows=null;
+    if(group.arrows.length){const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});arrows=new THREE.InstancedMesh(new THREE.ConeGeometry(.075,.22,6),arrowMaterial,Math.max(1,group.arrows.length));arrows.frustumCulled=false;root.add(arrows);}
+    batch={geometry,material,lines,arrows};relationshipBatches.set(key,batch);
+   }
+   const values=group.segments,capacity=Math.max(96,Math.ceil(values.length/768)*256);
+   let attribute=batch.geometry.getAttribute("position");
+   if(!attribute||attribute.count<values.length/3){batch.geometry.setAttribute("position",new THREE.BufferAttribute(new Float32Array(capacity*3),3).setUsage(THREE.DynamicDrawUsage));attribute=batch.geometry.getAttribute("position");}
+   if(values.length)attribute.array.set(values);attribute.needsUpdate=true;batch.geometry.setDrawRange(0,values.length/3);batch.geometry.computeBoundingSphere();
+   batch.material.color.setHex(group.highlighted?0xe9fbff:RELATIONSHIP_STYLES[group.category].color);batch.material.opacity=group.opacity*(group.isolated?.16:1);
+   if(group.arrows.length){
+    if(!batch.arrows||batch.arrows.count!==group.arrows.length){if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});batch.arrows=new THREE.InstancedMesh(new THREE.ConeGeometry(.075,.22,6),arrowMaterial,group.arrows.length);batch.arrows.frustumCulled=false;root.add(batch.arrows);}
+    group.arrows.forEach((arrow,index)=>{dummy.position.set(arrow.x,arrow.y,arrow.z);arrowQuaternion.setFromUnitVectors(direction,new THREE.Vector3(arrow.dx,arrow.dy,arrow.dz).normalize());dummy.quaternion.copy(arrowQuaternion);dummy.scale.setScalar(group.isolated?.65:1);dummy.updateMatrix();batch.arrows.setMatrixAt(index,dummy.matrix);});batch.arrows.instanceMatrix.needsUpdate=true;batch.arrows.material.color.setHex(group.highlighted?0xe9fbff:RELATIONSHIP_STYLES[group.category].color);batch.arrows.material.opacity=group.opacity*(group.isolated?.16:1);
+   }
+  }
+  for(const [key,batch] of relationshipBatches)if(!retained.has(key)){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}relationshipBatches.delete(key);}
   root.rotation.set(rotationX,rotationY,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale;camera.position.set(px,py,12/Math.max(.35,zoom));camera.lookAt(px,py,0);
-  renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=lineValues.length/6;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;
+  renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=groupedEdges.size?Array.from(groupedEdges.values()).reduce((sum,group)=>sum+group.edges.length,0):0;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;state.relationshipCategories=categoryCounts;state.directedEdges=directedEdges;state.relationshipDrawCalls=relationshipBatches.size;
  }
- function dispose(){if(disposed)return;disposed=true;clearBatches();if(nodeGeometry)nodeGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
+ function dispose(){if(disposed)return;disposed=true;clearBatches();clearRelationshipBatches();if(nodeGeometry)nodeGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
  init();lifecycle.defer(dispose);return Object.freeze({resize,render,dispose,getStatus:()=>Object.freeze({...state,lod:Object.freeze({...state.lod})})});
 }
