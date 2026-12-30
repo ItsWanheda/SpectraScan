@@ -26,34 +26,72 @@ function attackSurfaceReachability(service){
  return ["open","reachable","listening","network-reachable","externally-reachable"].includes(state)||
   ["network-reachable","reachable","open"].includes(exposure);
 }
-function attackSurfaceHost(service){
- const address=attackSurfaceText(service.address||service.target||service.host||service.ip);
- return nodes.find(node=>node.kind==="host"&&[node.identity,node.attributes?.address,node.attributes?.ip,
-  ...(Array.isArray(node.attributes?.addresses)?node.attributes.addresses:[])].some(value=>value&&String(value)===address))||null;
+function attackSurfaceKey(address,transport,port){return attackSurfaceText(address)+"|"+attackSurfaceNorm(transport||"tcp")+"|"+String(Number(port));}
+function attackSurfaceIndexes(){
+ const hosts=new Map(),serviceNodes=new Map();
+ for(const node of nodes){
+  const a=node.attributes||{};
+  if(node.kind==="host"){
+   const values=[node.identity?.startsWith("ip:")?node.identity.slice(3):node.identity,a.address,a.ip,
+    ...(Array.isArray(a.addresses)?a.addresses:[])];
+   for(const value of values)if(value&&!hosts.has(String(value)))hosts.set(String(value),node);
+  }
+  if(node.kind==="service"||node.kind==="port"){
+   let address=attackSurfaceText(a.address||a.ip||a.host_address),port=Number(a.port||a.destination_port);
+   let transport=attackSurfaceNorm(a.transport||a.protocol||"tcp");
+   const identity=String(node.identity||"").match(/^(.*):(tcp|udp):(\d+)$/i);
+   if(identity){address=address||identity[1];transport=attackSurfaceNorm(transport||identity[2]);port=Number.isFinite(port)&&port>0?port:Number(identity[3]);}
+   if(address&&Number.isInteger(port)&&port>0&&port<=65535)serviceNodes.set(attackSurfaceKey(address,transport,port),node);
+  }
+ }
+ const findingIndex=new Map();
+ for(const finding of findings.filter(advancedFindingMatches)){
+  for(const id of Array.isArray(finding.entities)?finding.entities:[]){
+   if(!findingIndex.has(id))findingIndex.set(id,[]);
+   findingIndex.get(id).push(finding);
+  }
+ }
+ return {hosts,serviceNodes,findingIndex};
 }
-function attackSurfaceServiceNode(service){
- const address=attackSurfaceText(service.address||service.target||service.host||service.ip);
- const port=Number(service.port),transport=attackSurfaceNorm(service.transport||service.protocol||"tcp");
- return nodes.find(node=>node.kind==="service"&&Number(node.attributes?.port)===port&&
-  attackSurfaceNorm(node.attributes?.transport||"tcp")===transport&&
-  (node.identity===address+":"+transport+":"+port||node.identity===address+":"+port||
-   node.attributes?.address===address))||null;
-}
-function attackSurfaceFindingLinks(finding,host,serviceNode){
- const ids=Array.isArray(finding.entities)?finding.entities:[];
- return (!!host&&ids.includes(host.id))|| (!!serviceNode&&ids.includes(serviceNode.id));
+function attackSurfaceCandidates(indexes){
+ const candidates=services.filter(advancedServiceMatches).map(service=>{
+  const address=attackSurfaceText(service.address||service.target||service.host||service.ip);
+  const key=attackSurfaceKey(address,service.transport||service.protocol||"tcp",service.port);
+  return {...service,_surfaceAddress:address,_surfaceNode:indexes.serviceNodes.get(key)||null};
+ });
+ const known=new Set(candidates.map(row=>attackSurfaceKey(row._surfaceAddress,row.transport||row.protocol||"tcp",row.port)));
+ for(const node of nodes){
+  if(node.kind!=="service"&&node.kind!=="port")continue;
+  const a=node.attributes||{},identity=String(node.identity||"").match(/^(.*):(tcp|udp):(\d+)$/i);
+  const address=attackSurfaceText(a.address||a.ip||a.host_address||identity?.[1]);
+  const port=Number(a.port||a.destination_port||identity?.[3]);
+  const transport=attackSurfaceNorm(a.transport||a.protocol||identity?.[2]||"tcp");
+  if(!address||!Number.isInteger(port)||port<1||port>65535)continue;
+  const key=attackSurfaceKey(address,transport,port);if(known.has(key))continue;
+  const record={address,port,transport,name:a.name||a.service||node.label,service:a.service||a.name||node.label,
+   category:a.category,version:a.version,state:a.state||a.status,exposure:a.exposure||a.exposure_status,
+   evidence:Array.isArray(node.evidence)?node.evidence:[],_surfaceAddress:address,_surfaceNode:node};
+  if(advancedServiceMatches(record)){candidates.push(record);known.add(key);}
+ }
+ return candidates;
 }
 function buildAttackSurfaceRecords(){
- return services.filter(advancedServiceMatches).map(service=>{
+ const indexes=attackSurfaceIndexes();
+ return attackSurfaceCandidates(indexes).map(service=>{
   const evidence=Array.isArray(service.evidence)?service.evidence:[];
-  const host=attackSurfaceHost(service),serviceNode=attackSurfaceServiceNode(service);
-  const leads=findings.filter(finding=>advancedFindingMatches(finding)&&attackSurfaceFindingLinks(finding,host,serviceNode));
+  const address=service._surfaceAddress||attackSurfaceText(service.address||service.target||service.host||service.ip);
+  const host=indexes.hosts.get(address)||null;
+  const port=Number(service.port),transport=service.transport||service.protocol||"tcp";
+  const serviceNode=service._surfaceNode||indexes.serviceNodes.get(attackSurfaceKey(address,transport,port))||null;
+  const linked=new Map();
+  for(const id of [host?.id,serviceNode?.id])for(const finding of indexes.findingIndex.get(id)||[])linked.set(finding.id,finding);
+  const leads=[...linked.values()];
   const reachable=attackSurfaceReachability(service);
   const externalLabel=attackSurfaceExternalLabel(service);
   const externalVantage=attackSurfaceExternalVantage(service);
   const externalVerified=reachable&&externalVantage;
   const exposureState=externalVerified?"External vantage verified":externalLabel?"External-facing label · vantage unverified":reachable?"Network reachable · vantage unspecified":"Exposure not verified";
-  return {service,host,serviceNode,evidence,leads,reachable,externalLabel,externalVantage,externalVerified,
+  return {service,host,serviceNode,evidence,leads,reachable,externalLabel,externalVantage,externalVerified,exposureState,
    qualifiedLeads:leads.filter(f=>Array.isArray(f.evidence)&&f.evidence.length>0)};
  });
 }
@@ -62,8 +100,6 @@ function renderAttackSurface(){
  const make=(tag,cls,value)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=String(value);return el;};
  const button=(label,cls,action)=>{const el=make("button",cls,label);el.type="button";el.addEventListener("click",action);return el;};
  const records=buildAttackSurfaceRecords();
- const relatedFindingIds=new Set(records.flatMap(row=>row.leads.map(item=>item.id)));
- const surfaceFindings=findings.filter(item=>advancedFindingMatches(item)&&(relatedFindingIds.has(item.id)||(!Array.isArray(item.entities)||!item.entities.length)));
  const allLeads=records.flatMap(row=>row.qualifiedLeads);
  const uniqueQualified=[...new Map(allLeads.map(item=>[item.id,item])).values()];
  const critical=uniqueQualified.filter(item=>["critical","high"].includes(attackSurfaceNorm(item.severity))).length;
