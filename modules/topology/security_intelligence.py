@@ -23,6 +23,7 @@ MAX_REPORT_BYTES = 32 * 1024 * 1024
 _CONFIG_KEYS = (
     "tls_version", "tls_versions", "tls_min_version", "tls_max_version",
     "tls_legacy_protocols_enabled", "certificate_valid", "certificate_expiry",
+    "certificate_fingerprint", "certificate_subject", "tls_cipher",
     "cipher", "authentication", "encryption_enabled", "externally_exposed",
     "firewall_policy", "management_exposed", "anonymous_access",
 )
