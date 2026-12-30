@@ -55,6 +55,16 @@ class LiveTopologyFeatureTests(unittest.TestCase):
         self.assertEqual(channel.qsize(), 0)
         hub.close()
 
+    def test_device_classification_uses_trusted_mac_vendor_mapping(self):
+        kind, confidence, reasons = classify_device_fingerprint(
+            mac_address="aa:bb:cc:11:22:33",
+            services=["unifi-controller", "https"],
+            oui_vendors={"AA:BB:CC": "Ubiquiti Networks"},
+        )
+        self.assertEqual(kind, "access_point")
+        self.assertGreaterEqual(confidence, 0.62)
+        self.assertTrue(any("MAC OUI vendor" in reason for reason in reasons))
+
     def test_device_classification_uses_multiple_fingerprints(self):
         kind, confidence, reasons = classify_device_fingerprint(
             hostname="edge-fw-01", vendor="Example Networks",
