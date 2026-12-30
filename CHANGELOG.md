@@ -15,13 +15,13 @@
 - Add interface collection through optional psutil or the existing Scapy dependency, with a standard-library fallback.
 - Parse Linux IPv4/IPv6 default routes and use Scapy routing-table fallback on supported non-Linux platforms to identify gateways and associated interfaces.
 - Add explicit, bounded CIDR/IP scope normalization; discovery does not silently widen scope.
+- Add asynchronous dual-stack TCP-connect host discovery with bounded concurrency, timeout and total-probe budgets; failed connections remain unknown, not offline assertions.
 - Add conservative device classification with explicit reasons and confidence; unknown remains the default.
 - Add evidence-preserving discovery observations and canonical graph conversion, including inferred classification edges.
 - Add independent IPv4/IPv6 route fixtures, resolver fixtures, validation tests, and topology regression tests.
 - Document provider boundaries and platform limitations.
 
 ### Not yet implemented
-- Active host discovery orchestration and service-level topology correlation.
 - Topology inference, historical comparison, 3D scene generation, interactive viewer, and 3D exports.
 
 ---
