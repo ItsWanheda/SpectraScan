@@ -68,7 +68,8 @@ def build_parser():
     t.add_argument("--overwrite",action="store_true")
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
-    w.add_argument("--reports",action="append",default=[],help="Additional Phase C–J JSON report; repeatable")
+    w.add_argument("--reports",action="append",default=[],help="Additional network/security JSON report; repeatable")
+    w.add_argument("--oui-database",help="Optional trusted JSON OUI-prefix to vendor mapping")
     w.add_argument("-o","--output",default="spectrascan-3d-workbench.html",help="HTML output path")
     w.add_argument("--overwrite",action="store_true",help="Replace an existing workbench")
     return p
@@ -180,7 +181,11 @@ def _workbench(args):
     if report_data:
         from .legacy_import import import_legacy_reports
         graph = topology.get("topology", topology)
-        imported = import_legacy_reports(report_data, snapshot_id=str(graph.get("snapshot_id", "legacy-import")))
+        oui_vendors = _json_file(args.oui_database) if args.oui_database else None
+        if oui_vendors is not None and any(not isinstance(key,str) or not isinstance(value,str) for key,value in oui_vendors.items()):
+            raise ValueError("OUI database must map prefix strings to vendor strings")
+        imported = import_legacy_reports(report_data, snapshot_id=str(graph.get("snapshot_id", "legacy-import")),
+                                         oui_vendors=oui_vendors)
         existing_nodes = {item["id"]: item for item in graph.get("nodes", []) if isinstance(item, dict)}
         existing_edges = {item["id"]: item for item in graph.get("edges", []) if isinstance(item, dict)}
         imported_data = imported.to_dict()
