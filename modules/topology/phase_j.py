@@ -9,6 +9,7 @@ import concurrent.futures
 import hashlib
 import ipaddress
 import json
+import math
 import socket
 import ssl
 import threading
@@ -249,10 +250,12 @@ def validate_services(targets: Iterable[str], ports: Iterable[int], authorizatio
     if not hosts or len(hosts)>MAX_TARGETS: raise ValueError("target count must be between 1 and 256")
     if not port_list or len(port_list)>MAX_PORTS or any(isinstance(p,bool) or not isinstance(p,int) or not 1<=p<=65535 for p in port_list): raise ValueError("ports must contain 1-256 valid TCP ports")
     if len(hosts)*len(port_list)>MAX_TESTS: raise ValueError("service test budget exceeds 4096 probes")
-    if isinstance(timeout,bool) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
-    if isinstance(concurrency,bool) or not 1<=concurrency<=MAX_CONCURRENCY: raise ValueError("concurrency must be between 1 and 32")
-    if isinstance(rate,bool) or not 0.1<=float(rate)<=100: raise ValueError("rate must be between 0.1 and 100 probes per second")
-    cancel=cancel_event or threading.Event(); expected={(str(x.get("target")),int(x.get("port",-1))) for x in expected_services}
+    if isinstance(timeout,bool) or not isinstance(timeout,(int,float)) or not math.isfinite(float(timeout)) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if isinstance(concurrency,bool) or not isinstance(concurrency,int) or not 1<=concurrency<=MAX_CONCURRENCY: raise ValueError("concurrency must be between 1 and 32")
+    if isinstance(rate,bool) or not isinstance(rate,(int,float)) or not math.isfinite(float(rate)) or not 0.1<=float(rate)<=100: raise ValueError("rate must be between 0.1 and 100 probes per second")
+    expected_rows=tuple(expected_services)
+    if any(not isinstance(x,Mapping) or not isinstance(x.get("target"),str) or isinstance(x.get("port"),bool) or not isinstance(x.get("port"),int) or not 1<=x["port"]<=65535 for x in expected_rows): raise ValueError("expected_services must contain target/port objects")
+    cancel=cancel_event or threading.Event(); expected={( _host(x["target"]),x["port"]) for x in expected_rows}
     jobs=[]
     for host in hosts:
         addresses=authorization.check(host)
@@ -284,6 +287,8 @@ def validate_services(targets: Iterable[str], ports: Iterable[int], authorizatio
 def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: AuthorizationScope, *, timeout: float=2.0, cancel_event: Optional[threading.Event]=None) -> tuple[SegmentationResult,...]:
     rows=tuple(paths)
     if len(rows)>MAX_TESTS: raise ValueError("segmentation test count exceeds limit")
+    if isinstance(timeout,bool) or not isinstance(timeout,(int,float)) or not math.isfinite(float(timeout)) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if any(not isinstance(row,Mapping) for row in rows): raise ValueError("segmentation paths must be objects")
     cancel=cancel_event or threading.Event(); out=[]
     for row in rows:
         if cancel.is_set(): raise InterruptedError("validation cancelled")
@@ -315,7 +320,7 @@ def evaluate_firewall_expectations(paths: Iterable[Mapping[str,Any]], segmentati
 
 def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intelligence: Iterable[Mapping[str,Any]], *, asset_criticality: Optional[Mapping[str,float]]=None) -> tuple[Mapping[str,Any],...]:
     feed=tuple(intelligence)
-    if len(feed)>10000: raise ValueError("vulnerability intelligence feed exceeds 10000 records")
+    if len(feed)>10000 or any(not isinstance(item,Mapping) for item in feed): raise ValueError("vulnerability intelligence feed must contain at most 10000 objects")
     criticality=asset_criticality or {}; out=[]
     for service in services:
         if service.state!="open": continue
