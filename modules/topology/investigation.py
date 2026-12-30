@@ -145,6 +145,7 @@ class InvestigationReport:
     history: tuple[Mapping[str, Any], ...] = ()
     topology_nodes: tuple[Mapping[str, Any], ...] = ()
     topology_edges: tuple[Mapping[str, Any], ...] = ()
+    segmentation_assessment: Optional[Mapping[str, Any]] = None
 
     def to_dict(self):
         return {"schema": {"name": "spectrascan-investigation", "version": "1.0.0"},
@@ -152,7 +153,8 @@ class InvestigationReport:
                 "segments": [x.to_dict() for x in self.segments], "graph_metrics": self.metrics.to_dict(),
                 "risks": [x.to_dict() for x in self.risks], "history": [dict(x) for x in self.history],
                 "topology_nodes": [dict(x) for x in self.topology_nodes],
-                "topology_edges": [dict(x) for x in self.topology_edges]}
+                "topology_edges": [dict(x) for x in self.topology_edges],
+                "segmentation_assessment": dict(self.segmentation_assessment) if self.segmentation_assessment else None}
 
     def to_json(self, *, indent: int = 2):
         payload = json.dumps(self.to_dict(), sort_keys=True, indent=indent, ensure_ascii=False, allow_nan=False)
@@ -467,12 +469,15 @@ def analyze_attack_paths(graph: NetworkGraph, entry_points: Iterable[str], sensi
 
 def investigate(graph: NetworkGraph, *, entry_points: Iterable[str] = (),
                 sensitive_assets: Iterable[str] = (), findings: Iterable[Any] = (),
-                history: Iterable[Mapping[str, Any]] = ()) -> InvestigationReport:
+                history: Iterable[Mapping[str, Any]] = (),
+                intended_allowed_pairs: Optional[Iterable[tuple[str, str]]] = None) -> InvestigationReport:
+    assessment = (compare_segmentation(graph, intended_allowed_pairs).to_dict()
+                  if intended_allowed_pairs is not None else None)
     return InvestigationReport(graph.snapshot_id,
         analyze_attack_paths(graph, entry_points, sensitive_assets),
         analyze_segmentation(graph), analyze_graph(graph),
         correlate_risks(graph, findings=findings), tuple(dict(x) for x in history),
-        tuple(n.to_dict() for n in graph.nodes), tuple(e.to_dict() for e in graph.edges))
+        tuple(n.to_dict() for n in graph.nodes), tuple(e.to_dict() for e in graph.edges), assessment)
 
 
 def compare_investigations(baseline: NetworkGraph, current: NetworkGraph,
@@ -526,7 +531,7 @@ const report=__REPORT_DATA__;const $=id=>document.getElementById(id);const esc=v
 const nodes=report.topology_nodes||[];const nodeMap=Object.fromEntries(nodes.map(n=>[n.id,n]));const allIds=nodes.map(n=>n.id).sort();const segmentOf={};const palette=['#438ab8','#9b78c7','#4caa91','#c18b53','#6f9cba','#b56b7a'];const segmentColors={};report.segments.forEach((s,i)=>{segmentColors[s.id]=palette[i%palette.length];s.members.forEach(id=>segmentOf[id]=s.id)});
 $('stats').innerHTML=[['Paths',report.attack_paths.length],['Segments',report.segments.length],['Critical nodes',report.graph_metrics.critical_nodes.length],['Risks',report.risks.length]].map(x=>'<div class="stat"><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
 $('paths').innerHTML=report.attack_paths.map(p=>'<div class="path '+(p.classification==='inferred'?'inferred':'')+'"><b>'+p.classification.toUpperCase()+'</b> · '+p.nodes.length+' nodes · confidence '+p.confidence.toFixed(2)+' · priority '+p.priority_score.toFixed(2)+'<div>'+p.nodes.map(x=>esc(x.slice(0,18))).join(' → ')+'</div></div>').join('')||'<p class="muted">No paths were supplied or identified.</p>';
-$('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+esc(s.id)+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('');
+$('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+esc(s.id)+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('')+(report.segmentation_assessment?'<div class="risk"><b>Intended-policy comparison</b><div>'+report.segmentation_assessment.unexpected_cross_segment_edges.length+' unexpected observed relationship(s)</div><div>'+report.segmentation_assessment.expected_but_unobserved_pairs.length+' intended pair(s) absent from observations</div><small>Absence is not proof of an enforced block.</small></div>':'');
 $('risks').innerHTML=report.risks.map(r=>'<div class="risk"><b class="'+esc(r.severity)+'">'+esc(r.severity.toUpperCase())+' · '+esc(r.title)+'</b><div>'+esc(r.description)+'</div><small>'+esc(r.classification)+' · confidence '+r.confidence.toFixed(2)+'</small><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')||'<p class="muted">No correlated risks.</p>';
 $('history').textContent=report.history.length?JSON.stringify(report.history,null,2):'No historical comparison supplied.';
 const svg=$('map'),ns='http://www.w3.org/2000/svg';let selected=null;
