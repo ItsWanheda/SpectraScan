@@ -167,8 +167,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         document.body.append(host);
                         const states = [...host.querySelectorAll(".pill")].map(element => {
                             const style = getComputedStyle(element);
+                            const marker = getComputedStyle(element, "::before");
                             return {state: element.textContent, borderStyle: style.borderTopStyle,
-                                    markerDisplay: getComputedStyle(element, "::before").display};
+                                    markerContent: marker.content, markerWidth: marker.width};
                         });
                         return {canvas:root.getPropertyValue("--ss-color-canvas").trim(),
                             surface:root.getPropertyValue("--ss-color-surface").trim(),
@@ -188,7 +189,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                                  ["observed","validated","inferred","historical","unidentified"])
                 self.assertEqual([s["borderStyle"] for s in result["states"]],
                                  ["solid","double","dashed","dotted","dotted"])
-                self.assertTrue(all(s["markerDisplay"] == "inline-block" for s in result["states"]))
+                self.assertTrue(all(s["markerContent"] not in ("none", "normal") and s["markerWidth"] == "5px"
+                                    for s in result["states"]))
             finally:
                 browser.close()
 
