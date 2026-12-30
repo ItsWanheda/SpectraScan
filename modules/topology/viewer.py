@@ -152,7 +152,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 
 /* K16 dashboard surface */
 .stage.dashboard-active{overflow:hidden}
-.stage.dashboard-active #scene,.stage.dashboard-active .stage-top,.stage.dashboard-active #minimap,.stage.dashboard-active .legend,.stage.dashboard-active #hud{display:none}
+.stage.dashboard-active #scene,.stage.dashboard-active #sceneWebGL,.stage.dashboard-active .stage-top,.stage.dashboard-active #minimap,.stage.dashboard-active .legend,.stage.dashboard-active #hud{display:none}
 .dashboard-pane{position:absolute;inset:0;z-index:2;overflow:auto;padding:clamp(16px,2.4vw,34px);background:var(--ss-color-canvas)}
 .dashboard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 auto 22px;max-width:1500px}
 .dashboard-title{font-size:clamp(22px,2.5vw,30px);font-weight:760;margin:4px 0}
