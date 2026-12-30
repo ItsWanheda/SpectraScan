@@ -127,7 +127,12 @@ class RateLimiter:
         amount = _finite(amount, "amount", 0.001, float(self.capacity))
         with self._lock:
             now = self._clock()
-            self._tokens = min(float(self.capacity), self._tokens + max(0.0, now - self._updated) * self.rate)
+            if now < self._updated:
+                wait = self._updated - now + amount / self.rate
+                self._updated += amount / self.rate
+                self._tokens = 0.0
+                return wait
+            self._tokens = min(float(self.capacity), self._tokens + (now - self._updated) * self.rate)
             self._updated = now
             if self._tokens >= amount:
                 self._tokens -= amount
@@ -227,7 +232,7 @@ class CheckpointStore:
         try:
             data = json.loads(raw.decode("utf-8"),
                               parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid number")))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             raise ValueError("checkpoint is not valid UTF-8 JSON") from exc
         if not isinstance(data, dict) or data.get("version") != 1:
             raise ValueError("unsupported checkpoint version")
@@ -418,9 +423,9 @@ async def run_bounded(
     resume: Optional[ScanCheckpoint] = None,
     progress: Optional[Callable[[int, int], Any]] = None,
 ) -> tuple[Any, ...]:
-    """Execute a provider probe with bounded concurrency, rate limiting and resumable state."""
-    if not isinstance(profile, ScanProfile):
-        raise ValueError("profile must be a ScanProfile")
+    """Run bounded batches; adapt concurrency without creating one task per target."""
+    if not isinstance(profile, ScanProfile) or not callable(probe):
+        raise ValueError("profile and asynchronous probe are required")
     scope = validate_scope(targets, max_targets=profile.max_targets)
     expanded = _expand_scope(scope, profile.max_targets)
     if resume is not None:
@@ -429,56 +434,71 @@ async def run_bounded(
         completed = set(resume.completed_targets)
         results: list[Any] = list(resume.observations)
     else:
-        completed = set()
-        results = []
+        completed, results = set(), []
+    if not completed.issubset(set(expanded)):
+        raise ValueError("resume checkpoint contains targets outside the scan scope")
     pending = [address for address in expanded if address not in completed]
     token = cancellation or CancellationToken()
     limiter = RateLimiter(profile.rate_per_second, profile.burst)
-    adaptive = AdaptiveConcurrency(profile.min_concurrency, profile.max_concurrency,
-                                   min(profile.max_concurrency, max(profile.min_concurrency, 32)))
-    semaphore = asyncio.Semaphore(adaptive.current)
-    started = time.monotonic()
+    controller = AdaptiveConcurrency(
+        profile.min_concurrency, profile.max_concurrency,
+        min(profile.max_concurrency, max(profile.min_concurrency, 32)),
+    )
+    concurrency = controller.current
     failures = 0
-    lock = asyncio.Lock()
+    deadline = time.monotonic() + profile.scan_timeout
 
-    async def one(address: str) -> None:
-        nonlocal failures
-        token.raise_if_cancelled()
-        await limiter.acquire()
-        async with semaphore:
-            token.raise_if_cancelled()
-            try:
-                value = await asyncio.wait_for(probe(address), timeout=profile.connect_timeout * 4)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                async with lock:
-                    failures += 1
-                return
-            async with lock:
-                results.append(value)
-                completed.add(address)
-                if progress:
-                    response = progress(len(completed), len(expanded))
-                    if asyncio.iscoroutine(response):
-                        await response
-
-    tasks = [asyncio.create_task(one(address)) for address in pending]
-    try:
-        await asyncio.wait_for(asyncio.gather(*tasks), timeout=profile.scan_timeout)
-    except (ScanCancelled, asyncio.CancelledError, asyncio.TimeoutError):
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    def save_checkpoint() -> None:
         if checkpoint_store:
             checkpoint_store.save(ScanCheckpoint(
                 "scan-" + hashlib.sha256("|".join(scope).encode()).hexdigest()[:16],
                 scope, profile.to_dict(), tuple(sorted(completed)),
                 tuple(x for x in results if isinstance(x, Mapping)), time.time()))
+
+    async def probe_one(address: str) -> Any:
+        token.raise_if_cancelled()
+        await limiter.acquire()
+        token.raise_if_cancelled()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise asyncio.TimeoutError("scan deadline exceeded")
+        return await asyncio.wait_for(probe(address), timeout=min(profile.connect_timeout * 4, remaining))
+
+    try:
+        while pending:
+            token.raise_if_cancelled()
+            if time.monotonic() >= deadline:
+                raise asyncio.TimeoutError("scan deadline exceeded")
+            batch = pending[:concurrency]
+            del pending[:len(batch)]
+            batch_started = time.monotonic()
+            outcomes = await asyncio.gather(
+                *(probe_one(address) for address in batch),
+                return_exceptions=True,
+            )
+            batch_failures = 0
+            for address, outcome in zip(batch, outcomes):
+                if isinstance(outcome, BaseException):
+                    if isinstance(outcome, (KeyboardInterrupt, SystemExit, asyncio.CancelledError)):
+                        raise outcome
+                    batch_failures += 1
+                    continue
+                results.append(outcome)
+                completed.add(address)
+            failures += batch_failures
+            if progress:
+                response = progress(len(completed), len(expanded))
+                if asyncio.iscoroutine(response):
+                    await response
+            elapsed = max(0.000001, time.monotonic() - batch_started)
+            if profile.adaptive:
+                concurrency = controller.observe(
+                    latency_seconds=elapsed / max(1, len(batch)),
+                    failures=batch_failures, completed=len(batch),
+                )
+        save_checkpoint()
+    except (ScanCancelled, asyncio.CancelledError, asyncio.TimeoutError):
+        save_checkpoint()
         raise
-    if checkpoint_store:
-        checkpoint_store.save(ScanCheckpoint(
-            "scan-" + hashlib.sha256("|".join(scope).encode()).hexdigest()[:16],
-            scope, profile.to_dict(), tuple(sorted(completed)),
-            tuple(x for x in results if isinstance(x, Mapping)), time.time()))
     return tuple(results)
+
