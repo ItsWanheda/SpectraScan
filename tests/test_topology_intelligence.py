@@ -64,7 +64,7 @@ class NetworkIntelligenceTests(unittest.TestCase):
         self.assertTrue(any(node.kind == "service" for node in report.graph.nodes))
         codes = {finding.code for finding in report.findings}
         self.assertIn("cleartext_remote_access", codes)
-        self.assertIn("unauthenticated_container_api_exposure", codes)
+        self.assertIn("container_api_exposure_review", codes)
 
     def test_service_only_observation_builds_host_and_service_relationship(self):
         report = analyze_network(DiscoveryResult(), snapshot_id="service-only",
