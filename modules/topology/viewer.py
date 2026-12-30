@@ -216,6 +216,12 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 .advanced-filter-summary,.advanced-filter-status{margin-top:7px;color:var(--ss-color-text-muted);font-size:9px;line-height:1.5;overflow-wrap:anywhere}
 .advanced-filter-presets{margin-top:9px;padding-top:8px;border-top:1px solid var(--ss-color-border)}
 .advanced-filter-presets select{margin-top:4px}
+
+.advanced-filter-head{cursor:pointer;list-style:none}
+.advanced-filter-head::-webkit-details-marker{display:none}
+.advanced-filter-head::after{content:"+";font-size:14px;color:var(--ss-color-text-muted)}
+.advanced-filters[open]>.advanced-filter-head::after{content:"−"}
+.advanced-filter-body{padding-top:8px}
 </style>
 </head>
 <body>
@@ -236,8 +242,9 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
     <div class="filters"><select id="layerFilter" aria-label="Visible topology layer"><option value="all">All layers</option><option value="network">Network infrastructure</option><option value="assets">Devices and hosts</option><option value="services">Services and ports</option><option value="security">Security findings</option></select></div>
     <div class="filters"><select id="zoneFilter" aria-label="Filter VLAN or network zone"><option value="all">All network zones</option></select><select id="riskFilter" aria-label="Filter risk level"><option value="all">All risk levels</option><option value="high">High risk</option><option value="medium">Medium risk</option><option value="low">Low risk</option><option value="none">No linked finding</option></select></div>
     <div class="filters"><input id="portFilter" class="search" style="margin-top:0" inputmode="numeric" placeholder="Port number" aria-label="Filter by service port"><select id="protocolFilter" aria-label="Filter protocol"><option value="all">All protocols</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP</option></select></div><label class="check"><input id="showEdges" type="checkbox" checked> Show relationships</label><label class="check"><input id="showZones" type="checkbox" checked> Show network zones</label>
-    <section class="advanced-filters" aria-labelledby="advancedFilterTitle">
-      <div class="advanced-filter-head"><h3 id="advancedFilterTitle">Advanced investigation filters</h3><span class="muted">Local · evidence-aware</span></div>
+    <details class="advanced-filters" id="advancedFiltersPanel">
+      <summary class="advanced-filter-head"><h3 id="advancedFilterTitle">Advanced investigation filters</h3><span class="muted">Local · evidence-aware</span></summary>
+      <div class="advanced-filter-body">
       <div class="advanced-filter-row"><label for="advancedFilterLogic">Combine</label><select id="advancedFilterLogic"><option value="and">All conditions (AND)</option><option value="or">Any condition (OR)</option></select></div>
       <div class="advanced-filter-row"><label for="advancedFilterField">Field</label><select id="advancedFilterField">
         <optgroup label="Assets"><option value="asset.hostname">Hostname</option><option value="asset.ip">IP / identity</option><option value="asset.os">Operating system</option><option value="asset.type">Asset type</option><option value="asset.classification">Evidence classification</option><option value="asset.status">Reported status</option></optgroup>
@@ -254,7 +261,8 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
         <div class="advanced-filter-actions"><button id="advancedPresetSave" type="button">Save</button><button id="advancedPresetApply" type="button">Apply</button><button id="advancedPresetRename" type="button">Rename</button><button id="advancedPresetDelete" type="button">Delete</button></div>
       </div>
       <div id="advancedFilterStatus" class="advanced-filter-status" role="status" aria-live="polite"></div>
-    </section>
+      </div>
+    </details>
   </div>
   <div class="scroll inventory" id="inventory" role="list" aria-label="Network entities"></div>
   <div class="foot" id="inventoryCount"></div>
