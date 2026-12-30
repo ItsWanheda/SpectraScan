@@ -325,15 +325,26 @@ def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intell
     for service in services:
         if service.state!="open": continue
         for item in feed:
-            product=str(item.get("product","")).casefold(); version=str(item.get("version","")).strip()
+            product=str(item.get("product") or item.get("service") or "").casefold()
+            version=str(item.get("version") or item.get("detected_version") or "").strip()
             if not product or not version or product not in service.fingerprint.casefold(): continue
+            # Existing SpectraScan/NVD reports may carry a host and a list of
+            # ports; enforce those constraints before exact banner correlation.
+            target=item.get("target")
+            if isinstance(target,str) and target.strip() and _host(target)!=service.target: continue
+            item_ports=item.get("ports")
+            if isinstance(item_ports,list) and item_ports and service.port not in item_ports: continue
+            item_port=item.get("port")
+            if isinstance(item_port,int) and not isinstance(item_port,bool) and item_port!=service.port: continue
             # Exact version text is required; port-only matches are never vulnerabilities.
             if version not in service.banner and version not in service.fingerprint: continue
             severity=str(item.get("severity","unknown")).lower()
             if severity not in {"critical","high","medium","low","unknown"}: severity="unknown"
             score=criticality.get(service.target,0.5)
             if isinstance(score,bool) or not isinstance(score,(int,float)) or not 0<=score<=1: score=0.5
-            out.append({"target":service.target,"address":service.address,"port":service.port,"product":product,"detected_version":version,"cve":str(item.get("cve","unreferenced")),"severity":severity,"asset_criticality":float(score),"confidence":"suspected","reachable":True,"evidence":{"service_fingerprint":service.fingerprint,"banner":service.banner[:512],"source":str(item.get("source","user-supplied intelligence"))[:200]},"limitations":"Exact banner/version string correlation is a lead, not proof of vulnerable build, patch state, or exploitability."})
+            out.append({"target":service.target,"address":service.address,"port":service.port,"product":product,"detected_version":version,"cve":str(item.get("cve") or item.get("id") or "unreferenced"),"severity":severity,
+                    "cvss_score":item.get("cvss_score"),"cvss_vector":item.get("cvss_vector"),
+                    "asset_criticality":float(score),"confidence":"suspected","reachable":True,"evidence":{"service_fingerprint":service.fingerprint,"banner":service.banner[:512],"source":str(item.get("source","user-supplied intelligence"))[:200]},"limitations":"Exact banner/version string correlation is a lead, not proof of vulnerable build, patch state, or exploitability."})
     return tuple(sorted(out,key=lambda x:({"critical":0,"high":1,"medium":2,"low":3,"unknown":4}[x["severity"]],-x["asset_criticality"],x["target"],x["port"])))
 
 def build_validation_report(authorization: AuthorizationScope, services: Iterable[ProbeResult], *, segmentation_paths=(), firewall_rules=(), vulnerability_intelligence=(), asset_criticality=None, started_at=None) -> ValidationReport:
