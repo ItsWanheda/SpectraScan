@@ -259,7 +259,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             if device_id not in nodes:
                 evidence = obs.evidence or (ObservationEvidence("network intelligence","device fingerprint",details={"reason":fp["reason"]}),)
                 nodes[device_id] = NetworkNode(device_id,"device",obs.hostname or fp["device_type"],
-                    "inferred",fp["confidence"],f"{address}:{fp['device_type']}",evidence,fp)
+                    "inferred",fp["confidence"],f"{host_id}:{fp['device_type']}",evidence,fp)
             else:
                 old_device = nodes[device_id]
                 device_attributes = dict(old_device.attributes)
@@ -328,7 +328,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             evidence=service_evidence.get(key,())
             findings.append(_finding("conflicting_service_fingerprint","low","Conflicting service observations",
                 f"Different banners were recorded for {item.address}:{item.port}/{item.transport}; service identity may have changed or been intermediated.",
-                0.65,(stable_entity_id("host",item.address),),evidence))
+                0.65,(host_id_for(item.address),),evidence))
         else: seen[key]=item
     # Infer co-residency only from explicit subnet membership. This is not a
     # claim that two hosts can directly communicate; cap pair generation.
