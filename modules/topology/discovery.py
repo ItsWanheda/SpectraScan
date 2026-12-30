@@ -399,10 +399,11 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
     nodes: dict[str, NetworkNode] = {}
     edges: dict[str, NetworkEdge] = {}
     def add_node(kind: str, identity: str, label: str, evidence: ObservationEvidence,
-                 attributes: Mapping[str, Any], confidence: float = 1.0) -> str:
+                 attributes: Mapping[str, Any], confidence: float = 1.0,
+                 classification: str = "observed") -> str:
         identifier = stable_entity_id(kind, identity)
         if identifier not in nodes:
-            nodes[identifier] = NetworkNode(identifier, kind, label, "observed", confidence,
+            nodes[identifier] = NetworkNode(identifier, kind, label, classification, confidence,
                                             identity, (evidence,), attributes)
         return identifier
     for interface in result.interfaces:
@@ -449,7 +450,8 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
         if classification != "unknown":
             device_id = add_node("device", f"{observation.address}:{classification}",
                                  observation.hostname or classification, evidence[0],
-                                 {"device_type": classification, "classification_confidence": score}, score)
+                                 {"device_type": classification, "classification_confidence": score}, score,
+                                 classification="inferred")
             edge_id = stable_entity_id("deviceof", f"{host_id}:{device_id}")
             edges[edge_id] = NetworkEdge(edge_id, host_id, device_id, "classified_as",
                                          classification="inferred", confidence=score)
