@@ -191,8 +191,7 @@ This section records the earlier 2.6.0 Bug Bounty Workbench snapshot for histori
 ### Security and validation
 - 🔐 Strict validation for scan configuration, targets, ports, timeouts, concurrency, target counts, and report destinations.
 - 🧪 Deterministic malformed-input and protocol regression coverage.
-- 🧠 Optional per-process memory limits using platform-specific operating-system controls.
-  - On macOS, the runtime may fall back to `RLIMIT_DATA` when `RLIMIT_AS` cannot be lowered below its pre-reserved virtual address space. This limits the data segment only and does not constrain `mmap` allocations or the full address space.
+- 🧠 Optional per-process memory limits using platform-specific operating-system controls (Windows Job Objects and supported POSIX `RLIMIT_AS` implementations). macOS explicitly reports hard per-process memory limiting as unsupported by the standard `resource.setrlimit` API; do not set `memory_limit_mb` there.
 - 🧅 Shared OSINT and Dark Web deadlines, bounded HTTP response handling, and cleanup of network resources.
 
 ### Protocol and network integration

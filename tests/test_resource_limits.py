@@ -36,19 +36,23 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
         if not hasattr(resource, "RLIMIT_AS"):
             self.skipTest("this POSIX platform does not expose RLIMIT_AS")
         script = (
-            "import json, resource; "
-            "from modules.resource_limits import apply_process_memory_limit; "
-            "data_id = getattr(resource, 'RLIMIT_DATA', None); "
-            "original = {'RLIMIT_AS': resource.getrlimit(resource.RLIMIT_AS)[1], "
-            "'RLIMIT_DATA': resource.getrlimit(data_id)[1] if data_id is not None else None}; "
-            "result = apply_process_memory_limit(4096); "
-            "resource_id = getattr(resource, result['resource']); "
-            "soft, hard = resource.getrlimit(resource_id); "
-            "original_hard = original[result['resource']]; "
-            "unlimited = (resource.RLIM_INFINITY, -1); "
-            "hard_unchanged = hard == original_hard or (hard in unlimited and original_hard in unlimited); "
-            "print(json.dumps({'result': result, 'soft': soft, 'hard': hard, "
-            "'hard_unchanged': hard_unchanged}))"
+            "import json, resource, sys\n"
+            "from modules.resource_limits import apply_process_memory_limit, MemoryLimitError\n"
+            "if sys.platform == 'darwin':\n"
+            "    try:\n"
+            "        apply_process_memory_limit(4096)\n"
+            "    except MemoryLimitError as exc:\n"
+            "        print(json.dumps({'unsupported': True, 'reason': str(exc)}))\n"
+            "    else:\n"
+            "        raise SystemExit('macOS memory limit unexpectedly reported as supported')\n"
+            "else:\n"
+            "    original_hard = resource.getrlimit(resource.RLIMIT_AS)[1]\n"
+            "    result = apply_process_memory_limit(4096)\n"
+            "    soft, hard = resource.getrlimit(resource.RLIMIT_AS)\n"
+            "    unlimited = (resource.RLIM_INFINITY, -1)\n"
+            "    hard_unchanged = hard == original_hard or (hard in unlimited and original_hard in unlimited)\n"
+            "    print(json.dumps({'result': result, 'soft': soft, 'hard': hard, "
+            "'hard_unchanged': hard_unchanged}))\n"
         )
         completed = subprocess.run(
             [sys.executable, "-c", script],
@@ -59,12 +63,14 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         result = json.loads(completed.stdout.strip().splitlines()[-1])
-        self.assertIn(result["result"]["backend"], {"RLIMIT_AS", "RLIMIT_DATA"})
-        self.assertEqual(result["result"]["resource"], result["result"]["backend"])
-        self.assertIn(result["result"]["enforcement_scope"],
-                      {"address_space", "data_segment_only"})
-        if sys.platform == "darwin" and result["result"]["backend"] == "RLIMIT_DATA":
-            self.assertEqual(result["result"]["enforcement_scope"], "data_segment_only")
+        if sys.platform == "darwin":
+            self.assertTrue(result["unsupported"])
+            self.assertIn("macOS", result["reason"])
+            self.assertIn("omit memory_limit_mb", result["reason"])
+            return
+        self.assertEqual(result["result"]["backend"], "RLIMIT_AS")
+        self.assertEqual(result["result"]["resource"], "RLIMIT_AS")
+        self.assertEqual(result["result"]["enforcement_scope"], "address_space")
         self.assertTrue(result["hard_unchanged"])
         self.assertIn('"hard":', completed.stdout)
 

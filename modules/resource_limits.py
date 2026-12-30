@@ -28,8 +28,6 @@ def _apply_posix_resource(
     resource_module: object,
     resource_id: int,
     limit_bytes: int,
-    backend: str,
-    enforcement_scope: str,
 ) -> Dict[str, object]:
     soft, hard = resource_module.getrlimit(resource_id)
     infinity = resource_module.RLIM_INFINITY
@@ -44,17 +42,14 @@ def _apply_posix_resource(
     if not hard_unlimited:
         candidates.append(hard)
     effective = min(candidates)
-    # Preserve the exact hard-limit sentinel returned by the OS. Darwin may
-    # expose an unlimited hard limit as -1 while Python's RLIM_INFINITY uses
-    # a different integer representation; rewriting it can itself make
-    # setrlimit fail even though the hard limit is not being changed.
-    hard_for_set = hard
-    resource_module.setrlimit(resource_id, (effective, hard_for_set))
+    # Preserve the exact hard-limit value returned by the OS. Lower only the
+    # soft limit; changing the hard limit is irreversible for this process.
+    resource_module.setrlimit(resource_id, (effective, hard))
     applied_soft, applied_hard = resource_module.getrlimit(resource_id)
     return {
-        "backend": backend,
-        "resource": backend,
-        "enforcement_scope": enforcement_scope,
+        "backend": "RLIMIT_AS",
+        "resource": "RLIMIT_AS",
+        "enforcement_scope": "address_space",
         "limit_bytes": int(effective),
         "soft_limit_bytes": int(applied_soft),
         "hard_limit_bytes": int(applied_hard),
@@ -62,6 +57,16 @@ def _apply_posix_resource(
 
 
 def _apply_posix(limit_bytes: int) -> Dict[str, object]:
+    if sys.platform == "darwin":
+        # Darwin aliases RLIMIT_RSS to RLIMIT_AS and does not provide a
+        # reliable hard per-process memory cap through setrlimit. RLIMIT_DATA
+        # only covers the traditional data segment and is rejected by current
+        # macOS runners for the limits this application would need. Do not
+        # claim that this narrower or unsupported mechanism caps process memory.
+        raise MemoryLimitError(
+            "macOS does not support a reliable per-process hard memory limit "
+            "through the standard resource.setrlimit API; omit memory_limit_mb"
+        )
     try:
         import resource
     except ImportError as exc:
@@ -70,30 +75,11 @@ def _apply_posix(limit_bytes: int) -> Dict[str, object]:
     if not hasattr(resource, "RLIMIT_AS"):
         raise MemoryLimitError("this platform does not expose RLIMIT_AS")
     try:
-        return _apply_posix_resource(
-            resource, resource.RLIMIT_AS, limit_bytes, "RLIMIT_AS", "address_space"
-        )
-    except (OSError, ValueError) as address_error:
-        # macOS reserves a very large virtual address space for ordinary
-        # processes. RLIMIT_AS can therefore reject any useful lower ceiling
-        # even when the process's actual data/heap footprint is small. Use
-        # RLIMIT_DATA as an explicitly narrower fallback; it does not limit
-        # mmap-backed allocations or the complete virtual address space.
-        if sys.platform != "darwin" or not hasattr(resource, "RLIMIT_DATA"):
-            raise MemoryLimitError(
-                f"unable to apply RLIMIT_AS: {type(address_error).__name__}"
-            ) from address_error
-        try:
-            return _apply_posix_resource(
-                resource, resource.RLIMIT_DATA, limit_bytes,
-                "RLIMIT_DATA", "data_segment_only",
-            )
-        except (OSError, ValueError) as data_error:
-            raise MemoryLimitError(
-                "unable to apply RLIMIT_AS or Darwin RLIMIT_DATA: "
-                f"{type(data_error).__name__}"
-            ) from data_error
-
+        return _apply_posix_resource(resource, resource.RLIMIT_AS, limit_bytes)
+    except (OSError, ValueError) as exc:
+        raise MemoryLimitError(
+            f"unable to apply RLIMIT_AS: {type(exc).__name__}"
+        ) from exc
 
 def _apply_windows(limit_bytes: int) -> Dict[str, object]:
     import ctypes
@@ -174,13 +160,12 @@ def _apply_windows(limit_bytes: int) -> Dict[str, object]:
 
 
 def apply_process_memory_limit(limit_mb: int) -> Dict[str, object]:
-    """Apply an opt-in OS memory limit to the current process.
+    """Apply an opt-in OS-enforced memory limit to the current process.
 
-    Windows Job Objects limit process commit, POSIX RLIMIT_AS limits the
-    address space, and macOS may fall back to RLIMIT_DATA. The Darwin fallback
-    limits the data segment only; it does not cap mmap-backed allocations or
-    the complete virtual address space. The operation is irreversible for the
-    current process and the selected enforcement scope is returned to callers.
+    Windows uses a Job Object and supported POSIX systems use RLIMIT_AS.
+    macOS explicitly reports this feature as unsupported rather than applying
+    RLIMIT_DATA, which is not a reliable whole-process memory cap. The
+    operation is irreversible for the current process.
     """
     value = validate_memory_limit_mb(limit_mb)
     limit_bytes = value * 1024 * 1024
