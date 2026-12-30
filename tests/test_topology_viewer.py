@@ -74,6 +74,8 @@ class TopologyViewerTests(unittest.TestCase):
         self.assertIn('function activateSnapshot', html)
         self.assertIn('Historical topology timeline', html)
         self.assertIn('Evidence observation timeline', html)
+        self.assertIn('function evidenceHtml(records)', html)
+        self.assertEqual(html.count('function select(item)'), 1)
         self.assertIn('Directional traffic playback', html)
         self.assertIn('zoneFilter', html)
         self.assertIn('protocolFilter', html)
