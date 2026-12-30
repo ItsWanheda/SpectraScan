@@ -211,7 +211,8 @@ class AgentCoordinator:
                     tuple(item.get("service_banners", [])), item.get("os_family", "unknown"),
                     item.get("os_confidence", 0.0), tuple(item.get("os_evidence", [])),
                     item.get("mac_address"), item.get("machine_id"),
-                    item.get("certificate_fingerprint"), item.get("agent_id")))
+                    item.get("certificate_fingerprint"), item.get("agent_id"),
+                    item.get("dhcp_client_id")))
             results.append(DiscoveryResult(observations=tuple(observations)))
         merged = merge_discovery_results(*results) if results else DiscoveryResult()
         return build_topology(merged, snapshot_id=snapshot_id)
@@ -275,7 +276,8 @@ class AgentCoordinator:
                             observation.get("os_confidence", 0.0),
                             tuple(observation.get("os_evidence", [])),
                             observation.get("mac_address"), observation.get("machine_id"),
-                            observation.get("certificate_fingerprint"), observation.get("agent_id")))
+                            observation.get("certificate_fingerprint"), observation.get("agent_id"),
+                            observation.get("dhcp_client_id")))
                     validated_result = DiscoveryResult(observations=tuple(validated_observations)).to_dict()
                     self._results[task_id] = {"agent_id": agent_id, "received_at": time.time(),
                                               "result": validated_result}
