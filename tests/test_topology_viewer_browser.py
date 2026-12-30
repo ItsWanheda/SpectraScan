@@ -26,6 +26,9 @@ def _html():
         "history_snapshots": [{"topology": previous.to_dict()},
                               {"topology": graph.to_dict(),
                                "diff": {"summary": {"nodes_added": 1}}}],
+        "services": [{"address": "192.0.2.20", "port": 443, "protocol": "tcp",
+                      "transport": "tcp", "service": "https", "state": "open",
+                      "exposure": "internet-facing"}],
         "traffic_flows": [{"source": "192.0.2.20", "destination": "192.0.2.21",
                            "protocol": "tcp", "source_port": 51514,
                            "destination_port": 443, "bytes": 4096,
@@ -302,6 +305,73 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertTrue(page.locator("#commandDialog").evaluate("(el) => el.open"))
                 page.locator("#commandClose").click()
                 self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k18_advanced_filters_and_search_integration(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+
+                self.assertIn("2 of 2 entities", page.locator("#inventoryCount").inner_text())
+                page.locator("#advancedFilterField").select_option("asset.hostname")
+                page.locator("#advancedFilterOperator").select_option("contains")
+                page.locator("#advancedFilterValue").fill("peer-lab-host")
+                page.locator("#advancedFilterAdd").click()
+                self.assertIn("1/2", page.locator("#advancedFilterSummary").inner_text())
+                self.assertIn("1 of 2 entities", page.locator("#inventoryCount").inner_text())
+                self.assertEqual(page.locator("#inventory .item").count(), 1)
+                self.assertIn("peer-lab-host", page.locator("#inventory").inner_text())
+
+                page.locator("#advancedFilterLogic").select_option("or")
+                page.locator("#advancedFilterField").select_option("asset.ip")
+                page.locator("#advancedFilterOperator").select_option("is")
+                page.locator("#advancedFilterValue").fill("192.0.2.20")
+                page.locator("#advancedFilterAdd").click()
+                self.assertIn("2/2", page.locator("#advancedFilterSummary").inner_text())
+                self.assertEqual(page.locator("#inventory .item").count(), 2)
+
+                page.locator("#advancedFilterClear").click()
+                page.locator("#advancedFilterField").select_option("finding.severity")
+                page.locator("#advancedFilterOperator").select_option("is")
+                page.locator("#advancedFilterValue").fill("high")
+                page.locator("#advancedFilterAdd").click()
+                page.locator('[data-tab="findings"]').click()
+                self.assertIn("Synthetic high-risk fixture", page.locator("#findingsPane").inner_text())
+                self.assertIn("1 matching findings", page.locator("#findingsPane").inner_text())
+
+                page.locator("#advancedFilterClear").click()
+                page.locator("#advancedFilterField").select_option("service.port")
+                page.locator("#advancedFilterOperator").select_option("equals")
+                page.locator("#advancedFilterValue").fill("443")
+                page.locator("#advancedFilterAdd").click()
+                page.locator("#dashboardToggle").click()
+                self.assertIn("1 matching · 1 total", page.locator("#dashboardPane").inner_text())
+
+                page.once("dialog", lambda dialog: dialog.accept("HTTPS exposure review"))
+                page.locator("#advancedPresetSave").click()
+                self.assertEqual(page.locator("#advancedPresetSelect option").count(), 2)
+                page.locator("#advancedFilterClear").click()
+                page.locator("#advancedPresetApply").click()
+                self.assertIn("1/1", page.locator("#advancedFilterSummary").inner_text())
+                page.once("dialog", lambda dialog: dialog.accept("HTTPS review renamed"))
+                page.locator("#advancedPresetRename").click()
+                self.assertIn("HTTPS review renamed", page.locator("#advancedPresetSelect").inner_text())
+                page.locator("#advancedPresetDelete").click()
+                self.assertEqual(page.locator("#advancedPresetSelect option").count(), 1)
+
+                page.locator("#advancedFilterClear").click()
+                page.keyboard.press("Control+k")
+                page.locator("#commandSearch").fill("mobile-lab-host")
+                self.assertEqual(page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host").count(), 1)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
