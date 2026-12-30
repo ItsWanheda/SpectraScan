@@ -410,7 +410,7 @@ class AgentWorker:
         while stop is None or not stop.is_set():
             try:
                 await self.poll_once()
-            except (OSError, asyncio.TimeoutError, PermissionError, ValueError):
+            except (OSError, asyncio.TimeoutError, PermissionError, ValueError, TypeError):
                 await asyncio.sleep(min(self.poll_interval * 2, 30.0))
             else:
                 await asyncio.sleep(self.poll_interval)
