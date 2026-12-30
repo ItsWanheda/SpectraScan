@@ -4,7 +4,7 @@ function createThreeEngine({document,window,lifecycle,overlay}){
  const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,edges:0,drawCalls:0,reason:""};
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
- let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
+ let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,edgeAttribute=null,edgeCapacity=0,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
  const batches=new Map(),dummy=new THREE.Object3D();
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
  function fail(reason){state.state="fallback";state.reason=String(reason||"WebGL unavailable").slice(0,240);canvas.hidden=true;}
@@ -18,7 +18,7 @@ function createThreeEngine({document,window,lifecycle,overlay}){
    scene.add(new THREE.HemisphereLight(0xc8e5ff,0x172334,1.35));
    const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(-7,10,12);scene.add(key);
    const fill=new THREE.DirectionalLight(0x6c9cff,.65);fill.position.set(8,-4,5);scene.add(fill);
-   nodeGeometry=new THREE.SphereGeometry(.19,12,8);edgeGeometry=new THREE.BufferGeometry();edgeMaterial=new THREE.LineBasicMaterial({color:0x41647a,transparent:true,opacity:.42});root.add(new THREE.LineSegments(edgeGeometry,edgeMaterial));
+   nodeGeometry=new THREE.SphereGeometry(.19,12,8);edgeGeometry=new THREE.BufferGeometry();edgeMaterial=new THREE.LineBasicMaterial({color:0x41647a,transparent:true,opacity:.42});edgeObject=new THREE.LineSegments(edgeGeometry,edgeMaterial);edgeObject.frustumCulled=false;root.add(edgeObject);
    lifecycle.listen(canvas,"webglcontextlost",event=>{event.preventDefault();contextLost=true;state.state="context-lost";state.reason="WebGL context lost; waiting for browser restoration.";});
    lifecycle.listen(canvas,"webglcontextrestored",()=>{contextLost=false;state.state="ready";state.reason="";lastNodeKey="";});state.state="ready";
   }catch(error){fail(error&&error.message||"WebGL initialization failed");}
@@ -34,8 +34,8 @@ function createThreeEngine({document,window,lifecycle,overlay}){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
   const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges}=input;
   const visible=nodes.filter(visibleNode),key=visible.map(n=>n.id+"|"+n.kind).join(";");if(key!==lastNodeKey)rebuild(visible);
-  const positions=new Map(nodes.map((n,i)=>[n.id,points[i]]));
-  for(const batch of batches.values()){batch.items.forEach((node,index)=>{const p=positions.get(node.id)||{x:0,y:0,z:0};dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(selected&&selected.id===node.id?1.28:1);dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);});batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.computeBoundingSphere();}
+  const positions=new Map(nodes.map((n,i)=>[n.id,points[i]])),nodeById=new Map(nodes.map(node=>[node.id,node]));
+  for(const batch of batches.values()){batch.items.forEach((node,index)=>{const p=positions.get(node.id)||{x:0,y:0,z:0};dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(selected&&selected.id===node.id?1.28:1);dummy.updateMatrix();batch.mesh.setMatrixAt(index,dummy.matrix);});batch.mesh.instanceMatrix.needsUpdate=true;}
   const lineValues=[];if(showEdges)for(const edge of edges){const a=positions.get(edge.source),b=positions.get(edge.target);if(!a||!b)continue;const na=nodes.find(n=>n.id===edge.source),nb=nodes.find(n=>n.id===edge.target);if(!na||!nb||!visibleNode(na)||!visibleNode(nb))continue;lineValues.push(a.x,a.y,a.z,b.x,b.y,b.z);}
   edgeGeometry.setAttribute("position",new THREE.Float32BufferAttribute(lineValues,3));edgeGeometry.computeBoundingSphere();root.rotation.set(rotationX,rotationY,0);
   const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale;camera.position.set(px,py,12/Math.max(.35,zoom));camera.lookAt(px,py,0);
