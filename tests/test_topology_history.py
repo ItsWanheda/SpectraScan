@@ -96,7 +96,7 @@ class PhaseEHistoryTests(unittest.TestCase):
             with self.assertRaises(ValueError): store.load("linked")
     def test_store_rejects_malformed_and_oversized_data(self):
         with tempfile.TemporaryDirectory() as td:
-            store=SnapshotStore(td); store.directory.mkdir()
+            store=SnapshotStore(td)
             (store.directory/"broken.json").write_text("{")
             with self.assertRaises(ValueError): store.load("broken")
     def test_store_file_limit(self):
