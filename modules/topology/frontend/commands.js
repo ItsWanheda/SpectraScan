@@ -38,7 +38,7 @@ function initCommandPalette(){
     if(count>=10)break;
     const label=(service.service||service.name||"Service")+" · "+(service.address||service.target||service.host||"Unknown host")+":"+(service.port??"?");
     const hay=normalize([label,service.protocol,service.transport,service.state,service.banner,service.fingerprint].join(" "));
-    if(hay.includes(q)&&advancedMatches("service",service)){items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));count++;}
+    if(hay.includes(q)&&advancedMatches("service",service)){items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>advancedMatches("asset",item)&&[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));count++;}
    }
    count=0;
    for(const finding of findings){
