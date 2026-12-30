@@ -206,7 +206,7 @@ func (s *Scanner) enrichReverseDNS(ctx context.Context, targets []HostResult) {
 				name:=names[0]
 				for _,candidate:=range names[1:]{if candidate<name{name=candidate}}
 				hostname:=strings.TrimSuffix(strings.TrimSpace(name),".")
-				if hostname==""||len(hostname)>253||strings.ContainsAny(hostname,"\\r\\n\\x00"){continue}
+				if hostname==""||len(hostname)>253||strings.ContainsAny(hostname,"\r\n\x00"){continue}
 				item.Hostname=hostname
 				item.Evidence=append(item.Evidence,contracts.EvidenceRecord{Source:"system_dns_resolver",Method:"reverse_dns_ptr",ObservedAt:s.clock().UTC().Format(time.RFC3339Nano),Details:map[string]any{"hostname":hostname,"authoritative_asset_identity":false}})
 				item.Methods=appendUnique(item.Methods,"reverse_dns_ptr")
