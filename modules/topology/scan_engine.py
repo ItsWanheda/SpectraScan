@@ -367,9 +367,6 @@ class AgentAuthenticator:
                        for value in registration.capabilities)):
             raise ValueError("agent capabilities must be a non-empty array of lowercase identifiers")
         capabilities = tuple(sorted(set(registration.capabilities)))
-        if any(not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value)
-               for value in capabilities):
-            raise ValueError("agent capabilities must be lowercase identifiers")
         expires_at = _finite(registration.expires_at, "expires_at", 0.0, 1e12)
         if expires_at <= self._clock():
             raise ValueError("agent registration is already expired")
