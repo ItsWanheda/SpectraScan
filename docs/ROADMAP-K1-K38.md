@@ -111,6 +111,21 @@ The tagged-release publishing job was skipped for this branch-push validation, b
 
 See `engine/go/docs/packaging.md` and `docs/go-security-k11.md` for package usage and retained security boundaries.
 
+## K13 execution record (2026-12-30)
+
+K13 UI Design Foundation is implemented on `feat/network-intelligence-3.0.0`:
+
+- Consolidated the workbench presentation layer into semantic CSS tokens for canvas/surface layers, borders, text, focus/accent, risk, entity colors, typography, spacing, component radii, elevation and motion. Legacy short color variables remain as aliases so existing styles continue to work during the phased frontend migration.
+- Added an explicit evidence-state presentation system. Observed, inferred and unidentified remain the only node classifications currently supported by the topology model; edge classifications remain observed/inferred. The validated appearance is reserved and is not accepted as topology data. Historical context is temporal, not a confidence level. A neutral current badge identifies the newest loaded snapshot without relabeling it as an evidence state.
+- HTML badges use text plus distinct border/marker treatments, so evidence meaning is not communicated by color alone. Canvas colors are read from the same CSS token source used by the HTML interface.
+- Added consistent component rules, visible focus rings, reduced-motion handling and a forced-colors fallback. The generated viewer remains self-contained/offline and adds no frontend framework, external asset, font download or runtime dependency.
+- Added unit and Chromium assertions for the token contract, visual evidence semantics, historical/current snapshot labels and the rule that validated remains unsupported by the present data schema. Existing viewer input validation, CLI, reporting and Python orchestration contracts are unchanged.
+- Detailed implementation and semantics: `docs/ui-design-foundation-k13.md`.
+
+**K13 phase gate passed:** Main CI workflow [`52813907312`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52813907312) passed all required Ubuntu and Windows combinations (Python 3.10, 3.11 and 3.12); macOS Python 3.11 and 3.12 also passed. macOS Python 3.10 was still queued at closure and is non-blocking under the roadmap platform policy. Dedicated [3D Workbench Browser Validation](https://github.com/ItsWanheda/SpectraScan/actions/runs/52813907414) passed. [Phase D 3D Investigation Workbench Gate](https://github.com/ItsWanheda/SpectraScan/actions/runs/52813907626) passed all six Ubuntu/Windows Python 3.10/3.11/3.12 jobs. [Controlled Discovery Engine and Go/Python Bridge](https://github.com/ItsWanheda/SpectraScan/actions/runs/52813907411) passed all four Ubuntu/Windows Python 3.10/3.12 jobs. Phase C, E, F, G, H, I and J regression gates also completed without failures on the K13 code commit.
+
+K13 is closed at code commit `f434e361f9a808f18f91972ed7034802b6c41301`. No topology evidence classification was added or promoted, and no Go/runtime integration contract changed.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -133,4 +148,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9 — Go Performance, K10 — Go/Python Integration, K11 — Go Security and K12 — Go Packaging are closed. K13 — UI Design Foundation is next.**
+**K9–K13 are closed. K14 — Frontend Architecture is next.**
