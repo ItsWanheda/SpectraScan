@@ -652,17 +652,17 @@ class PersistentRecurringSnapshotCollector:
                 raise ValueError("schedule lock must not be a symlink")
             try:
                 owner_pid = int(self.lock_path.read_text(encoding="ascii").strip())
-                if _process_is_alive(owner_pid):
-                    raise RuntimeError("another recurring collector owns the schedule lock")
-            except (ValueError, OSError, ProcessLookupError):
-                with contextlib.suppress(FileNotFoundError):
-                    self.lock_path.unlink()
-                try:
-                    fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                except FileExistsError as exc:
-                    raise RuntimeError("another recurring collector owns the schedule lock") from exc
-            else:
+                owner_alive = _process_is_alive(owner_pid)
+            except (ValueError, OSError):
+                owner_alive = False
+            if owner_alive:
                 raise RuntimeError("another recurring collector owns the schedule lock")
+            with contextlib.suppress(FileNotFoundError):
+                self.lock_path.unlink()
+            try:
+                fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError as exc:
+                raise RuntimeError("another recurring collector owns the schedule lock") from exc
         try:
             with os.fdopen(fd, "w", encoding="ascii") as lock:
                 lock.write(str(os.getpid()))
