@@ -14,7 +14,8 @@ class TopologyCliTests(unittest.TestCase):
         with self.assertRaises(ValueError): _ports("1-300")
 
     def test_discovery_cli_exposes_validated_profiles_and_overrides(self):
-        args=build_parser().parse_args(["discover","--scope","192.0.2.0/24","--profile","quiet","--rate","12"])
+        args=build_parser().parse_args(["discover","--scope","192.0.2.0/24","--authorization","approval.json","--profile","quiet","--rate","12"])
+        self.assertEqual(args.authorization,"approval.json")
         self.assertEqual(args.profile,"quiet")
         self.assertEqual(args.rate,12.0)
         self.assertIsNone(args.ports)
