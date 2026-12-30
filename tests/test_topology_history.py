@@ -153,7 +153,9 @@ class PhaseEHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"record limit"):
             build_temporal_twin([graph],max_records=1)
         with self.assertRaisesRegex(ValueError,"at most"):
-            build_temporal_twin([self.graph(str(index)) for index in range(52)])
+            build_temporal_twin((self.graph(str(index)) for index in range(1000000)))
+        with self.assertRaisesRegex(ValueError,"ordered iterable"):
+            build_temporal_twin(set())
 
 
 if __name__=="__main__": unittest.main()
