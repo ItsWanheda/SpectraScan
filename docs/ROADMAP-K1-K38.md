@@ -166,6 +166,16 @@ K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef
 
 **K16 implementation is committed; CI validation is pending.**
 
+## K17 execution record (2026-12-30)
+
+- Added local global search over loaded entities, relationships, services and findings. Results include only fields already present in the normalized workbench dataset.
+- Added a native-dialog command palette opened by the global Search control or Ctrl+K / Cmd+K, with live filtering, arrow-key navigation, Enter execution and Escape dismissal.
+- Added safe navigation commands for dashboard, topology, findings, traffic, history and analysis reports, plus focus of the existing inventory search. Search results route to existing inspectors/views; no scan, probe, mutation or privileged action is exposed.
+- Added the commands.js frontend module, registered it in the deterministic manifest, and added accessible dialog/listbox semantics and responsive styling. The offline single-file delivery contract is unchanged.
+- Added architecture and Chromium tests for the new module, keyboard operation, entity/finding search, execution and dismissal. Details: docs/search-command-palette-k17.md.
+
+**K17 implementation is committed; CI validation is pending.**
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -188,4 +198,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9–K14 are closed. K15 — Main UI Layout is next.**
+**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending.**
