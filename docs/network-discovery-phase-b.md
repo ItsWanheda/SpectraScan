@@ -14,7 +14,7 @@ Phase B adds deterministic discovery primitives on top of the Phase A topology c
 
 ## Safety and scope
 
-normalize_scope() requires explicit targets and rejects scopes larger than its configured limit (4096 by default). It never discovers adjacent networks or widens a target. discover_local() only reads local interface and routing metadata; it does not send packets. discover_hosts() performs bounded asynchronous TCP-connect discovery over the explicit scope and selected ports. It limits concurrency, per-connection timeouts and the aggregate probe budget. A successful connection is positive reachability evidence; failed connections remain unknown, not proof that a host is offline.
+normalize_scope() requires explicit targets and rejects scopes larger than its configured limit (4096 by default). It never discovers adjacent networks or widens a target. discover_local() only reads local interface and routing metadata; it does not send packets. discover_hosts() performs bounded asynchronous TCP-connect discovery over the explicit scope and selected ports. It limits concurrency, per-connection timeouts and the aggregate probe budget. A successful connection is positive reachability evidence; failed connections remain unknown, not proof that a host is offline. merge_discovery_results() combines local and active results, and build_topology() correlates responsive hosts with known CIDR subnets using explicitly inferred membership edges.
 
 ## API sketch
 
@@ -31,4 +31,4 @@ Linux uses /proc route tables first; Scapy routing-table data is the cross-platf
 
 ## Regression coverage
 
-tests/test_topology_discovery.py covers IPv4/IPv6 addressing, independent Linux route fixtures, scope bounds, A/AAAA resolution, interface provider normalization, conservative classification, active TCP discovery against a loopback fixture, probe-budget validation and evidence-backed topology conversion.
+tests/test_topology_discovery.py covers IPv4/IPv6 addressing, independent Linux route fixtures, scope bounds, A/AAAA resolution, interface provider normalization, conservative classification, active TCP discovery against a loopback fixture, probe-budget validation, result merging, host-to-subnet correlation and evidence-backed topology conversion.
