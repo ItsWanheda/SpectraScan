@@ -314,6 +314,22 @@ def analyze_security_surface(
                                                     "method": "successful TCP connection",
                                                     "address": address, "port": port}]})
 
+    # Correlate explicitly supplied product/version intelligence with the
+    # service banners from active validation. Port-only matches are excluded by
+    # the existing phase-J matcher, and the output remains a suspected lead.
+    if feed and services:
+        from .phase_j import ProbeResult, correlate_vulnerability_intelligence
+        probes = tuple(ProbeResult(
+            str(row.get("target", row.get("address", ""))),
+            str(row.get("address", "")), row.get("port", 0),
+            str(row.get("state", "unknown")), str(row.get("service", "unknown")),
+            str(row.get("fingerprint", "")), str(row.get("banner", "")),
+            row.get("latency_ms"), row.get("tls", {}) if isinstance(row.get("tls"), Mapping) else {},
+            row.get("error"), tuple(row.get("evidence", ())) if isinstance(row.get("evidence", ()), (list, tuple)) else (),
+        ) for row in services)
+        matched = correlate_vulnerability_intelligence(probes, feed)
+        report_vulnerabilities.extend(matched)
+
     vulnerabilities = []
     # Vulnerability reports are accepted only when their exact endpoint/port was
     # independently observed open by the supplied active-validation report.
