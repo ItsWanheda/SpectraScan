@@ -31,6 +31,28 @@ class TopologyViewerTests(unittest.TestCase):
         return NetworkGraph("phase-d-fixture", (host, service), (edge,),
                             {"intelligence_version": "1.0.0"})
 
+    def test_workbench_exposes_network_security_traffic_history_and_responsive_surfaces(self):
+        payload = {
+            "topology": self.graph().to_dict(),
+            "traffic_flows": [{"source": "192.0.2.10", "destination": "192.0.2.11", "protocol": "tcp", "bytes": 1200}],
+            "history": {"added_nodes": ["host:" + "a" * 24], "changed_nodes": [{"id": "host:" + "b" * 24}]},
+            "discovery_status": {"status": "completed", "progress": {"percent": 100}},
+        }
+        html = render_topology_html(payload)
+        for expected in ("data-tab=\"traffic\"", "data-tab=\"history\"", "trafficFlows",
+                         "renderTraffic", "renderHistory", "drawTrafficFlows",
+                         "deviceType", "drawDeviceMark", "layerFilter", "showZones",
+                         "pathSource", "shortestPath", "discovery_status", "inspectorToggle"):
+            self.assertIn(expected, html)
+
+    def test_workbench_rejects_malformed_traffic_and_status_data(self):
+        payload = {"topology": self.graph().to_dict(), "traffic_flows": ["not-an-object"]}
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload = {"topology": self.graph().to_dict(), "discovery_status": []}
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
     def test_workbench_exposes_structured_layout_and_signal_controls(self):
         html = render_topology_html(self.graph())
         self.assertIn('id="layoutMode"', html)
