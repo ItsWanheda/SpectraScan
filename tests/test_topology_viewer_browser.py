@@ -17,6 +17,10 @@ def _html():
         "history": {"removed_nodes": [{"id": "host:" + "b" * 24,
                                          "label": "previous-host",
                                          "position": {"x": 1.0, "y": -3.0, "z": 2.0}}]},
+        "findings": [{"id": "finding:browser-risk", "title": "Synthetic high-risk fixture",
+                      "severity": "high", "risk_score": 0,
+                      "description": "Exercise severity-based risk visualization.",
+                      "entities": ["host:" + "a" * 24], "evidence": []}],
     })
 
 
