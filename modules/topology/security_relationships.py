@@ -69,7 +69,10 @@ def _confidence(value: Any) -> Optional[float]:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
     return number if 0 <= number <= 1 else None
 
 
@@ -281,9 +284,18 @@ def build_security_relationship_graph(
                      attributes={"reference_field": field, "reference_value": value.strip(), "origin": "explicit_identity_attribute"})
 
     # External identity records may link only by their explicit asset_ids list.
-    identity_rows = list(identity_records)
-    if len(identity_rows) > MAX_SECURITY_GRAPH_ITEMS or any(not isinstance(x, Mapping) for x in identity_rows):
-        raise ValueError("identity_records must be a bounded iterable of objects")
+    if isinstance(identity_records, (str, bytes, Mapping, set, frozenset)):
+        raise ValueError("identity_records must be an ordered iterable of objects")
+    identity_rows: list[Mapping[str, Any]] = []
+    try:
+        for identity_row in identity_records:
+            if len(identity_rows) >= MAX_SECURITY_GRAPH_ITEMS:
+                raise ValueError("identity_records exceed the bounded item limit")
+            if not isinstance(identity_row, Mapping):
+                raise ValueError("identity_records entries must be objects")
+            identity_rows.append(identity_row)
+    except TypeError as exc:
+        raise ValueError("identity_records must be an ordered iterable of objects") from exc
     for row in identity_rows:
         external_id = row.get("id", row.get("identity_id"))
         if not isinstance(external_id, str) or not external_id.strip() or len(external_id) > 512:
