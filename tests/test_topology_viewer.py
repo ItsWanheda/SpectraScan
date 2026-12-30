@@ -1,0 +1,137 @@
+"""Phase D fixtures for the offline 3D topology investigation workbench."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from modules.topology.models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
+from modules.topology.viewer import (
+    MAX_VIEWER_EDGES, MAX_VIEWER_NODES, render_topology_html, write_topology_html,
+)
+
+
+class TopologyViewerTests(unittest.TestCase):
+    def graph(self, label="lab-host-01"):
+        evidence = ObservationEvidence("independent-fixture", "synthetic topology")
+        host_id = stable_entity_id("host", "192.0.2.10")
+        service_id = stable_entity_id("service", "192.0.2.10:tcp:443")
+        host = NetworkNode(host_id, "host", label, "observed", 0.99,
+                           "192.0.2.10", (evidence,), {"address": "192.0.2.10"})
+        service = NetworkNode(service_id, "service", "https (443/tcp)", "observed",
+                              0.98, "192.0.2.10:tcp:443", (evidence,),
+                              {"port": 443, "transport": "tcp", "name": "https"})
+        edge = NetworkEdge(stable_entity_id("provides", host_id + service_id),
+                           host_id, service_id, "provides_service", "observed",
+                           0.98, (evidence,))
+        return NetworkGraph("phase-d-fixture", (host, service), (edge,),
+                            {"intelligence_version": "1.0.0"})
+
+    def test_renders_self_contained_offline_html(self):
+        html = render_topology_html(self.graph())
+        self.assertIn("Network investigation workbench", html)
+        self.assertIn("canvas", html)
+        self.assertIn("Drag to rotate", html)
+        self.assertIn("phase-d-fixture", html)
+        self.assertNotIn("<script src=", html)
+        self.assertNotIn("<link rel=\"stylesheet\"", html)
+
+    def test_embeds_phase_c_findings_and_services(self):
+        payload = {
+            "topology": self.graph().to_dict(),
+            "services": [{"address": "192.0.2.10", "port": 443, "name": "https"}],
+            "findings": [{"id": "finding:fixture", "title": "Review service exposure",
+                          "severity": "medium", "confidence": 0.7,
+                          "description": "Check intended exposure.", "entities": []}],
+        }
+        html = render_topology_html(payload)
+        self.assertIn("Review service exposure", html)
+        self.assertIn("services", html)
+        self.assertIn("findings", html)
+
+    def test_untrusted_labels_cannot_terminate_script_element(self):
+        html = render_topology_html(self.graph("</script><script>alert(1)</script>"))
+        self.assertNotIn("</script><script>alert(1)</script>", html)
+        self.assertIn("\\u003c/script\\u003e", html)
+
+    def test_rejects_wrong_schema_and_version(self):
+        payload = self.graph().to_dict()
+        payload["topology_schema"]["name"] = "other-schema"
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload["topology_schema"]["name"] = "spectrascan-network-topology"
+        payload["topology_schema"]["version"] = "2.0.0"
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
+    def test_rejects_duplicate_node_ids_and_dangling_edges(self):
+        payload = self.graph().to_dict()
+        payload["nodes"].append(dict(payload["nodes"][0]))
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload = self.graph().to_dict()
+        payload["edges"][0]["target"] = "host:" + "0" * 24
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
+    def test_rejects_invalid_report_collections_and_non_finite_json(self):
+        payload = {"topology": self.graph().to_dict(), "findings": {}}
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload = self.graph().to_dict()
+        payload["metadata"]["invalid"] = float("nan")
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
+    def test_rejects_entity_count_limits(self):
+        payload = self.graph().to_dict()
+        payload["nodes"] = payload["nodes"] * (MAX_VIEWER_NODES // 2 + 1)
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+        payload = self.graph().to_dict()
+        payload["edges"] = payload["edges"] * (MAX_VIEWER_EDGES // 2 + 1)
+        with self.assertRaises(ValueError):
+            render_topology_html(payload)
+
+    def test_writes_atomically_and_refuses_overwrite_by_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "network.html"
+            result = write_topology_html(self.graph(), target)
+            self.assertEqual(result, target)
+            self.assertTrue(target.is_file())
+            self.assertIn("phase-d-fixture", target.read_text(encoding="utf-8"))
+            with self.assertRaises(FileExistsError):
+                write_topology_html(self.graph(), target)
+            write_topology_html(self.graph("updated-host"), target, overwrite=True)
+            self.assertIn("updated-host", target.read_text(encoding="utf-8"))
+
+    def test_refuses_symlink_destination(self):
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks are unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual = root / "actual.html"
+            actual.write_text("keep", encoding="utf-8")
+            link = root / "link.html"
+            try:
+                link.symlink_to(actual)
+            except OSError:
+                self.skipTest("symlink creation is not permitted")
+            with self.assertRaises(ValueError):
+                write_topology_html(self.graph(), link, overwrite=True)
+            self.assertEqual(actual.read_text(encoding="utf-8"), "keep")
+
+    def test_custom_title_is_escaped(self):
+        html = render_topology_html(self.graph(), title='Topology "Review" <Lab>')
+        self.assertIn("Topology &quot;Review&quot; &lt;Lab&gt;", html)
+
+    def test_json_export_is_preserved_in_workbench_payload(self):
+        payload = {"topology": self.graph().to_dict(), "device_fingerprints": {
+            "192.0.2.10": {"device_type": "server", "confidence": 0.8}}}
+        html = render_topology_html(payload)
+        self.assertIn("device_fingerprints", html)
+        self.assertIn("server", html)
+
+
+if __name__ == "__main__":
+    unittest.main()
