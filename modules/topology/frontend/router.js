@@ -8,6 +8,6 @@ function createPanelRouter(target,routes,fallback){
  function navigate(path){if(disposed)throw new Error("Router disposed.");if(!allowed.has(path))return false;if(path!==current){target.location.hash=path;publish(path);}return true;}
  function subscribe(fn,options={}){if(disposed||typeof fn!=="function")throw new TypeError("Invalid route subscriber.");listeners.add(fn);if(options.emitCurrent!==false)fn(current);return()=>listeners.delete(fn);}
  function dispose(){if(disposed)return;disposed=true;target.removeEventListener("hashchange",onLocation);target.removeEventListener("popstate",onLocation);listeners.clear();}
- target.addEventListener("hashchange",onLocation);target.addEventListener("popstate",onLocation);
+ target.addEventListener("hashchange",onLocation);target.addEventListener("popstate",onLocation);\n if(!target.location.hash)target.location.hash=current;
  return Object.freeze({current:()=>current,navigate,subscribe,dispose});
 }
