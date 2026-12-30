@@ -1,10 +1,11 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from argparse import Namespace
 from modules.topology import NetworkGraph,NetworkNode,ObservationEvidence,stable_entity_id
-from modules.topology.cli import _ports,_workbench,_archive,build_parser
+from modules.topology.cli import _ports,_workbench,_archive,_capture,build_parser
 
 class TopologyCliTests(unittest.TestCase):
     def test_port_parser(self):
@@ -20,6 +21,43 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(args.topology,"topology.json")
         self.assertEqual(args.workbench,"live.html")
         self.assertEqual(args.events_port,8766)
+
+    def test_capture_publishes_flow_updates_and_writes_live_workbench(self):
+        evidence=(ObservationEvidence("capture-test","fixture"),)
+        host=NetworkNode(stable_entity_id("host","192.0.2.1"),"host","capture-host",
+                         evidence=evidence,attributes={"address":"192.0.2.1"})
+        peer=NetworkNode(stable_entity_id("host","192.0.2.2"),"host","capture-peer",
+                         evidence=evidence,attributes={"address":"192.0.2.2"})
+        graph=NetworkGraph("capture-fixture",(host,peer),())
+        class FakeServer:
+            def __init__(self,hub,**_kwargs): self.hub=hub
+            def start(self): return "http://127.0.0.1:8766/events"
+            def close(self): pass
+        class FakeCollector:
+            def __init__(self,*,on_flow,**_kwargs): self.on_flow=on_flow
+            def collect(self):
+                flow={"source":"192.0.2.1","destination":"192.0.2.2","protocol":"tcp",
+                      "source_port":50000,"destination_port":443,"packets":2,"bytes":128,
+                      "first_seen":10.0,"last_seen":11.0}
+                self.on_flow(flow)
+                return [flow]
+        with tempfile.TemporaryDirectory() as directory:
+            topology=Path(directory)/"topology.json"
+            workbench=Path(directory)/"live.html"
+            output=Path(directory)/"traffic.json"
+            topology.write_text(graph.to_json(),encoding="utf-8")
+            args=Namespace(interface="Ethernet",scope=["192.0.2.0/24"],duration=1,
+                           max_packets=100,topology=str(topology),workbench=str(workbench),
+                           events_host="127.0.0.1",events_port=8766,events_token=None,
+                           output=str(output),overwrite=False)
+            with patch("modules.topology.event_stream.DiscoveryEventServer",FakeServer), \
+                 patch("modules.topology.telemetry.FlowCollector",FakeCollector):
+                self.assertEqual(_capture(args),0)
+            rendered=workbench.read_text(encoding="utf-8")
+            self.assertIn("stream_type",rendered)
+            self.assertIn("Live traffic",rendered)
+            report=json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(report["flows"][0]["packets"],2)
 
     def test_archive_command_and_interactive_snapshot_timeline(self):
         evidence=(ObservationEvidence("archive-test","fixture"),)
