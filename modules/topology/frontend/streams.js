@@ -1,6 +1,6 @@
 function connectDiscoveryStream(){const endpoint=discoveryStatus.stream_url;if(typeof endpoint!=="string"||!endpoint)return;const streamLabel=discoveryStatus.stream_type==="traffic"?"Live traffic":"Live discovery";let url;try{url=new URL(endpoint,window.location.href);}catch(_error){return;}if(!["http:","https:"].includes(url.protocol)||(url.origin!==window.location.origin&&!(window.location.protocol==="file:"&&["127.0.0.1","localhost","[::1]"].includes(url.hostname)))||typeof EventSource==="undefined")return;const stream=new EventSource(url.href,{withCredentials:false});
  lifecycle.trackEventSource(stream);
- dispatchWorkbench("stream","connecting");$("stageSub").textContent=streamLabel+" · connecting";stream.addEventListener("progress",event=>{try{const update=JSON.parse(event.data);Object.assign(discoveryStatus,update);dispatchWorkbench("stream","active");$("stageSub").textContent="Live discovery · "+String(update.status||"running")+" · "+String(update.progress?.percent??update.percent??0)+"%";renderOverview();renderDashboard();}catch(_error){$("stageSub").textContent="Live discovery · invalid progress event";}});stream.addEventListener("asset",event=>{
+ dispatchWorkbench("stream","connecting");$("stageSub").textContent=streamLabel+" · connecting";stream.addEventListener("progress",event=>{try{const update=JSON.parse(event.data);Object.assign(discoveryStatus,update);dispatchWorkbench("stream","active");$("stageSub").textContent="Live discovery · "+String(update.status||"running")+" · "+String(update.progress?.percent??update.percent??0)+"%";renderOverview();renderDashboard();renderAdvancedFilters();}catch(_error){$("stageSub").textContent="Live discovery · invalid progress event";}});stream.addEventListener("asset",event=>{
  try{
   const update=JSON.parse(event.data),incomingNodes=Array.isArray(update.nodes)?update.nodes:(update.node?[update.node]:[]);
   for(const node of incomingNodes){
@@ -30,7 +30,7 @@ stream.addEventListener("traffic",event=>{
    accepted++;
   }
   if(trafficFlows.length>20000)trafficFlows.splice(0,trafficFlows.length-20000);
-  renderTraffic();renderDashboard();draw();
+  renderTraffic();renderDashboard();renderAdvancedFilters();draw();
   if(signalsEnabled&&trafficFlows.length)animateSignals();
   $("stageSub").textContent="Live traffic · "+trafficFlows.length+" flow records"+(accepted?" · "+accepted+" updated":"");
  }catch(_error){$("stageSub").textContent="Live traffic · invalid flow event";}
