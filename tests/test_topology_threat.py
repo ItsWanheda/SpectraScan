@@ -51,10 +51,10 @@ class PhaseGTests(unittest.TestCase):
     def test_phase_c_and_f_context_retains_provenance(self):
         g,_,server,_=graph()
         c={"findings":[{"code":"exposed","entities":[server.id],"confidence":.8}]}
-        f={"risks":[{"code":"management","entities":[server.id],"confidence":.7}]}
+        f={"risks":[{"code":"management","entities":[server.id],"confidence":.7}],"attack_paths":[{"nodes":[server.id],"edges":[],"confidence":.8,"classification":"inferred"}]}
         report=analyze_threats(g,intelligence=c,investigation=f)
         correlated=[x for x in report.findings if x.code=="correlated_prior_phase_finding"]
-        self.assertEqual(len(correlated),2); self.assertIn("phase_c_intelligence",correlated[0].evidence[0]["source"])
+        self.assertEqual(len(correlated),2); self.assertIn("phase_c_intelligence",correlated[0].evidence[0]["source"])\n        self.assertIn("correlated_attack_path",{x.code for x in report.findings})
     def test_scores_bounded_and_sorted(self):
         g,*_=graph(); report=analyze_threats(g,indicators=[ThreatIndicator("ip","10.0.1.20","feed",.99)])
         self.assertTrue(all(0<=x.risk_score<=100 for x in report.findings))
