@@ -22,6 +22,9 @@ class NetworkIntelligenceTests(unittest.TestCase):
         self.assertEqual(fingerprint["reason"], "hostname_pattern")
         self.assertEqual(fingerprint["classification"], "inferred")
         self.assertTrue(any(edge.relationship == "fingerprinted_as" for edge in report.graph.edges))
+        devices = [node for node in report.graph.nodes if node.kind == "device"]
+        self.assertEqual(len(devices), 1)
+        self.assertEqual(devices[0].attributes["device_type"], "security_appliance")
 
     def test_vendor_and_service_combination_fingerprints(self):
         result = DiscoveryResult(observations=(
