@@ -142,6 +142,42 @@ class NetworkDiscoveryTests(unittest.TestCase):
         self.assertEqual(observation.open_ports, (443,))
         self.assertEqual({item.source for item in observation.evidence}, {"run-a", "run-b"})
 
+    def test_service_banners_are_collected_and_fingerprint_os(self):
+        async def handler(reader, writer):
+            writer.write(b"SSH-2.0-OpenSSH_9.0 Ubuntu\\r\\n")
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+        async def scenario():
+            server = await asyncio.start_server(handler, "127.0.0.1", 0)
+            try:
+                port = server.sockets[0].getsockname()[1]
+                result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5)
+                observation = result.observations[0]
+                self.assertTrue(observation.service_banners)
+                self.assertIn("OpenSSH", observation.service_banners[0])
+                self.assertEqual(observation.os_family, "linux_unix")
+            finally:
+                server.close()
+                await server.wait_closed()
+        asyncio.run(scenario())
+
+    def test_stable_identity_reconciliation_merges_only_non_conflicting_assets(self):
+        evidence = ObservationEvidence("agent", "authenticated remote observation")
+        first = DiscoveryObservation("192.0.2.10", "responsive", "agent", 0.99,
+            evidence=(evidence,), mac_address="aa:bb:cc:dd:ee:ff", machine_id="machine-a")
+        second = DiscoveryObservation("192.0.2.11", "responsive", "agent", 0.99,
+            evidence=(evidence,), mac_address="AA:BB:CC:DD:EE:FF", machine_id="machine-a")
+        conflicting = DiscoveryObservation("192.0.2.12", "responsive", "agent", 0.99,
+            evidence=(evidence,), mac_address="aa:bb:cc:dd:ee:ff", machine_id="machine-b")
+        graph = build_topology(DiscoveryResult(observations=(first, second, conflicting)),
+                               snapshot_id="identity-reconciliation")
+        hosts = [node for node in graph.nodes if node.kind == "host"]
+        self.assertEqual(len(hosts), 2)
+        merged = next(node for node in hosts if "192.0.2.10" in node.attributes.get("addresses", []))
+        self.assertEqual(set(merged.attributes["addresses"]), {"192.0.2.10", "192.0.2.11"})
+        self.assertEqual(len(graph.metadata["identity_correlations"]), 1)
+
     def test_inferred_device_classification_does_not_claim_observation(self):
         evidence = ObservationEvidence("fixture", "hostname banner")
         result = DiscoveryResult(
