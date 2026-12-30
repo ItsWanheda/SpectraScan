@@ -373,3 +373,20 @@ A phase is complete only when:
 - No coordinate interpolation, traffic simulation, active probing, archive mutation, predictive behavior or unsupported historical services/findings are introduced.
 
 **K28 acceptance still requires:** deterministic offline bundle/syntax tests, Python and Chromium browser suites, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K29 — Security Relationship Graph execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; formal acceptance remains dependent on CI.
+
+- Added `build_security_relationship_graph` in the topology domain and exported it from `modules.topology`. The graph joins topology assets/services with identity records, vulnerability leads, findings and threat indicators while retaining source record IDs, classifications, confidence, attributes and evidence.
+- Cross-domain relationships are emitted only from explicit `asset_ids`/`entities` references, supported identity reference attributes or exact normalized threat-indicator matches. Indicator matches are independently rechecked against the referenced topology node. Stale indicator matches remain inferred.
+- Unmatched vulnerability-feed records remain unlinked records. No joins are created from names, labels, fuzzy text, port-only similarity, similar addresses or inferred ownership. Unresolved references are counted; unsupported cross-domain edges are not generated.
+- Each generated reference edge includes provenance recording the source record and the exact target/reference field. Existing topology relationships and evidence remain preserved.
+- Added the versioned security graph to the viewer bootstrap payload and browser contract. Added the bookmarkable `#security-graph` node-link workspace with layered record types, search, type/classification/relationship filters, edge and node inspection, provenance, unresolved reference summaries, and topology-inspector pivots.
+- Added desktop navigation, dashboard (mobile-compatible) navigation and command-palette navigation. The SVG renderer is bounded to 120 visible nodes and 240 edges per view while retaining the full graph summary.
+- Added fail-closed graph limits (50,000 nodes / 100,000 edges), a 16 MiB security-intelligence input limit, and retained the viewer's 32 MiB normalized input / 64 MiB generated-output bounds.
+- Added Python regression tests for topology/service edges, explicit identities, explicit finding/vulnerability references, threat findings, exact indicator revalidation, stale-indicator classification, unresolved references, bounds and viewer payload integration. Added Chromium coverage for graph navigation, provenance inspection, search and responsive layout. The frontend manifest now contains 25 modules.
+- The graph is an evidence-navigation and correlation view, not proof of exploitability, identity ownership, compromise, or live reachability. It performs no probing, network mutation, remediation, or automatic external enrichment.
+
+**K29 acceptance still requires:** deterministic offline bundle/syntax tests, Python and Chromium browser suites, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
