@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import ipaddress
 import signal
 import sys
 import threading
@@ -269,7 +270,7 @@ def _discover(args):
     authorization = AuthorizationScope.load(args.authorization)
     normalized_scope = normalize_scope(args.scope, max_targets=profile.max_targets)
     for scope_value in normalized_scope:
-        network = __import__("ipaddress").ip_network(scope_value)
+        network = ipaddress.ip_network(scope_value)
         addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
         for address in addresses:
             authorization.check(str(address))
