@@ -16,7 +16,7 @@ function createWorkbenchLayout({document,window,lifecycle,inventory,inspector,sc
   const previous=active;active=null;reflect();
   if(restoreFocus&&previous&&mobile())toggles[previous].focus({preventScroll:true});
  }
- function open(key){if(!mobile())return;active=active===key?null:key;reflect();}
+ function open(key){if(!mobile())return;const alreadyOpen=active===key||panels[key].classList.contains("mobile-open");active=alreadyOpen?null:key;reflect();}
  function syncViewport(){if(!mobile())active=null;reflect();}
  function init(){
   if(initialized)return;initialized=true;
