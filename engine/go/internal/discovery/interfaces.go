@@ -22,12 +22,19 @@ type InterfaceInfo struct {
 type InterfaceSource interface { Collect() ([]InterfaceInfo, error) }
 type SystemInterfaceSource struct{}
 
+// normalizeInterfaceMTU maps the OS sentinel for an unavailable MTU to zero,
+ // the versioned report contract's documented "unknown" value.
+func normalizeInterfaceMTU(value int) int {
+	if value < 0 { return 0 }
+	return value
+}
+
 func (SystemInterfaceSource) Collect() ([]InterfaceInfo,error) {
 	interfaces,err:=net.Interfaces()
 	if err!=nil{return nil,fmt.Errorf("list network interfaces: %w",err)}
 	result:=make([]InterfaceInfo,0,len(interfaces))
 	for _,item:=range interfaces{
-		info:=InterfaceInfo{Name:item.Name,Index:item.Index,MTU:item.MTU,Up:item.Flags&net.FlagUp!=0,Addresses:[]InterfaceAddress{}}
+		info:=InterfaceInfo{Name:item.Name,Index:item.Index,MTU:normalizeInterfaceMTU(item.MTU),Up:item.Flags&net.FlagUp!=0,Addresses:[]InterfaceAddress{}}
 		if len(item.HardwareAddr)==6{info.MAC=NormalizeMAC(item.HardwareAddr.String())}
 		addresses,addrErr:=item.Addrs()
 		if addrErr==nil{for _,raw:=range addresses{address,ok:=parseInterfaceAddress(raw.String());if ok{info.Addresses=append(info.Addresses,address)}}}
