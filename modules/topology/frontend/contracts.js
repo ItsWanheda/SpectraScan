@@ -1,5 +1,5 @@
 // Browser structural boundary. Python remains the full schema authority.
-const FRONTEND_PANEL_ROUTES=Object.freeze(["dashboard","details","findings","traffic","history","phases","overview","attack-surface","attack-paths"]);
+const FRONTEND_PANEL_ROUTES=Object.freeze(["dashboard","details","findings","traffic","history","phases","overview","attack-surface","attack-paths","digital-twin"]);
 const FRONTEND_CONTRACTS=Object.freeze({schema:"spectrascan-workbench-bootstrap",version:"1.0",assertBootstrap(data){
  const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
  if(!record(data)||!record(data.topology))throw new TypeError("Workbench bootstrap/topology must be objects.");
@@ -10,5 +10,6 @@ const FRONTEND_CONTRACTS=Object.freeze({schema:"spectrascan-workbench-bootstrap"
  for(const k of ["services","findings","phase_reports","network_overlaps","traffic_flows"])if(!Array.isArray(data[k]))throw new TypeError(k+" must be an array.");
  for(const k of ["device_fingerprints","history","discovery_status"])if(!record(data[k]))throw new TypeError(k+" must be an object.");
  if(!Array.isArray(data.history_snapshots)||data.history_snapshots.length>50)throw new TypeError("Invalid history snapshot collection.");
+ if(!record(data.temporal_twin)||data.temporal_twin.schema!=="spectrascan-temporal-network-twin"||data.temporal_twin.version!=="1.0.0"||!Array.isArray(data.temporal_twin.snapshots)||data.temporal_twin.snapshots.length>51||!Array.isArray(data.temporal_twin.entities)||!Array.isArray(data.temporal_twin.relationships)||!record(data.temporal_twin.summary))throw new TypeError("Invalid temporal network twin.");
  return data;
 }});
