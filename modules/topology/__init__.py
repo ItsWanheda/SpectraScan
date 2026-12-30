@@ -13,3 +13,11 @@ def __getattr__(name):
         from . import viewer
         return getattr(viewer, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+from .threat import (ThreatIndicator, CommunicationObservation, ThreatFinding, ThreatReport,
+                     correlate_indicators, build_behavioral_baseline, analyze_threats,
+                     export_threat_workbench)
+
+__all__ += ["ThreatIndicator", "CommunicationObservation", "ThreatFinding", "ThreatReport",
+            "correlate_indicators", "build_behavioral_baseline", "analyze_threats",
+            "export_threat_workbench"]
