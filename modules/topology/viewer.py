@@ -199,6 +199,49 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:1100px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.dashboard-intelligence-grid,.dashboard-intelligence-grid+.dashboard-intelligence-grid{grid-template-columns:minmax(0,1fr)}.dashboard-quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-quality-grid .dashboard-health-item{padding:8px}}
 
+/* K25 — evidence-qualified attack surface workspace. */
+.stage.attack-surface-active{overflow:hidden}
+.stage.attack-surface-active #scene,.stage.attack-surface-active #sceneWebGL,.stage.attack-surface-active .stage-top,.stage.attack-surface-active #minimap,.stage.attack-surface-active .legend,.stage.attack-surface-active #hud{display:none}
+.attack-surface-pane{position:absolute;inset:0;z-index:3;overflow:auto;padding:clamp(16px,2.4vw,34px);background:var(--ss-color-canvas)}
+.attack-surface-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;max-width:1500px;margin:0 auto 18px}
+.attack-surface-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;max-width:1500px;margin:0 auto 14px}
+.attack-surface-metric{min-width:0;padding:15px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.attack-surface-metric strong{display:block;font-size:clamp(22px,2.1vw,29px);font-variant-numeric:tabular-nums}
+.attack-surface-metric span,.attack-surface-metric small{display:block;margin-top:5px;color:var(--ss-color-text-muted);font-size:11px}
+.attack-surface-metric small{font-size:9px;line-height:1.4}
+.attack-surface-controls{max-width:1500px;margin:0 auto 12px;padding:12px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.attack-surface-search{width:100%;margin:0 0 10px}
+.attack-surface-filter-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.attack-surface-filter{font-size:10px;padding:6px 9px}
+.attack-surface-filter.active{border-color:var(--ss-color-focus);background:var(--ss-color-surface-raised);color:var(--ss-color-text)}
+.attack-surface-inventory,.attack-surface-leads,.attack-surface-limitations{max-width:1500px;margin:0 auto 12px}
+.attack-surface-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.attack-surface-row{display:flex;flex-direction:column;gap:9px;min-width:0;padding:12px;text-align:left;border:1px solid var(--ss-color-border);background:var(--ss-color-surface-raised);border-radius:var(--ss-radius-card)}
+.attack-surface-row:hover{border-color:var(--ss-color-focus);background:var(--ss-color-surface-raised)}
+.attack-surface-row-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.attack-surface-row-title{min-width:0}
+.attack-surface-row-title strong,.attack-surface-row-title small{display:block;overflow-wrap:anywhere}
+.attack-surface-row-title strong{font-size:13px}
+.attack-surface-row-title small{margin-top:4px;color:var(--ss-color-text-muted);font-size:10px}
+.attack-surface-state{flex:none;max-width:42%;padding:4px 7px;border:1px solid var(--ss-color-border-strong);border-radius:999px;font-size:9px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.attack-surface-state.verified{color:var(--ss-evidence-observed);border-color:var(--ss-evidence-observed)}
+.attack-surface-state.external{color:var(--ss-evidence-inferred);border-color:var(--ss-evidence-inferred)}
+.attack-surface-state.reachable{color:var(--ss-color-focus);border-color:var(--ss-color-focus)}
+.attack-surface-state.unknown{color:var(--ss-color-text-muted)}
+.attack-surface-row-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--ss-color-text-muted);font-size:9px}
+.attack-surface-row-context{color:var(--ss-color-text-muted);font-size:10px;line-height:1.45}
+.attack-surface-leads{display:grid;gap:8px}
+.attack-surface-lead{padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface-raised)}
+.attack-surface-lead-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.attack-surface-lead-head strong{font-size:12px;overflow-wrap:anywhere}
+.attack-surface-severity{flex:none;padding:3px 7px;border:1px solid var(--ss-color-border-strong);border-radius:999px;font-size:9px;text-transform:uppercase}
+.attack-surface-severity.critical,.attack-surface-severity.high{color:var(--ss-color-risk-high);border-color:var(--ss-color-risk-high)}
+.attack-surface-severity.medium{color:var(--ss-color-risk-medium);border-color:var(--ss-color-risk-medium)}
+.attack-surface-lead p{margin:7px 0;color:var(--ss-color-text-muted);font-size:10px;overflow-wrap:anywhere}
+.attack-surface-lead-meta{display:block;margin-top:5px;color:var(--ss-color-text-subtle);font-size:9px;overflow-wrap:anywhere}
+@media(max-width:1050px){.attack-surface-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.attack-surface-list{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.attack-surface-pane{padding:13px 10px}.attack-surface-head{display:block}.attack-surface-head .dashboard-actions{margin-top:10px}.attack-surface-metrics{gap:7px}.attack-surface-metric{padding:10px}.attack-surface-row{padding:10px}.attack-surface-row-top{display:block}.attack-surface-state{display:inline-block;max-width:100%;margin-top:8px}.attack-surface-filter-buttons{gap:5px}.attack-surface-filter{font-size:9px;padding:6px 7px}}
+ 
 /* K17 — global search and command palette. */
 .command-dialog{width:min(720px,calc(100vw - 28px));max-width:none;max-height:min(760px,calc(100dvh - 36px));padding:0;border:1px solid var(--ss-color-border-strong);border-radius:14px;background:var(--ss-color-surface-overlay);color:var(--ss-color-text);box-shadow:0 28px 90px #000b}
 .command-dialog::backdrop{background:rgba(2,7,13,.72);backdrop-filter:blur(5px)}
@@ -250,7 +293,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
 <div class="layout">
@@ -289,6 +332,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 </aside>
 <main class="stage" id="workspace" aria-label="Topology workspace">
   <section id="dashboardPane" class="dashboard-pane" aria-label="Operational dashboard" hidden></section>
+  <section id="attackSurfacePane" class="attack-surface-pane" aria-label="Attack surface visualization" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to orbit, Shift-drag or middle-drag to pan, scroll or use +/- to zoom, double-click to focus, right-click for context selection, and use arrow keys to navigate." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
