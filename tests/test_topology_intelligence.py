@@ -32,6 +32,17 @@ class NetworkIntelligenceTests(unittest.TestCase):
                                  vendor_by_address={"192.0.2.11": "Cisco Systems"})
         self.assertEqual(report.device_fingerprints["192.0.2.11"]["device_type"], "network_appliance")
 
+    def test_mac_oui_hint_contributes_to_device_fingerprint(self):
+        result = DiscoveryResult(observations=(
+            DiscoveryObservation("192.0.2.12", "responsive", "tcp-connect", 0.98,
+                                evidence=(self.evidence(),)),
+        ))
+        report = analyze_network(result, snapshot_id="fingerprint-oui",
+                                 mac_by_address={"192.0.2.12": "b8:27:eb:00:11:22"})
+        fingerprint = report.device_fingerprints["192.0.2.12"]
+        self.assertEqual(fingerprint["vendor_hint"], "Raspberry Pi")
+        self.assertEqual(fingerprint["device_type"], "iot")
+
     def test_service_nodes_versions_and_exposure_findings(self):
         result = DiscoveryResult(observations=(
             DiscoveryObservation("192.0.2.20", "responsive", "tcp-connect", 0.98,
