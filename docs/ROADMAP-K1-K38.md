@@ -282,3 +282,18 @@ A phase is complete only when:
 - Large force-directed graphs use spatial buckets for repulsion; the layout remains deterministic for the same input and ordering.
 
 **K22 acceptance still requires:** JavaScript bundle validation, browser interaction tests across supported viewport sizes, and Linux/Windows regression CI. A successful commit is not equivalent to a passing release gate.
+
+
+## K23 — Device Inspector execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; final acceptance remains dependent on CI.
+
+- Replaced the flat node-detail presentation with a structured device inspector and responsive Summary, Network, Hardware, Services, and Security tabs.
+- Summary exposes stable identity, entity/device type, evidence classification, confidence, relationship/evidence counts, network snapshot, connected entities, and recorded investigation-path actions.
+- Network and hardware panels surface supplied address, MAC, hostname, subnet, VLAN, gateway, zone, vendor, model, serial, OS, interface, and port attributes. Missing fields are explicitly shown as not supplied; no values are inferred.
+- Services are joined only against supplied device identity/address fields and respect active service filters.
+- Security panel joins findings by the entity's stable ID and retains evidence provenance.
+- All imported values are escaped before rendering; report content remains inert text. No active probing, mutation, or external requests are introduced.
+- Browser coverage exercises inspector navigation, supplied address display, service association, linked findings, and responsive viewport layouts.
+
+**K23 acceptance still requires:** frontend bundle/syntax validation, browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
