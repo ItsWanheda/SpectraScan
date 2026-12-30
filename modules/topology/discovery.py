@@ -126,6 +126,7 @@ class DiscoveryObservation:
     confidence: float
     hostname: Optional[str] = None
     evidence: tuple[ObservationEvidence, ...] = ()
+    open_ports: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         _ip(self.address)
@@ -140,6 +141,12 @@ class DiscoveryObservation:
             _text(self.hostname, "hostname", 253)
         if any(not isinstance(item, ObservationEvidence) for item in self.evidence):
             raise ValueError("evidence must contain ObservationEvidence values")
+        if not isinstance(self.open_ports, (tuple, list)) or any(
+            isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+            for port in self.open_ports
+        ):
+            raise ValueError("open_ports must contain integers in the range 1..65535")
+        object.__setattr__(self, "open_ports", tuple(sorted(set(self.open_ports))))
 
 
 @dataclass(frozen=True)
@@ -167,6 +174,7 @@ class DiscoveryResult:
             "networks": list(self.networks),
             "observations": [{"address": o.address, "status": o.status, "method": o.method,
                               "confidence": o.confidence, "hostname": o.hostname,
+                              "open_ports": list(o.open_ports),
                               "evidence": [e.to_dict() for e in o.evidence]} for o in self.observations],
             "errors": list(self.errors), "started_at": self.started_at, "completed_at": self.completed_at,
         }
@@ -401,7 +409,7 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
 
 def collect_gateways(*, system: Optional[str] = None,
                      read_text: Callable[[str], str] = lambda path: open(path, encoding="ascii").read()) -> tuple[GatewayRoute, ...]:
-    """Collect default gateways on Linux; other platforms return no guessed route."""
+    """Collect default gateways from OS route tables without inventing routes."""
     os_name = (system or platform.system()).lower()
     routes: list[GatewayRoute] = []
     if os_name == "linux":
@@ -523,7 +531,7 @@ async def discover_hosts(
         )
         return DiscoveryObservation(
             str(address), "responsive" if responsive else "unknown", "tcp-connect",
-            0.98 if responsive else 0.25, evidence=(evidence,),
+            0.98 if responsive else 0.25, evidence=(evidence,), open_ports=tuple(open_ports),
         )
 
     observations = await asyncio.gather(*(probe(address) for address in addresses))
@@ -603,7 +611,9 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             continue
         evidence = observation.evidence or (ObservationEvidence("active discovery", observation.method,
                                                                  details={"status": observation.status}),)
-        classification, score, reason = classify_device(hostname=observation.hostname)
+        classification, score, reason = classify_device(
+            hostname=observation.hostname, open_ports=observation.open_ports
+        )
         host_id = add_node("host", observation.address, observation.hostname or observation.address,
                            evidence[0], {"hostname": observation.hostname, "classification": classification,
                                          "classification_reason": reason, "discovery_method": observation.method},
