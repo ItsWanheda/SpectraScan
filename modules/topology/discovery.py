@@ -436,6 +436,94 @@ def collect_gateways(*, system: Optional[str] = None,
     return tuple(sorted(unique.values(), key=lambda r: (r.family, r.metric or 0, r.gateway)))
 
 
+async def discover_hosts(
+    targets: Iterable[str],
+    *,
+    ports: Iterable[int] = (22, 80, 443),
+    timeout: float = 0.6,
+    concurrency: int = 128,
+    max_targets: int = MAX_DISCOVERY_TARGETS,
+) -> DiscoveryResult:
+    """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
+
+    A successful connection is positive reachability evidence. Failure to
+    connect is reported as unknown, not as proof that a host is offline.
+    """
+    import asyncio
+
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise ValueError("timeout must be a finite number between 0.05 and 10 seconds")
+    timeout = float(timeout)
+    if not math.isfinite(timeout) or not 0.05 <= timeout <= 10.0:
+        raise ValueError("timeout must be between 0.05 and 10 seconds")
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 512:
+        raise ValueError("concurrency must be an integer between 1 and 512")
+    try:
+        selected_ports = tuple(sorted(set(ports)))
+    except TypeError as exc:
+        raise ValueError("ports must be an iterable of integers") from exc
+    if not selected_ports or len(selected_ports) > 64:
+        raise ValueError("ports must contain between 1 and 64 unique values")
+    if any(isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+           for port in selected_ports):
+        raise ValueError("ports must be integers in the range 1..65535")
+
+    scope = normalize_scope(targets, max_targets=max_targets)
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+    for value in scope:
+        network = ipaddress.ip_network(value)
+        addresses.extend(network.hosts())
+    if not addresses:
+        raise ValueError("discovery scope contains no usable host addresses")
+    if len(addresses) * len(selected_ports) > 65536:
+        raise ValueError("discovery scope and port selection exceed the 65536-probe budget")
+
+    started = time.time()
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def probe(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> DiscoveryObservation:
+        open_ports: list[int] = []
+        attempted = 0
+        async with semaphore:
+            for port in selected_ports:
+                attempted += 1
+                writer: Optional[asyncio.StreamWriter] = None
+                try:
+                    _reader, writer = await asyncio.wait_for(
+                        asyncio.open_connection(
+                            str(address), port,
+                            family=socket.AF_INET6 if address.version == 6 else socket.AF_INET,
+                        ),
+                        timeout=timeout,
+                    )
+                    open_ports.append(port)
+                except (OSError, asyncio.TimeoutError):
+                    pass
+                finally:
+                    if writer is not None:
+                        writer.close()
+                        try:
+                            await writer.wait_closed()
+                        except (AttributeError, OSError, asyncio.CancelledError):
+                            pass
+        responsive = bool(open_ports)
+        evidence = ObservationEvidence(
+            "active TCP connect discovery", "tcp-connect",
+            details={"ports_checked": attempted, "responsive_ports": open_ports,
+                     "scope_explicit": True},
+        )
+        return DiscoveryObservation(
+            str(address), "responsive" if responsive else "unknown", "tcp-connect",
+            0.98 if responsive else 0.25, evidence=(evidence,),
+        )
+
+    observations = await asyncio.gather(*(probe(address) for address in addresses))
+    observations.sort(key=lambda item: (ipaddress.ip_address(item.address).version,
+                                        int(ipaddress.ip_address(item.address))))
+    return DiscoveryResult(observations=tuple(observations), started_at=started,
+                           completed_at=time.time())
+
+
 def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph:
     """Convert discovery facts into canonical evidence-backed topology entities."""
     nodes: dict[str, NetworkNode] = {}
@@ -526,5 +614,5 @@ __all__ = [
     "MAX_DISCOVERY_TARGETS", "InterfaceAddress", "NetworkInterface", "GatewayRoute",
     "DiscoveryObservation", "DiscoveryResult", "classify_device", "parse_linux_ipv4_routes",
     "parse_linux_ipv6_routes", "derive_networks", "normalize_scope", "resolve_host_addresses",
-    "collect_interfaces", "collect_gateways", "build_topology", "discover_local",
+    "collect_interfaces", "collect_gateways", "build_topology", "discover_local", "discover_hosts",
 ]
