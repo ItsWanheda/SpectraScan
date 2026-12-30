@@ -180,6 +180,15 @@
       ]
     },
     {
+      "id": "security-graph",
+      "path": "security-graph.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -206,7 +215,8 @@
         "attack-surface",
         "attack-paths",
         "history-timeline",
-        "digital-twin"
+        "digital-twin",
+        "security-graph"
       ]
     }
   ]
