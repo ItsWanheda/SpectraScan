@@ -257,6 +257,7 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(GoEngineProtocolError):
             _parse_report(report, expected_scopes=scopes, expected_targets=targets,
                           authorized_by=approval.authorized_by, ticket=approval.ticket,
+                          purpose=approval.purpose, expires_at=approval.expires_at,
                           approved_networks=allowed, hostname_map=names)
 
     async def test_process_adapter_writes_ephemeral_authorization_and_replays_python_events(self):
