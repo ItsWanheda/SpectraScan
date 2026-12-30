@@ -222,7 +222,7 @@ def _probe_one(host: str, address: str, port: int, timeout: float, tls: bool, ca
             stream.settimeout(min(timeout,0.6))
             banner=""
             tls_info={}
-            if tls or port in {443,465,636,853,993,995,8443,9443,10443}:
+            if tls and port in {443,465,636,853,993,995,8443,9443,10443}:
                 tls_info=_tls_check(address,host,port,timeout)
                 if tls_info.get("verified"):
                     fingerprint=f"{service}/TLS {tls_info['cipher'][0] if tls_info.get('cipher') else 'negotiated'}"
