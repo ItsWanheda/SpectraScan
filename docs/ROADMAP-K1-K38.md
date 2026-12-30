@@ -193,11 +193,27 @@ K18 Three.js Engine is implemented on `feat/network-intelligence-3.0.0`:
 - Added a WebGLRenderer scene, perspective camera, transparent rendering surface, hemisphere and directional lighting, shared sphere geometry, per-kind InstancedMesh batches, and batched relationship line geometry.
 - Integrated resize, topology redraw, filter visibility, selection scaling, camera transforms and renderer diagnostics with the existing workbench.
 - Added a capped device-pixel ratio, context-loss/restoration handling, WebGL-unavailable fallback and lifecycle-owned idempotent resource disposal.
-- Preserved the existing 2D overlay for evidence annotations, labels, minimap and traffic overlays. K19 remains responsible for device-specific 3D models; K21 remains responsible for advanced camera and picking behavior.
+- Preserved the existing 2D overlay for evidence annotations, labels, minimap and traffic overlays. K19 device-specific models are recorded in the following phase entry; K21 remains responsible for advanced camera and picking behavior.
 - Added architecture and Chromium tests plus `docs/threejs-engine-k18.md`. Three.js source retains its upstream MIT license header.
 - The deterministic bundle now includes 17 modules. The builder's per-module and total bundle ceilings were raised to accommodate the locally vendored engine without introducing runtime dependencies.
 
 **Status: implementation committed; Linux/Windows and dedicated Chromium phase gates must pass before K18 is closed.**
+
+## K19 execution record (2026-12-30)
+
+K19 3D Device Visualization is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added `device-models.js`, a local Three.js model catalogue for routers, switches, firewalls, servers, workstations, phones, wireless access points, printers and cameras, plus neutral generic/unknown models.
+- Device models are composed from shared primitive geometries and rendered through grouped `InstancedMesh` batches. Per-part geometry is shared across instances; material instances and geometry are owned and disposed by the scene lifecycle.
+- Device type selection uses explicit `device_type`, `deviceType` or `device_class` metadata first, then the existing descriptive heuristic. A heuristic result is visually desaturated and remains identified as heuristic in renderer internals; it is not represented as confirmed inventory metadata. A host without a recognized type now receives a generic device model rather than an unsupported workstation assumption.
+- Added three screen-space LOD tiers. Detailed antennas, ports, rack bays, screens, lenses and other secondary geometry are omitted at lower projected sizes. Model/LOD grouping keeps rendering instanced and reports visible device counts, model counts and LOD distribution through the read-only renderer diagnostics.
+- Evidence appearance uses the existing node classification: observed retains the node-kind color, inferred is amber-tinted, and historical/unidentified states are neutral. Selection increases model scale and brightness. Existing 2D labels, risk rings, history annotations and minimap remain overlays; security risk is not conflated with device health.
+- The generic 2D marker remains active when WebGL is unavailable. The 3D engine owns the model catalogue and disposes shared model geometries, instance materials, renderer resources and its canvas on teardown.
+- Added K19 browser and deterministic-bundle assertions. The offline single-file viewer now contains 18 frontend modules; no CDN, runtime model downloads, external assets or additional network dependency were introduced.
+
+**Status: implementation committed; K19 remains open until the dedicated Chromium suite and required Linux/Windows CI gates pass.** The current topology schema does not establish manufacturer-specific CAD accuracy, physical dimensions, exact hardware SKU, operating-system identity or a validated classification. Models are schematic visualizations, not claims of exact physical device identity.
+
+See `docs/device-visualization-k19.md` for model selection, evidence semantics, LOD and lifecycle details.
 
 ## Current implementation reconciliation
 
@@ -221,4 +237,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending.**
+**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending.**
