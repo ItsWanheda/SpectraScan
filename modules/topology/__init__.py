@@ -19,4 +19,8 @@ from .phase_i import (SecurityEvent, MonitoringReport, monitor_topology, Posture
 __all__ += ["SecurityEvent", "MonitoringReport", "monitor_topology", "PostureFinding", "PostureReport", "assess_posture", "SecurityPolicy", "ComplianceFinding", "ComplianceReport", "cis_inspired_network_policies", "evaluate_compliance", "AttackSurfaceAsset", "AttackSurfaceReport", "inventory_attack_surface", "ControlVerification", "ControlVerificationReport", "verify_security_controls", "SecurityOperationsReport", "build_security_operations_report", "export_security_operations_report"]
 
 from .phase_j import (AuthorizationScope, ProbeResult, SegmentationResult, ValidationReport, validate_services, test_segmentation_paths, evaluate_firewall_expectations, correlate_vulnerability_intelligence, build_validation_report, export_validation_report)
-__all__ += ["AuthorizationScope", "ProbeResult", "SegmentationResult", "ValidationReport", "validate_services", "test_segmentation_paths", "evaluate_firewall_expectations", "correlate_vulnerability_intelligence", "build_validation_report", "export_validation_report"]
+__all__ += ["AuthorizationScope", "ProbeResult", "SegmentationResult", "ValidationReport", "validate_services", "test_segmentation_paths", "evaluate_firewall_expectations", "correlate_vulnerability_intelligence", "build_validation_report", "export_validation_report", "DiscoveryEventHub", "DiscoveryEventServer", "import_legacy_reports", "FlowCollector", "TrafficFlow", "normalize_flow", "normalize_flows"]
+
+from .event_stream import DiscoveryEventHub, DiscoveryEventServer
+from .legacy_import import import_legacy_reports
+from .telemetry import FlowCollector, TrafficFlow, normalize_flow, normalize_flows
