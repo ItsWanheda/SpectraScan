@@ -1,5 +1,5 @@
 """Independent fixtures for network discovery normalization and topology."""
-import ipaddress
+import asyncio
 import socket
 import unittest
 
@@ -119,7 +119,7 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             writer.close()
             await writer.wait_closed()
 
-        server = await __import__("asyncio").start_server(handler, "127.0.0.1", 0)
+        server = await asyncio.start_server(handler, "127.0.0.1", 0)
         try:
             port = server.sockets[0].getsockname()[1]
             result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5)
@@ -134,7 +134,7 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_probe_budget_and_port_validation(self):
         with self.assertRaises(ValueError):
-            await discover_hosts(["192.0.2.0/24"], ports=tuple(range(1, 257)))
+            await discover_hosts(["192.0.0.0/22"], ports=tuple(range(1, 65)))
         with self.assertRaises(ValueError):
             await discover_hosts(["192.0.2.1"], ports=(0,))
 
