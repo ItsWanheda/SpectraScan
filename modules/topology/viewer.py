@@ -260,8 +260,11 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         "phase_reports": payload.get("phase_reports", []),
         "device_fingerprints": payload.get("device_fingerprints", {}),
         "network_overlaps": payload.get("network_overlaps", []),
+        "traffic_flows": payload.get("traffic_flows", []),
+        "history": payload.get("history", {}),
+        "discovery_status": payload.get("discovery_status", {}),
     }
-    for key in ("services", "findings", "network_overlaps", "phase_reports"):
+    for key in ("services", "findings", "network_overlaps", "phase_reports", "traffic_flows"):
         if not isinstance(normalized[key], list):
             raise ValueError(f"{key} must be an array")
     if any(not isinstance(item, Mapping) for item in normalized["services"]):
@@ -270,8 +273,12 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         raise ValueError("finding entries must be objects")
     if any(not isinstance(item, Mapping) for item in normalized["phase_reports"]):
         raise ValueError("phase report entries must be objects")
+    if any(not isinstance(item, Mapping) for item in normalized["traffic_flows"]):
+        raise ValueError("traffic flow entries must be objects")
     if not isinstance(normalized["device_fingerprints"], Mapping):
         raise ValueError("device_fingerprints must be an object")
+    if not isinstance(normalized["history"], Mapping) or not isinstance(normalized["discovery_status"], Mapping):
+        raise ValueError("history and discovery_status must be objects")
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
         raise ValueError("topology payload exceeds the 32 MiB viewer limit")
