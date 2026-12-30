@@ -7,7 +7,7 @@ def ev(): return (ObservationEvidence("independent fixture","test",observed_at="
 def node(kind,label,**attrs): return NetworkNode(stable_entity_id(kind,label),kind,label,evidence=ev(),attributes=attrs)
 def graph(snapshot="current"):
     workstation=node("host","10.0.0.10",ip="10.0.0.10",hostname="ws-10",segment_id="users",criticality_score=.4)
-    server=node("server","10.0.1.20",ip="10.0.1.20",hostname="db.internal",segment_id="core",sensitive=True)
+    server=node("device","10.0.1.20",ip="10.0.1.20",hostname="db.internal",segment_id="core",sensitive=True)
     svc=node("service","10.0.1.20:5432",ip="10.0.1.20",port=5432)
     edge=NetworkEdge(stable_entity_id("edge","db-service"),server.id,svc.id,"provides_service",evidence=ev())
     return NetworkGraph(snapshot,(workstation,server,svc),(edge,)),workstation,server,svc
