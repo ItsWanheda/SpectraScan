@@ -598,6 +598,10 @@ def _security_graph(payload):
     raw = payload.get("topology", payload)
     if not isinstance(raw, dict):
         raise ValueError("topology payload must contain an object")
+    schema = raw.get("topology_schema")
+    if (not isinstance(schema, dict) or schema.get("name") != "spectrascan-network-topology"
+            or schema.get("version") != "1.0.0"):
+        raise ValueError("unsupported canonical topology schema")
     def evidence(rows):
         if not isinstance(rows, list) or any(not isinstance(item, dict) for item in rows):
             raise ValueError("topology evidence must be an array of objects")
