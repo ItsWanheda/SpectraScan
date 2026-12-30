@@ -13,6 +13,13 @@ class TopologyCliTests(unittest.TestCase):
         with self.assertRaises(ValueError): _ports("0")
         with self.assertRaises(ValueError): _ports("1-300")
 
+    def test_discovery_cli_exposes_validated_profiles_and_overrides(self):
+        args=build_parser().parse_args(["discover","--scope","192.0.2.0/24","--profile","quiet","--rate","12"])
+        self.assertEqual(args.profile,"quiet")
+        self.assertEqual(args.rate,12.0)
+        self.assertIsNone(args.ports)
+        self.assertIsNone(args.concurrency)
+
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
             "capture","--interface","Ethernet","--scope","192.0.2.0/24",
