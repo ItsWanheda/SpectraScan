@@ -358,9 +358,14 @@ class AgentAuthenticator:
                 or any(ord(char) < 33 or ord(char) == 127 for char in registration.agent_id)
                 or not isinstance(registration.secret, bytes) or len(registration.secret) < 32):
             raise ValueError("agent registration requires a bounded ID and at least 32 secret bytes")
+        if not isinstance(registration.scopes, (tuple, list)):
+            raise ValueError("agent scopes must be an array")
         scopes = validate_scope(registration.scopes, max_targets=65536)
-        if not isinstance(registration.capabilities, (tuple, list)) or not registration.capabilities or len(registration.capabilities) > 32:
-            raise ValueError("agent capabilities must be a non-empty bounded array")
+        if (not isinstance(registration.capabilities, (tuple, list)) or not registration.capabilities
+                or len(registration.capabilities) > 32
+                or any(not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value)
+                       for value in registration.capabilities)):
+            raise ValueError("agent capabilities must be a non-empty array of lowercase identifiers")
         capabilities = tuple(sorted(set(registration.capabilities)))
         if any(not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value)
                for value in capabilities):
