@@ -621,3 +621,10 @@ export_workbench(report, "investigation.html")
 ```
 
 See [Phase F documentation](docs/network-investigation-phase-f.md) and the dedicated [Phase F CI gate](.github/workflows/phase-f.yml).
+
+
+### Phase I — Network Security Operations & Continuous Assurance
+
+Phase I adds offline continuous-assurance APIs for comparing topology snapshots, generating security events, scoring asset posture, evaluating configurable security policies, inventorying attack surface, verifying defensive-control assertions and producing a consolidated HTML/JSON security-operations workbench. It consumes supplied evidence and does not silently run scans, background polling or live remediation. Missing observations remain unknown rather than being treated as proof of outage or successful blocking.
+
+See [Phase I documentation](docs/network-security-operations-phase-i.md) and the [Phase I CI gate](.github/workflows/phase-i.yml). Public APIs are exported from `modules.topology`.
