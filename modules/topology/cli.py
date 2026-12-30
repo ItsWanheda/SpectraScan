@@ -485,14 +485,19 @@ async def _agent_server(args):
                                  authorization=task_authorization)
     print(f"Mutual-TLS agent coordinator listening on {coordinator.addresses}")
     destination = Path(args.results)
+    last_result_count = -1
+    cached_topology = None
     try:
         while True:
+            results = coordinator.results()
+            if len(results) != last_result_count:
+                cached_topology = coordinator.aggregated_topology(
+                    f"remote-aggregate-{int(time.time())}").to_dict()
+                last_result_count = len(results)
             payload = {"schema":"spectrascan-agent-results/1.0",
                        "updated_at":time.time(),
                        "health":[item.to_dict() for item in coordinator.health()],
-                       "results":coordinator.results(),
-                       "topology":coordinator.aggregated_topology(
-                           f"remote-aggregate-{int(time.time())}").to_dict()}
+                       "results":results, "topology":cached_topology}
             destination.parent.mkdir(parents=True, exist_ok=True)
             temporary = destination.with_name(destination.name + ".tmp")
             temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2,
