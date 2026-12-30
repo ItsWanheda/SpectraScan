@@ -49,6 +49,7 @@ Phase B's TCP-connect observations establish reachability of a port, not the app
 
 - `provides_service`: observed service association when the caller supplies a service observation.
 - `fingerprinted_as`: inferred device classification.
+- `shares_subnet`: inferred co-residency based on CIDR membership; it does not claim direct host-to-host reachability.
 - `shares_default_gateway`: inferred correlation based on known subnet membership and a local default route; not a measured forwarding path.
 - `depends_on_service`: explicitly supplied TCP/UDP service dependency, with observed/inferred status and evidence.
 - `overlapping_subnets`: finding describing overlapping CIDR ranges, not automatically a routing fault.
