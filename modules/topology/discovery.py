@@ -295,8 +295,51 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
         try:
             import psutil  # type: ignore[import-not-found]
         except ImportError:
-            names = socket.if_nameindex()
-            return tuple(NetworkInterface(name=name, index=index) for index, name in names)
+            try:
+                from scapy.all import conf, get_if_addr, get_if_hwaddr, get_if_list
+            except ImportError:
+                names = socket.if_nameindex()
+                return tuple(NetworkInterface(name=name, index=index) for index, name in names)
+            records = []
+            ipv4_routes = list(getattr(conf.route, "routes", ()))
+            ipv6_routes = list(getattr(conf.route6, "routes", ()))
+            for index, name in enumerate(get_if_list(), 1):
+                addresses = []
+                try:
+                    address = get_if_addr(name)
+                    parsed = _ip(address)
+                    if not parsed.is_unspecified and not parsed.is_loopback:
+                        prefix = 24
+                        for route in ipv4_routes:
+                            if len(route) >= 5 and route[3] == name and route[4] == address:
+                                mask = int(route[1])
+                                prefix = ipaddress.IPv4Network((0, mask)).prefixlen
+                                break
+                        scope = "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"
+                        addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET, scope))
+                except (OSError, ValueError, TypeError):
+                    pass
+                for route in ipv6_routes:
+                    if len(route) >= 5 and route[3] == name:
+                        try:
+                            parsed = _ip(str(route[4]))
+                            if parsed.is_unspecified or parsed.is_loopback or parsed.is_multicast:
+                                continue
+                            prefix = int(route[1])
+                            if not any(item.address == str(parsed) for item in addresses):
+                                scope = "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"
+                                addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET6, scope))
+                        except (ValueError, TypeError):
+                            continue
+                try:
+                    mac = get_if_hwaddr(name)
+                    if not re.fullmatch(r"(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                        mac = None
+                except (OSError, ValueError):
+                    mac = None
+                records.append({"name": name, "index": index, "mac_address": mac,
+                                "is_up": None, "addresses": tuple(addresses)})
+            return tuple(NetworkInterface(**record) for record in records)
         def provider() -> Iterable[Mapping[str, Any]]:
             records = []
             stats = psutil.net_if_stats()
