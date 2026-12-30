@@ -35,7 +35,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   return {type:result.type,evidence:result.evidence,parts:result.model.parts};
  }
  function clearBatches(){
-  for(const batch of batches.values())for(const mesh of batch.meshes){nodeRoot.remove(mesh);mesh.material.dispose();}
+  for(const batch of batches.values())for(const entry of batch.meshes){nodeRoot.remove(entry.mesh);entry.mesh.material.dispose();}
   batches.clear();lastNodeKey="";
  }
  function rebuild(items){
