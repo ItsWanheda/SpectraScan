@@ -276,13 +276,26 @@ def _expand_go_scope(network: Any) -> Iterable[str]:
 
 def _resolve_approval(value: AuthorizationScope | Mapping[str, Any]) -> AuthorizationScope:
     if isinstance(value, AuthorizationScope):
-        approval = value
+        # Do not trust callers that bypassed AuthorizationScope.from_mapping.
+        raw: Mapping[str, Any] = {
+            "authorized": True,
+            "authorized_by": value.authorized_by,
+            "ticket": value.ticket,
+            "purpose": value.purpose,
+            "expires_at": value.expires_at.isoformat() if isinstance(value.expires_at, dt.datetime) else value.expires_at,
+            "targets": list(value.targets),
+            "networks": list(value.networks),
+        }
+        approval = AuthorizationScope.from_mapping(raw)
     else:
         approval = AuthorizationScope.from_mapping(value)
-    if not approval.authorized_by.strip() or not approval.ticket.strip() or not approval.purpose.strip():
-        raise ValueError("authorization must identify owner, ticket and purpose")
-    if len(approval.authorized_by) > 160 or len(approval.ticket) > 160 or len(approval.purpose) > 500:
-        raise ValueError("authorization metadata exceeds the Go engine's field limits")
+    for name, field_value, maximum in (
+        ("authorized_by", approval.authorized_by, 160),
+        ("ticket", approval.ticket, 160),
+        ("purpose", approval.purpose, 500),
+    ):
+        if not field_value.strip() or len(field_value) > maximum or any(ord(char) < 32 or ord(char) == 127 for char in field_value):
+            raise ValueError(f"authorization {name} is empty, invalid or exceeds its field limit")
     if len(approval.networks) + len(approval.targets) > 256:
         raise ValueError("authorization exceeds the Go engine's 256-entry source limit")
     if dt.datetime.now(dt.timezone.utc) >= approval.expires_at:
@@ -502,6 +515,7 @@ def _parse_report(
     seen_targets: set[str] = set()
     observations: list[DiscoveryObservation] = []
     services: list[ServiceObservation] = []
+    service_banners_by_address: dict[str, list[str]] = {}
     vendors: dict[str, str] = {}
     for target_index, raw_target in enumerate(raw_targets):
         row = _mapping(raw_target, f"targets[{target_index}]")
@@ -600,6 +614,9 @@ def _parse_report(
                         service_evidence[0].observed_at if service_evidence else None,
                         tuple(service_evidence),
                     ))
+                    service_banners_by_address.setdefault(address, []).append(
+                        f"{address}:{port}/tcp {banner}".strip()
+                    )
                 except ValueError as exc:
                     raise GoEngineProtocolError(f"invalid service observation {address}:{port}") from exc
 
@@ -617,18 +634,21 @@ def _parse_report(
         profile_evidence = _sequence(profile.get("evidence", []), "device profile evidence", 16)
         for i, item in enumerate(profile_evidence):
             evidence.append(_parse_evidence(item, f"targets[{target_index}].device_profile.evidence[{i}]"))
-        evidence.append(ObservationEvidence(
-            "spectrascan_go_device_intelligence", "device_profile_inferred",
-            details={
-                "device_type": profile.get("device_type", "unknown"),
-                "classification": profile.get("classification", "inferred"),
-                "confidence": profile.get("confidence", 0.0),
-                "os_family": os_family,
-                "os_confidence": os_confidence,
-                "signals": list(os_signals),
-                "authoritative_identity": False,
-            },
-        ))
+        profile_device_type = profile.get("device_type", "unknown")
+        profile_classification = profile.get("classification", "inferred")
+        if profile_device_type != "unknown" or os_family != "unknown":
+            evidence.append(ObservationEvidence(
+                "spectrascan_go_device_intelligence", "device_profile_inferred",
+                details={
+                    "device_type": profile_device_type,
+                    "classification": profile_classification,
+                    "confidence": profile.get("confidence", 0.0),
+                    "os_family": os_family,
+                    "os_confidence": os_confidence,
+                    "signals": list(os_signals),
+                    "authoritative_identity": False,
+                },
+            ))
 
         mac = row.get("mac_address")
         if mac is not None:
@@ -657,10 +677,7 @@ def _parse_report(
             hostname = hostname or requested_names[0]
 
         open_ports = tuple(sorted(port for port, state in tcp_states.items() if state == "connected"))
-        banners = tuple(
-            f"{item.address}:{item.port}/tcp {item.banner or ''}".strip()
-            for item in services if item.address == address
-        )
+        banners = tuple(service_banners_by_address.get(address, ()))
         python_status = "responsive" if host_status == "responsive" else "unknown"
         if python_status == "responsive" and not evidence:
             raise GoEngineProtocolError(f"responsive target {address} has no evidence provenance")
@@ -695,6 +712,7 @@ def _parse_report(
 
     raw_events = _sequence(report.get("events", []), "events", MAX_GO_EVENTS)
     events: list[Mapping[str, Any]] = []
+    seen_event_ids: set[str] = set()
     for index, raw_event in enumerate(raw_events):
         event = _mapping(raw_event, f"events[{index}]")
         if event.get("snapshot_id") != snapshot_id:
@@ -703,8 +721,9 @@ def _parse_report(
         if target not in expected_set:
             raise GoEngineProtocolError(f"events[{index}] references a target outside the request scope")
         event_id = _text(event.get("event_id"), f"events[{index}].event_id", 128)
-        if any(previous.get("event_id") == event_id for previous in events):
+        if event_id in seen_event_ids:
             raise GoEngineProtocolError(f"events[{index}] duplicates an earlier event ID")
+        seen_event_ids.add(event_id)
         _text(event.get("event_type"), f"events[{index}].event_type", 80)
         _text(event.get("source"), f"events[{index}].source", 120)
         _text(event.get("method"), f"events[{index}].method", 120)
