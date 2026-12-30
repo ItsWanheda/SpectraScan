@@ -94,7 +94,7 @@ On narrow screens, use the Inventory control to open the entity drawer. Selectin
 The independent Phase D suite is `tests/test_topology_viewer.py`:
 
 ```bash
-python -m unittest tests.test_topology_viewer -v
+python -m unittest discover -s tests -p "test_topology_viewer.py" -v
 ```
 
 The Phase D GitHub Actions workflow runs only the Phase D viewer regression suite on Python 3.10–3.12 and Linux/Windows, compiles the viewer module, checks embedded JavaScript syntax, and runs Bandit. It does not use the Phase B or Phase C suites as the Phase D acceptance suite.
