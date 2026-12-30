@@ -563,7 +563,7 @@ def _valid_confidence(value: Any) -> bool:
     except OverflowError:
         return False
 
-def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> dict[str, Any]:
+def _normalize_payload(source: Any, *, include_temporal_twin: bool = True, include_security_relationship_graph: bool = True) -> dict[str, Any]:
     if isinstance(source, NetworkGraph):
         payload: Any = {"topology": source.to_dict()}
     elif hasattr(source, "to_dict") and callable(source.to_dict):
@@ -677,7 +677,7 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
     for item in normalized["history_snapshots"]:
         if not isinstance(item, Mapping) or not isinstance(item.get("topology"), Mapping):
             raise ValueError("each historical snapshot must contain a topology object")
-        snapshot = _normalize_payload({"topology": item["topology"]}, include_temporal_twin=False)["topology"]
+        snapshot = _normalize_payload({"topology": item["topology"]}, include_temporal_twin=False, include_security_relationship_graph=False)["topology"]
         if snapshot["snapshot_id"] in snapshot_ids:
             raise ValueError("historical snapshot IDs must be unique")
         snapshot_ids.add(snapshot["snapshot_id"])
@@ -693,12 +693,18 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
             raise ValueError("security_intelligence must be a report or object")
     if not isinstance(normalized["identity_records"], list) or len(normalized["identity_records"]) > 50000 or any(not isinstance(item, Mapping) for item in normalized["identity_records"]):
         raise ValueError("identity_records must be an array of at most 50000 objects")
-    normalized["security_relationship_graph"] = build_security_relationship_graph(
-        normalized["topology"], security_intelligence=normalized["security_intelligence"],
-        identity_records=normalized["identity_records"])
+    if not normalized["identity_records"] and isinstance(normalized["security_intelligence"], Mapping):
+        identity_rows = normalized["security_intelligence"].get("identities", [])
+        if not isinstance(identity_rows, list) or len(identity_rows) > 50000 or any(not isinstance(item, Mapping) for item in identity_rows):
+            raise ValueError("security intelligence identities must be an array of at most 50000 objects")
+        normalized["identity_records"] = identity_rows
     input_encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(input_encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
         raise ValueError("topology payload exceeds the 32 MiB viewer input limit")
+    if include_security_relationship_graph:
+        normalized["security_relationship_graph"] = build_security_relationship_graph(
+            normalized["topology"], security_intelligence=normalized["security_intelligence"],
+            identity_records=normalized["identity_records"])
     twin_snapshots = list(normalized_snapshots)
     if normalized["topology"]["snapshot_id"] not in snapshot_ids:
         twin_snapshots.append({"topology": normalized["topology"], "diff": normalized["active_snapshot_diff"]})
