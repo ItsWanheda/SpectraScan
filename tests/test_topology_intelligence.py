@@ -44,6 +44,8 @@ class NetworkIntelligenceTests(unittest.TestCase):
         self.assertTrue(expected.issubset(actual))
         self.assertEqual(report.device_fingerprints["192.0.2.67"]["device_type"], "unknown")
         self.assertEqual(report.device_fingerprints["192.0.2.67"]["confidence"], 0.0)
+        printer = next(node for node in report.graph.nodes if node.kind == "device" and node.attributes.get("device_type") == "printer")
+        self.assertIn("phase_c_fingerprint", printer.attributes)
     def test_vendor_and_service_combination_fingerprints(self):
         result = DiscoveryResult(observations=(
             DiscoveryObservation("192.0.2.11", "responsive", "tcp-connect", 0.98,
