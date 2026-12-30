@@ -289,6 +289,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 result = page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host")
                 self.assertEqual(result.count(), 1)
                 self.assertIn("Host", result.first.inner_text())
+                self.assertLessEqual(page.locator("#commandResults .command-result").count(), 47)
                 page.keyboard.press("Enter")
                 self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
                 self.assertIn("mobile-lab-host", page.locator("#detailsPane").inner_text())
