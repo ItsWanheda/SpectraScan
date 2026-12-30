@@ -142,22 +142,22 @@ func(s *Scanner)Discover(ctx context.Context,approval AuthorizationFile,requeste
 	snapshotID,err:=newSnapshotID(started);if err!=nil{return Report{},err}
 	report:=Report{Schema:"spectrascan-discovery/1.0",EngineVersion:buildinfo.Version,Status:"completed",SnapshotID:snapshotID,StartedAt:started,
 		Authorization:AuthorizationSummary{AuthorizedBy:approval.AuthorizedBy,Ticket:approval.Ticket,Purpose:approval.Purpose,ExpiresAt:approval.ExpiresAt.UTC(),ApprovedNetworks:append([]string(nil),approval.Networks...)},
-		RequestedScopes:scopes,Targets:make([]HostResult,0,len(targets)),Interfaces:[]InterfaceInfo{},Warnings:[]string{}}
+		RequestedScopes:scopes,Targets:make([]HostResult,len(targets)),Interfaces:[]InterfaceInfo{},Warnings:[]string{}}
 	rawInterfaces,interfaceErr:=s.interfaces.Collect()
 	if interfaceErr!=nil{report.Warnings=append(report.Warnings,"interface inventory unavailable: "+interfaceErr.Error())}else{report.Interfaces=FilterInterfacesByScope(rawInterfaces,scopes)}
 	bucket:=newTokenBucket(s.options.RatePerSecond,s.options.Burst);defer bucket.Close()
 	workerCount:=s.options.Workers;if workerCount>len(targets){workerCount=len(targets)}
 	queueSize:=s.options.QueueSize;if queueSize>len(targets){queueSize=len(targets)}
-	type discoveryJob struct{address,arpInterface string}
-	jobs:=make(chan discoveryJob,queueSize);results:=make(chan HostResult,len(targets))
+	type discoveryJob struct{index int;address,arpInterface string}
+	type discoveryResult struct{index int;host HostResult}
+	jobs:=make(chan discoveryJob,queueSize);results:=make(chan discoveryResult,len(targets))
 	var workers sync.WaitGroup
-	for i:=0;i<workerCount;i++{workers.Add(1);go func(){defer workers.Done();for job:=range jobs{if scanCtx.Err()!=nil{continue};results<-s.probeHost(scanCtx,job.address,job.arpInterface,bucket)}}()}
+	for i:=0;i<workerCount;i++{workers.Add(1);go func(){defer workers.Done();for job:=range jobs{if scanCtx.Err()!=nil{continue};results<-discoveryResult{index:job.index,host:s.probeHost(scanCtx,job.address,job.arpInterface,bucket)}}}()}
 dis:
-	for _,address:=range targets{arpInterface:="";if s.options.EnableARP{arpInterface=localInterfaceForTarget(address,report.Interfaces)};select{case<-scanCtx.Done():break dis;case jobs<-discoveryJob{address:address,arpInterface:arpInterface}:}}
+	for index,address:=range targets{arpInterface:="";if s.options.EnableARP{arpInterface=localInterfaceForTarget(address,report.Interfaces)};select{case<-scanCtx.Done():break dis;case jobs<-discoveryJob{index:index,address:address,arpInterface:arpInterface}:}}
 	close(jobs);workers.Wait();close(results)
-	byAddress:=make(map[string]HostResult)
-	for item:=range results{byAddress[item.Address]=item}
-	for _,address:=range targets{item,ok:=byAddress[address];if !ok{item=HostResult{Address:address,Status:"not_attempted",Methods:[]string{},TCPResponses:[]TCPResponse{},Services:[]ServiceObservation{},Evidence:[]contracts.EvidenceRecord{}}};report.Targets=append(report.Targets,item)}
+	for item:=range results{report.Targets[item.index]=item.host}
+	for index,address:=range targets{if report.Targets[index].Address==""{report.Targets[index]=HostResult{Address:address,Status:"not_attempted",Methods:[]string{},TCPResponses:[]TCPResponse{},Services:[]ServiceObservation{},Evidence:[]contracts.EvidenceRecord{}}}}
 	arpUnavailable:=false
 	for _,item:=range report.Targets{if contains(item.Methods,"arp_unavailable"){arpUnavailable=true;break}}
 	if arpUnavailable{report.Warnings=append(report.Warnings,"active ARP was unavailable for one or more local targets; check arping installation and interface permissions")}
@@ -171,15 +171,7 @@ dis:
 			}
 		}
 	}
-	if s.options.EnableReverseDNS&&scanCtx.Err()==nil{
-		for i:=range report.Targets{item:=&report.Targets[i];if item.Status!="responsive"&&item.Status!="neighbor_cache_only"{continue}
-			lookupCtx,lookupCancel:=context.WithTimeout(scanCtx,s.options.Timeout);names,lookupErr:=s.resolver.LookupAddr(lookupCtx,item.Address);lookupCancel()
-			if lookupErr!=nil||len(names)==0{continue};sort.Strings(names);hostname:=strings.TrimSuffix(strings.TrimSpace(names[0]),".")
-			if hostname==""||len(hostname)>253||strings.ContainsAny(hostname,"\r\n\x00"){continue}
-			item.Hostname=hostname;item.Evidence=append(item.Evidence,contracts.EvidenceRecord{Source:"system_dns_resolver",Method:"reverse_dns_ptr",ObservedAt:s.clock().UTC().Format(time.RFC3339Nano),Details:map[string]any{"hostname":hostname,"authoritative_asset_identity":false}})
-			item.Methods=appendUnique(item.Methods,"reverse_dns_ptr")
-		}
-	}
+	if s.options.EnableReverseDNS&&scanCtx.Err()==nil{s.enrichReverseDNS(scanCtx,report.Targets)}
 	if err:=scanCtx.Err();err!=nil{report.Status="partial"}
 	report.CompletedAt=s.clock().UTC()
  for i:=range report.Targets {
@@ -191,6 +183,44 @@ dis:
  report.Topology=buildTopology(report)
 	if err:=scanCtx.Err();err!=nil{return report,err}
 	return report,nil
+}
+
+func (s *Scanner) enrichReverseDNS(ctx context.Context, targets []HostResult) {
+	workerCount:=s.options.Workers
+	if workerCount>len(targets){workerCount=len(targets)}
+	if workerCount<1{return}
+	jobs:=make(chan int)
+	var workers sync.WaitGroup
+	for i:=0;i<workerCount;i++{
+		workers.Add(1)
+		go func(){
+			defer workers.Done()
+			for index:=range jobs{
+				if ctx.Err()!=nil{continue}
+				item:=&targets[index]
+				if item.Status!="responsive"&&item.Status!="neighbor_cache_only"{continue}
+				lookupCtx,lookupCancel:=context.WithTimeout(ctx,s.options.Timeout)
+				names,lookupErr:=s.resolver.LookupAddr(lookupCtx,item.Address)
+				lookupCancel()
+				if lookupErr!=nil||len(names)==0{continue}
+				name:=names[0]
+				for _,candidate:=range names[1:]{if candidate<name{name=candidate}}
+				hostname:=strings.TrimSuffix(strings.TrimSpace(name),".")
+				if hostname==""||len(hostname)>253||strings.ContainsAny(hostname,"\\r\\n\\x00"){continue}
+				item.Hostname=hostname
+				item.Evidence=append(item.Evidence,contracts.EvidenceRecord{Source:"system_dns_resolver",Method:"reverse_dns_ptr",ObservedAt:s.clock().UTC().Format(time.RFC3339Nano),Details:map[string]any{"hostname":hostname,"authoritative_asset_identity":false}})
+				item.Methods=appendUnique(item.Methods,"reverse_dns_ptr")
+			}
+		}()
+	}
+dispatch:
+	for index:=range targets{
+		status:=targets[index].Status
+		if status!="responsive"&&status!="neighbor_cache_only"{continue}
+		select{case<-ctx.Done():break dispatch;case jobs<-index:}
+	}
+	close(jobs)
+	workers.Wait()
 }
 
 func(s *Scanner)probeHost(ctx context.Context,address,arpInterface string,bucket *tokenBucket)HostResult{
