@@ -420,9 +420,33 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     self.assertTrue(page.locator("#sceneWebGL").is_visible())
                     self.assertGreater(status["nodes"], 0)
                     self.assertGreater(status["edges"], 0)
-                    self.assertGreater(status["drawCalls"], 0)
+                    self.assertGreater(status["drawCalls"], 0)\n                    self.assertGreater(status["devices"], 0)\n                    self.assertGreater(sum(status["models"].values()), 0)\n                    self.assertIn("phone", status["models"])\n                    self.assertEqual(sum(status["lod"].values()), status["devices"])
                 page.evaluate("window.dispatchEvent(new Event('pagehide'))")
                 self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getRendererStatus().state"), "disposed")
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k19_device_model_evidence_and_lod_diagnostics(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader",
+                                              "--enable-webgl", "--ignore-gpu-blocklist"])
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#topologyToggle").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state !== 'initializing'")
+                status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                self.assertIn(status["state"], ("ready", "fallback"))
+                if status["state"] == "ready":
+                    self.assertIn("phone", status["models"])
+                    self.assertEqual(sum(status["models"].values()), status["devices"])
+                    self.assertEqual(sum(status["lod"].values()), status["devices"])
+                    self.assertGreater(status["devices"], 0)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
