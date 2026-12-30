@@ -72,6 +72,10 @@ class PhaseJTests(unittest.TestCase):
         self.assertEqual(report.audit[1]["service_probes"],0)
         self.assertIn("authorization",report.to_json())
 
+    def test_configured_firewall_rules_are_analyzed(self):
+        report=build_validation_report(scope(),[],firewall_rules=[{"id":"allow-anywhere","action":"allow"}])
+        self.assertTrue(any(x.get("source")=="configured_rule_analysis" for x in report.firewall))
+
     def test_probe_budgets_and_ports(self):
         with self.assertRaises(ValueError): validate_services(["127.0.0.1"],[0],scope())
         with self.assertRaises(ValueError): validate_services([f"host{i}.example" for i in range(257)],[80],scope())
