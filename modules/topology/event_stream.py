@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import queue
+from collections import deque
 import secrets
 import threading
 import time
@@ -18,6 +19,7 @@ class DiscoveryEventHub:
         self.queue_size = queue_size
         self._lock = threading.Lock()
         self._subscribers: set[queue.Queue[tuple[str, dict[str, Any]]]] = set()
+        self._history: deque[tuple[str, dict[str, Any]]] = deque(maxlen=queue_size)
         self._closed = False
 
     def subscribe(self) -> queue.Queue[tuple[str, dict[str, Any]]]:
@@ -26,6 +28,11 @@ class DiscoveryEventHub:
             if self._closed:
                 raise RuntimeError("event hub is closed")
             self._subscribers.add(channel)
+            for event in self._history:
+                try:
+                    channel.put_nowait(event)
+                except queue.Full:
+                    break
         return channel
 
     def unsubscribe(self, channel: queue.Queue) -> None:
@@ -39,6 +46,7 @@ class DiscoveryEventHub:
             raise ValueError("event data must be an object")
         payload = json.loads(json.dumps(dict(data), allow_nan=False, separators=(",", ":")))
         with self._lock:
+            self._history.append((event, payload))
             subscribers = tuple(self._subscribers)
         for channel in subscribers:
             try:
