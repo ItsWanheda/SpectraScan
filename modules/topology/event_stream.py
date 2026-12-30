@@ -109,6 +109,7 @@ class DiscoveryEventServer:
                     self.wfile.write(b": SpectraScan discovery stream\\n\\n")
                     self.wfile.flush()
                     while True:
+                        event = None
                         try:
                             event, data = channel.get(timeout=15)
                             body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
