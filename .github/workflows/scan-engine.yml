@@ -76,7 +76,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       PYTHONPATH: .
-      SPECTRASCAN_GO_ENGINE: ${{ github.workspace }}/engine/go/spectrascan-engine${{ runner.os == 'Windows' && '.exe' || '' }}
+      SPECTRASCAN_GO_ENGINE: ${{ format('{0}/engine/go/spectrascan-engine{1}', github.workspace, runner.os == 'Windows' && '.exe' || '') }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,11 +100,11 @@ jobs:
       - name: Verify locked dependencies
         run: uv sync --locked --group dev
       - name: Build Go engine for bridge integration (Unix)
-        if: runner.os != 'Windows'
+        if: ${{ runner.os != 'Windows' }}
         working-directory: engine/go
         run: go build -o spectrascan-engine ./cmd/spectrascan-engine
       - name: Build Go engine for bridge integration (Windows)
-        if: runner.os == 'Windows'
+        if: ${{ runner.os == 'Windows' }}
         working-directory: engine/go
         run: go build -o spectrascan-engine.exe ./cmd/spectrascan-engine
       - name: Verify Go engine executable
