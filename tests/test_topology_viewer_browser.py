@@ -876,6 +876,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
                     page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    if width <= 820:
+                        page.locator("#inspectorToggle").click()
                     page.locator("[data-tab='history']").click()
                     page.wait_for_selector("#historyComparisonResults")
                     dimensions = page.locator("#historyPane").evaluate(
