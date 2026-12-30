@@ -1,0 +1,128 @@
+// Package exposure builds a deterministic, evidence-preserving attack-surface
+// projection from a completed Go discovery report and optional vulnerability feed.
+package exposure
+
+import (
+ "crypto/sha256"
+ "encoding/hex"
+ "fmt"
+ "net/netip"
+ "regexp"
+ "sort"
+ "strings"
+
+ "github.com/itswanheda/spectrascan/engine/go/internal/discovery"
+)
+
+const SchemaVersion = "spectrascan-go-exposure/1.0"
+const MaxVulnerabilities = 100000
+const MaxFindings = 100000
+var cvePattern = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,}$`)
+
+type Vulnerability struct {
+ CVE string `json:"cve"`
+ Product string `json:"product"`
+ Version string `json:"version"`
+ Severity string `json:"severity"`
+ Source string `json:"source"`
+}
+type Feed struct { Version string `json:"version"`; Vulnerabilities []Vulnerability `json:"vulnerabilities"` }
+type Evidence struct { Source string `json:"source"`; Method string `json:"method"`; ObservedAt string `json:"observed_at,omitempty"`; Details map[string]any `json:"details"` }
+type Finding struct {
+ ID string `json:"id"`
+ Code string `json:"code"`
+ Classification string `json:"classification"`
+ Confidence float64 `json:"confidence"`
+ Target string `json:"target"`
+ Port uint16 `json:"port,omitempty"`
+ Service string `json:"service,omitempty"`
+ CVE string `json:"cve,omitempty"`
+ Severity string `json:"severity,omitempty"`
+ ExposureStatus string `json:"exposure_status,omitempty"`
+ Summary string `json:"summary"`
+ Evidence []Evidence `json:"evidence"`
+}
+type Asset struct {
+ Address string `json:"address"`
+ Hostname string `json:"hostname,omitempty"`
+ DeviceType string `json:"device_type"`
+ OSFamily string `json:"os_family"`
+ Classification string `json:"classification"`
+ ConfirmedServices int `json:"confirmed_services"`
+ UnexpectedServices int `json:"unexpected_services"`
+}
+type Report struct {
+ Schema string `json:"schema"`
+ SnapshotID string `json:"snapshot_id"`
+ Status string `json:"status"`
+ Assets []Asset `json:"assets"`
+ Findings []Finding `json:"findings"`
+ Summary Summary `json:"summary"`
+ Metadata Metadata `json:"metadata"`
+}
+type Summary struct { Assets int `json:"assets"`; ConfirmedServices int `json:"confirmed_services"`; UnexpectedServices int `json:"unexpected_services"`; TLSConfigurationFindings int `json:"tls_configuration_findings"`; VulnerabilityLeads int `json:"vulnerability_leads"`; UnmatchedVulnerabilities int `json:"unmatched_vulnerabilities"` }
+type Metadata struct { Engine string `json:"engine"`; Correlation string `json:"correlation"`; Limitations []string `json:"limitations"` }
+
+// Analyze never performs network I/O. It does not infer reachability from topology,
+// port numbers, host status, or a vulnerability feed. Service findings require an
+// explicit confirmed protocol fingerprint from the collector.
+func Analyze(report discovery.Report, feed Feed) (Report,error) {
+ if report.Schema!="spectrascan-discovery/1.0" || strings.TrimSpace(report.SnapshotID)=="" { return Report{},fmt.Errorf("a versioned SpectraScan discovery report is required") }
+ if report.Status!="completed" && report.Status!="partial" { return Report{},fmt.Errorf("unsupported discovery status %q",report.Status) }
+ if feed.Version!="" && feed.Version!="1.0" { return Report{},fmt.Errorf("unsupported vulnerability feed version %q",feed.Version) }
+ if len(feed.Vulnerabilities)>MaxVulnerabilities { return Report{},fmt.Errorf("vulnerability feed exceeds %d records",MaxVulnerabilities) }
+ out:=Report{Schema:SchemaVersion,SnapshotID:report.SnapshotID,Status:report.Status,Assets:[]Asset{},Findings:[]Finding{},Metadata:Metadata{Engine:"spectrascan-go-engine",Correlation:"exact product and version string match against confirmed service fingerprints only",Limitations:[]string{"Vulnerability matches are unverified leads, not confirmed vulnerabilities.","A confirmed service proves a protocol response from the authorized validation runner, not global internet exposure.","No exploit, credential test, packet capture, or remediation is performed.","Missing or ambiguous product/version evidence is not guessed."}}}
+ feedRows:=make([]Vulnerability,0,len(feed.Vulnerabilities))
+ for i,v:=range feed.Vulnerabilities {
+  v.CVE=strings.ToUpper(strings.TrimSpace(v.CVE));v.Product=strings.TrimSpace(v.Product);v.Version=strings.TrimSpace(v.Version);v.Severity=strings.ToLower(strings.TrimSpace(v.Severity));v.Source=strings.TrimSpace(v.Source)
+  if !cvePattern.MatchString(v.CVE)||v.Product==""||len(v.Product)>200||v.Version==""||len(v.Version)>100||v.Source==""||len(v.Source)>300 { return Report{},fmt.Errorf("vulnerability record %d has invalid CVE, product, version, or source",i) }
+  switch v.Severity {case "critical","high","medium","low","unknown":default:return Report{},fmt.Errorf("vulnerability %s has unsupported severity",v.CVE)}
+  feedRows=append(feedRows,v)
+ }
+ sort.Slice(feedRows,func(i,j int)bool{a,b:=feedRows[i],feedRows[j];if a.CVE!=b.CVE{return a.CVE<b.CVE};if a.Product!=b.Product{return a.Product<b.Product};return a.Version<b.Version})
+ matched:=map[string]bool{}
+ for _,host:=range report.Targets {
+  if _,err:=netip.ParseAddr(host.Address);err!=nil { continue }
+  asset:=Asset{Address:host.Address,Hostname:host.Hostname,DeviceType:host.DeviceProfile.DeviceType,OSFamily:host.DeviceProfile.OSFamily,Classification:"observed",ConfirmedServices:0,UnexpectedServices:0}
+  for _,svc:=range host.Services {
+   if !svc.Confirmed { continue }
+   asset.ConfirmedServices++;out.Summary.ConfirmedServices++
+   evidence:=[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"address":host.Address,"port":svc.Port,"service":svc.Service,"fingerprint":svc.Fingerprint,"confidence":svc.Confidence}}}
+   status:=svc.ExposureStatus;if status!="expected"&&status!="unexpected" {status="not_evaluated"}
+   code:="confirmed_service";summary:="Confirmed service response observed from the authorized validation runner."
+   if status=="unexpected" {code="unexpected_service_exposure";summary="Confirmed service is absent from the supplied exact endpoint baseline.";asset.UnexpectedServices++;out.Summary.UnexpectedServices++}
+   out.Findings=append(out.Findings,newFinding(code,host.Address,svc.Port,svc.Service,"","",status,summary,evidence))
+   if svc.TLS!=nil {
+    for _,tlsFinding:=range svc.TLS.Findings {
+     if strings.TrimSpace(tlsFinding)=="" {continue}
+     out.Findings=append(out.Findings,newFinding("tls_configuration_observation",host.Address,svc.Port,svc.Service,"","",status,"TLS configuration observation: "+tlsFinding,[]Evidence{{Source:"spectrascan_go_discovery",Method:"tls_handshake",Details:map[string]any{"version":svc.TLS.Version,"cipher_suite":svc.TLS.CipherSuite,"chain_verified":svc.TLS.ChainVerified,"finding":tlsFinding}}}))
+     out.Summary.TLSConfigurationFindings++
+    }
+   }
+   haystack:=strings.ToLower(svc.Service+" "+svc.Fingerprint)
+   for _,v:=range feedRows {
+    if !containsExact(haystack,strings.ToLower(v.Product))||!containsExact(haystack,strings.ToLower(v.Version)){continue}
+    matched[v.CVE]=true
+    out.Findings=append(out.Findings,newFinding("suspected_version_correlation",host.Address,svc.Port,svc.Service,v.CVE,v.Severity,status,"Service fingerprint text exactly contains the supplied product and version; applicability is unverified.",[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"fingerprint":svc.Fingerprint,"port":svc.Port}},{Source:v.Source,Method:"exact_product_version_feed_match",Details:map[string]any{"cve":v.CVE,"product":v.Product,"version":v.Version,"severity":v.Severity}}}))
+    out.Summary.VulnerabilityLeads++
+   }
+  }
+  out.Assets=append(out.Assets,asset)
+ }
+ for _,v:=range feedRows {if !matched[v.CVE]{out.Summary.UnmatchedVulnerabilities++}}
+ if len(out.Findings)>MaxFindings{return Report{},fmt.Errorf("exposure findings exceed %d",MaxFindings)}
+ sort.Slice(out.Assets,func(i,j int)bool{return out.Assets[i].Address<out.Assets[j].Address})
+ sort.Slice(out.Findings,func(i,j int)bool{a,b:=out.Findings[i],out.Findings[j];if a.Target!=b.Target{return a.Target<b.Target};if a.Port!=b.Port{return a.Port<b.Port};if a.Code!=b.Code{return a.Code<b.Code};return a.ID<b.ID})
+ out.Summary.Assets=len(out.Assets)
+ return out,nil
+}
+func containsExact(haystack,needle string)bool {
+ if needle=="" {return false};start:=0
+ for {i:=strings.Index(haystack[start:],needle);if i<0{return false};i+=start;left:=i==0||!isWord(haystack[i-1]);end:=i+len(needle);right:=end==len(haystack)||!isWord(haystack[end]);if left&&right{return true};start=i+1;if start>=len(haystack){return false}}
+}
+func isWord(c byte)bool{return c>='a'&&c<='z'||c>='0'&&c<='9'||c=='_'||c=='.'||c=='-'}
+func newFinding(code,target string,port uint16,service,cve,severity,status,summary string,evidence []Evidence)Finding {
+ material:=fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s",code,target,port,service,cve);sum:=sha256.Sum256([]byte(material))
+ confidence:=1.0;classification:="observed";if code=="suspected_version_correlation"{confidence=.65;classification="inferred"}
+ return Finding{ID:"exposure:"+hex.EncodeToString(sum[:])[:24],Code:code,Classification:classification,Confidence:confidence,Target:target,Port:port,Service:service,CVE:cve,Severity:severity,ExposureStatus:status,Summary:summary,Evidence:evidence}
+}

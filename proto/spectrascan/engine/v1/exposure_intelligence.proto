@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package spectrascan.engine.v1;
+option go_package = "github.com/itswanheda/spectrascan/engine/go/gen/spectrascan/engine/v1;enginev1";
+
+// Offline K6 exposure projection. Suspected vulnerability correlation is never
+// represented as a confirmed vulnerability.
+message ExposureIntelligenceReport {
+  string schema = 1;
+  string snapshot_id = 2;
+  string status = 3;
+  repeated ExposureAsset assets = 4;
+  repeated ExposureFinding findings = 5;
+  ExposureSummary summary = 6;
+}
+message ExposureAsset {
+  string address = 1;
+  string hostname = 2;
+  string device_type = 3;
+  string os_family = 4;
+  string classification = 5;
+  uint32 confirmed_services = 6;
+  uint32 unexpected_services = 7;
+}
+message ExposureFinding {
+  string id = 1;
+  string code = 2;
+  string classification = 3;
+  double confidence = 4;
+  string target = 5;
+  uint32 port = 6;
+  string service = 7;
+  string cve = 8;
+  string severity = 9;
+  string exposure_status = 10;
+  string summary = 11;
+  repeated ExposureEvidence evidence = 12;
+}
+message ExposureEvidence {
+  string source = 1;
+  string method = 2;
+  string observed_at = 3;
+  string details_json = 4;
+}
+message ExposureSummary {
+  uint32 assets = 1;
+  uint32 confirmed_services = 2;
+  uint32 unexpected_services = 3;
+  uint32 tls_configuration_findings = 4;
+  uint32 vulnerability_leads = 5;
+  uint32 unmatched_vulnerabilities = 6;
+}

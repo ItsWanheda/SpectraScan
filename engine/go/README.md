@@ -16,18 +16,15 @@ go run ./cmd/spectrascan-engine --check-config
 
 K1 provides validated configuration, component lifecycle management, bounded work admission, health aggregation, structured logging, and evidence-contract validation.
 
-K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic. K5 normalizes actual collector evidence into a bounded event timeline and optional JSONL output:
+K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic. K5 normalizes actual collector evidence into a bounded event timeline and optional JSONL output. K6 adds offline attack-surface and exposure correlation:
 
 ```sh
-go run ./cmd/spectrascan-engine discover \
-  --authorization ./approved-scope.json \
-  --scope 192.0.2.0/29 \
-  --tcp-ports 22,80,443,8443 \
-  --service-policy ./expected-services.json \
-  --output ./reports/active-validation.json
+go run ./cmd/spectrascan-engine exposure --input ./reports/discovery.json \
+  --vulnerability-feed ./reports/vulnerabilities.json \
+  --output ./reports/exposure.json
 ```
 
-Read `docs/go-engine-k2.md`, `docs/go-engine-k3.md`, and `docs/go-engine-k5.md` before running discovery. Add `--events-output ./reports/events.jsonl` to write an evidence-backed timeline for downstream Python ingestion. K5 does not perform packet capture or invent traffic metrics. Every run requires an explicit authorization file and a requested scope contained in that record. The collector caps expansion at 4,096 targets, applies global rate limits, and retains partial results. A timeout is never proof that a host is offline. K3 identifies a service only after a confirmed TCP connection and protocol response or TLS handshake. An optional exact-IP/port baseline is required to classify unexpected exposure; without one, exposure is `not_evaluated`.
+Read `docs/go-engine-k2.md`, `docs/go-engine-k3.md`, `docs/go-engine-k5.md`, and `docs/go-engine-k6.md` before using discovery or exposure analysis. K6 never performs network probes. It emits confirmed service/TLS observations and suspected product/version vulnerability leads; it does not confirm CVE applicability. Python remains authoritative for graph-wide correlation, threat intelligence, persistence, history, suppression, reporting and workbench integration. The collector requires an explicit authorization file and a requested scope contained in that record. It caps expansion at 4,096 targets, applies global rate limits, and retains partial results.
 
 ## K1 configuration
 
@@ -43,14 +40,14 @@ The K2/K3 discovery command applies a stricter 256-worker and 4,096-queued-job c
 
 ## Package boundaries
 
-- cmd/spectrascan-engine: diagnostics and discovery command
+- cmd/spectrascan-engine: diagnostics, authorized discovery and offline exposure analysis
 - internal/config: validated process configuration
 - internal/engine: component lifecycle and rollback
 - internal/health: deterministic health aggregation
 - internal/limits: bounded active work and waiting queue
 - internal/contracts: evidence classification and provenance
-- internal/observability: structured JSON logging
-- internal/discovery: authorization, scope expansion, probes, interfaces, neighbor cache, OUI lookup, service fingerprints, TLS inspection, service policy, worker execution, and topology projection
+- internal/discovery: authorization, scope expansion, probes, interfaces, neighbor cache, OUI lookup, service fingerprints, TLS inspection, service policy, worker execution, topology projection and event normalization
+- internal/exposure: deterministic attack-surface projection and conservative vulnerability correlation
 - internal/buildinfo: engine build identity
 
-Go does not replace existing Python modules. K3 does not perform vulnerability validation, traffic capture, graph analytics, gRPC integration, or remediation; those are later phases.
+Go does not replace existing Python modules. K6 output is a versioned interchange artifact for a future validated Python adapter; it is not a second authoritative security-intelligence pipeline.
