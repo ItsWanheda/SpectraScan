@@ -180,6 +180,24 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:1050px){.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.dashboard-pane{padding:14px 10px}.dashboard-head{display:block}.dashboard-actions{margin-top:12px}.dashboard-grid{gap:8px}.dashboard-card{padding:12px}.dashboard-health{grid-template-columns:minmax(0,1fr)}.dashboard-row{display:block}.dashboard-row time{display:block;margin-top:5px}}
 
+
+/* K17 — global search and command palette. */
+.command-dialog{width:min(720px,calc(100vw - 28px));max-width:none;max-height:min(760px,calc(100dvh - 36px));padding:0;border:1px solid var(--ss-color-border-strong);border-radius:14px;background:var(--ss-color-surface-overlay);color:var(--ss-color-text);box-shadow:0 28px 90px #000b}
+.command-dialog::backdrop{background:rgba(2,7,13,.72);backdrop-filter:blur(5px)}
+.command-shell{display:flex;flex-direction:column;max-height:min(760px,calc(100dvh - 36px));padding:16px}
+.command-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.command-heading h2{margin:3px 0 0;font-size:18px}
+.command-shell>input{width:100%;padding:13px 14px;border:1px solid var(--ss-color-border-strong);border-radius:9px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);font-size:14px}
+.command-status{min-height:30px;padding:9px 3px 5px;color:var(--ss-color-text-muted);font-size:11px}
+.command-results{display:flex;flex-direction:column;gap:4px;overflow:auto;min-height:0;max-height:min(500px,55dvh)}
+.command-result{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;width:100%;padding:10px 12px;text-align:left;background:transparent;border-color:transparent}
+.command-result strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.command-result span{grid-column:1;color:var(--ss-color-text-muted);font-size:10px;overflow-wrap:anywhere}
+.command-result small{grid-column:2;grid-row:1/3;align-self:center;color:var(--ss-color-text-subtle);font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.command-result[aria-selected="true"],.command-result:hover{background:var(--ss-color-surface-raised);border-color:var(--ss-color-border-strong)}
+.command-footer{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding-top:12px;margin-top:8px;border-top:1px solid var(--ss-color-border);color:var(--ss-color-text-muted);font-size:10px}
+.command-footer kbd{font:inherit;color:var(--ss-color-text);border:1px solid var(--ss-color-border-strong);border-radius:4px;padding:2px 5px}
+@media(max-width:560px){.command-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 20px)}.command-shell{padding:11px}.command-footer{justify-content:center;gap:8px}}
 </style>
 </head>
 <body>
@@ -188,8 +206,9 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
+<dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
 <div class="layout">
 <div class="layout-scrim" id="layoutScrim" hidden></div>
 <aside class="left" id="left" aria-label="Network inventory">
