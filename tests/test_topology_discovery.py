@@ -100,7 +100,7 @@ class NetworkDiscoveryTests(unittest.TestCase):
 
     def test_inferred_device_classification_does_not_claim_observation(self):
         evidence = ObservationEvidence("fixture", "hostname banner")
-        result = __import__("modules.topology.discovery", fromlist=["DiscoveryResult"]).DiscoveryResult(
+        result = DiscoveryResult(
             observations=(DiscoveryObservation("192.0.2.40", "responsive", "banner", 0.8,
                                                hostname="lab-printer", evidence=(evidence,)),)
         )
