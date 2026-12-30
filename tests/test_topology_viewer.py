@@ -1,4 +1,6 @@
 """Phase D fixtures for the offline 3D topology investigation workbench."""
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -7,8 +9,10 @@ from pathlib import Path
 
 from modules.topology.models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
 from modules.topology.viewer import (
-    MAX_VIEWER_EDGES, MAX_VIEWER_NODES, render_topology_html, write_topology_html,
+    MAX_VIEWER_EDGES, MAX_VIEWER_NODES, main, render_topology_html, write_topology_html,
 )
+from modules.topology.discovery import DiscoveryResult
+from modules.topology.intelligence import ServiceObservation, analyze_network
 
 
 class TopologyViewerTests(unittest.TestCase):
@@ -35,6 +39,28 @@ class TopologyViewerTests(unittest.TestCase):
         self.assertIn("phase-d-fixture", html)
         self.assertNotIn("<script src=", html)
         self.assertNotIn("<link rel=\"stylesheet\"", html)
+
+    def test_renders_real_phase_c_intelligence_report(self):
+        report = analyze_network(
+            DiscoveryResult(),
+            snapshot_id="phase-d-phase-c-integration",
+            services=(ServiceObservation("192.0.2.30", 23),),
+        )
+        html = render_topology_html(report)
+        self.assertIn("cleartext_remote_access", html)
+        self.assertIn("Telnet", html)
+        self.assertIn("network-reachable", html)
+
+    def test_cli_generates_viewer_from_topology_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "report.json"
+            target = Path(directory) / "workbench.html"
+            source.write_text(json.dumps(self.graph().to_dict()), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = main([str(source), "--output", str(target)])
+            self.assertEqual(result, 0)
+            self.assertTrue(target.is_file())
+            self.assertIn("phase-d-fixture", target.read_text(encoding="utf-8"))
 
     def test_embeds_phase_c_findings_and_services(self):
         payload = {
