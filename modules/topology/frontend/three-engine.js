@@ -111,7 +111,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    }
   }
   for(const [key,batch] of relationshipBatches)if(!retained.has(key)){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}relationshipBatches.delete(key);}
-  root.rotation.set(rotationX,rotationY,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale;camera.position.set(px,py,12/Math.max(.35,zoom));camera.lookAt(px,py,0);
+  root.rotation.set(0,0,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale,distance=12/Math.max(.35,zoom),pitch=rotationX,yaw=-rotationY;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*distance,py+Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance);camera.up.set(0,1,0);camera.lookAt(px,py,0);
   renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=groupedEdges.size?Array.from(groupedEdges.values()).reduce((sum,group)=>sum+group.edges.length,0):0;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;state.relationshipCategories=categoryCounts;state.directedEdges=directedEdges;state.relationshipDrawCalls=relationshipBatches.size;
  }
  function dispose(){if(disposed)return;disposed=true;clearBatches();clearRelationshipBatches();if(nodeGeometry)nodeGeometry.dispose();arrowGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
