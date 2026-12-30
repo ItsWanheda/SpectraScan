@@ -32,7 +32,7 @@ def authorization(*, networks=None, targets=None):
         "authorized_by": "SpectraScan integration test",
         "ticket": "TEST-K10-01",
         "purpose": "Loopback-only bridge integration fixture",
-        expires_at": "2035-01-01T00:00:00Z",
+        "expires_at": "2035-01-01T00:00:00Z",
         "networks": list(networks or ["192.0.2.1/32"]),
         "targets": list(targets or []),
     }
