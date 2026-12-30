@@ -132,6 +132,8 @@ class TopologyCliTests(unittest.TestCase):
             ):
                 self.assertEqual(_discover(args), 0)
             payload = json.loads(output.read_text(encoding="utf-8"))
+            from modules.topology.history import SnapshotStore
+            archived = SnapshotStore(Path(directory) / "history").load("go-cli-snapshot")
         self.assertEqual(captured["scope"], ("192.0.2.7/32",))
         self.assertEqual(captured["ticket"], "GO-CLI-1")
         self.assertEqual(captured["config"].ports, (443,))
@@ -139,8 +141,6 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(payload["discovery_status"]["snapshot_id"], "go-cli-snapshot")
         self.assertTrue(any(node["kind"] == "host" for node in payload["nodes"]))
         self.assertIn("discovery_report", payload)
-        from modules.topology.history import SnapshotStore
-        archived = SnapshotStore(Path(directory) / "history").load("go-cli-snapshot")
         self.assertEqual(archived.snapshot_id, "go-cli-snapshot")
         self.assertTrue(any(node.kind == "host" for node in archived.nodes))
 
