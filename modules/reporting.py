@@ -8,6 +8,7 @@ import io
 import ipaddress
 import json
 import os
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,7 +48,14 @@ def validate_output_destination(output_path: Any, report_format: Optional[str] =
         raise ValueError("output directory must already exist")
     if not parent.is_dir():
         raise ValueError("output directory must identify a directory")
-    if any(part.is_symlink() for part in (parent, *parent.parents) if part.exists()):
+    # macOS exposes its temporary-directory tree through the OS-managed /var -> /private/var alias.
+    # Permit that single system alias while continuing to reject caller-controlled symlink traversal.
+    if any(
+        part.is_symlink()
+        and not (sys.platform == "darwin" and part == Path("/var"))
+        for part in (parent, *parent.parents)
+        if part.exists()
+    ):
         raise ValueError("output directory path must not traverse symbolic links")
     if not os.access(parent, os.W_OK):
         raise ValueError("output directory is not writable")
