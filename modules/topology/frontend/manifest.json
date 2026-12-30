@@ -58,12 +58,18 @@
       ]
     },
     {
+      "id": "relationship-visualization",
+      "path": "relationship-visualization.js",
+      "depends_on": []
+    },
+    {
       "id": "three-engine",
       "path": "three-engine.js",
       "depends_on": [
         "three-vendor",
         "bootstrap",
-        "device-models"
+        "device-models",
+        "relationship-visualization"
       ]
     },
     {
