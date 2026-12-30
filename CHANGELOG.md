@@ -1,6 +1,6 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** Phase A foundation only. This is an in-progress development branch, not a release. The 2.6.0 snapshot and its report schema remain unchanged.
+> **Status:** Phase A foundation and Phase B discovery primitives implemented on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. CI verification is still required.
 
 ### Added — Phase A
 - Add a separately versioned network-topology schema, `spectrascan-network-topology` 1.0.0.
@@ -10,11 +10,20 @@
 - Validate graph references, duplicate identifiers, confidence bounds, and JSON-compatible metadata.
 - Add topology-model regression tests and data-model documentation.
 
+### Added — Phase B
+- Add IPv4/IPv6 address validation, A/AAAA resolution, interface-address normalization, and deterministic subnet derivation.
+- Add interface collection through optional psutil or the existing Scapy dependency, with a standard-library fallback.
+- Parse Linux IPv4 and IPv6 default routes to identify gateways and associated interfaces.
+- Add explicit, bounded CIDR/IP scope normalization; discovery does not silently widen scope.
+- Add conservative device classification with explicit reasons and confidence; unknown remains the default.
+- Add evidence-preserving discovery observations and canonical graph conversion, including inferred classification edges.
+- Add independent IPv4/IPv6 route fixtures, resolver fixtures, validation tests, and topology regression tests.
+- Document provider boundaries and platform limitations.
+
 ### Not yet implemented
-- Network discovery and device classification.
-- Topology correlation and inference.
-- 3D scene generation, interactive viewer, and 3D exports.
-- Historical topology comparison and reporting integration.
+- Windows and BSD/macOS gateway providers.
+- Active host discovery orchestration and service-level topology correlation.
+- Topology inference, historical comparison, 3D scene generation, interactive viewer, and 3D exports.
 
 ---
 
