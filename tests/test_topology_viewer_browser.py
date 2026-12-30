@@ -16,7 +16,7 @@ def _html():
                        0.99, "192.0.2.20", (evidence,), {"address": "192.0.2.20", "hostname": "mobile-lab-host"})
     peer = NetworkNode(stable_entity_id("host", "192.0.2.21"), "host", "peer-lab-host",
                        "observed", 0.98, "192.0.2.21", (evidence,),
-                       {"address": "192.0.2.21", "hostname": "peer-lab-host", "vlan": 20})
+                       {"address": "192.0.2.21", "hostname": "peer-lab-host", "vlan": 20, "device_type": "server"})
     edge = NetworkEdge(stable_entity_id("link", "192.0.2.20-peer"), node.id, peer.id,
                        "communicates_with", "observed", 0.9, (evidence,), {"vlan": 20})
     graph = NetworkGraph("browser-layout-current", (node, peer), (edge,), {})
@@ -423,7 +423,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     self.assertGreater(status["drawCalls"], 0)
                     self.assertGreater(status["devices"], 0)
                     self.assertGreater(sum(status["models"].values()), 0)
-                    self.assertIn("phone", status["models"])
+                    self.assertIn("phone", status["models"])\n                    self.assertIn("server", status["models"])\n                    self.assertGreater(status["modelEvidence"]["explicit"], 0)\n                    self.assertGreater(status["modelEvidence"]["heuristic"], 0)
                     self.assertEqual(sum(status["lod"].values()), status["devices"])
                 page.evaluate("window.dispatchEvent(new Event('pagehide'))")
                 self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getRendererStatus().state"), "disposed")
