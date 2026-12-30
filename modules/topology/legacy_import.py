@@ -7,7 +7,8 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any, Iterable
 
-from .models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id\nfrom .device_fingerprints import classify_device_fingerprint
+from .models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
+from .device_fingerprints import classify_device_fingerprint
 
 
 def _records(value: Any) -> list[Any]:
