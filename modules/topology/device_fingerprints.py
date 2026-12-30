@@ -114,10 +114,12 @@ def classify_os_fingerprint(*, ttl: Optional[int] = None,
     banner_text = " ".join(x.casefold() for x in service_banners)
     if "sack" in option_text and "timestamp" in option_text and "nop" in option_text:
         add("linux_unix", 0.20, "TCP option ordering is compatible with common Linux stacks")
-    if any(marker in banner_text for marker in ("microsoft-iis", "windows server", "microsoft windows")):
-        add("windows", 0.55, "service banner identifies Microsoft Windows")
-    if any(marker in banner_text for marker in ("ubuntu", "debian", "openssh", "linux", "freebsd")):
-        add("linux_unix", 0.45, "service banner identifies a Unix-like platform")
+    for index, banner in enumerate(service_banners):
+        normalized_banner = banner.casefold()
+        if any(marker in normalized_banner for marker in ("microsoft-iis", "windows server", "microsoft windows")):
+            add("windows", 0.45, f"service banner {index + 1} identifies Microsoft Windows")
+        if any(marker in normalized_banner for marker in ("ubuntu", "debian", "openssh", "linux", "freebsd")):
+            add("linux_unix", 0.38, f"service banner {index + 1} identifies a Unix-like platform")
     if not scores:
         return "unknown", 0.0, ("insufficient OS fingerprint data",)
     ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
