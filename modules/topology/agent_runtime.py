@@ -88,8 +88,10 @@ class AgentCoordinator:
                  task_lease_timeout: float = 3600.0) -> None:
         if not isinstance(authenticator, AgentAuthenticator):
             raise ValueError("AgentAuthenticator is required")
-        if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED:
-            raise ValueError("agent server TLS context must require verified client certificates")
+        if (not isinstance(tls_context, ssl.SSLContext) or
+                tls_context.verify_mode != ssl.CERT_REQUIRED or
+                tls_context.minimum_version < ssl.TLSVersion.TLSv1_2):
+            raise ValueError("agent server TLS context must require verified client certificates and TLS 1.2+")
         if not 5.0 <= float(health_timeout) <= 3600.0:
             raise ValueError("health_timeout must be between 5 and 3600 seconds")
         if not 30.0 <= float(task_lease_timeout) <= 86400.0:
@@ -317,8 +319,10 @@ class AgentWorker:
             raise ValueError("invalid agent ID")
         if not isinstance(secret, bytes) or len(secret) < 32:
             raise ValueError("agent secret must contain at least 32 bytes")
-        if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED or not tls_context.check_hostname:
-            raise ValueError("agent TLS client context must verify the server certificate and hostname")
+        if (not isinstance(tls_context, ssl.SSLContext) or
+                tls_context.verify_mode != ssl.CERT_REQUIRED or not tls_context.check_hostname or
+                tls_context.minimum_version < ssl.TLSVersion.TLSv1_2):
+            raise ValueError("agent TLS client context must verify the server certificate and hostname using TLS 1.2+")
         if not isinstance(authorization, AuthorizationScope):
             raise PermissionError("agent requires a locally provisioned authorization record")
         self.authorization = authorization
