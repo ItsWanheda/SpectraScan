@@ -48,8 +48,8 @@ class TopologyCliTests(unittest.TestCase):
                   "--checkpoint",str(checkpoint),"-o",str(output)]
             args=build_parser().parse_args(base)
             with patch("modules.topology.event_stream.DiscoveryEventServer",FakeServer), \\
-                 patch("modules.topology.cli.discover_local",return_value=DiscoveryResult()), \\
-                 patch("modules.topology.cli.discover_hosts",fake_discover):
+                 patch("modules.topology.discovery.discover_local",return_value=DiscoveryResult()), \\
+                 patch("modules.topology.discovery.discover_hosts",fake_discover):
                 self.assertEqual(_discover(args),0)
                 self.assertTrue(checkpoint.is_file())
                 self.assertEqual(calls,["192.0.2.7"])
