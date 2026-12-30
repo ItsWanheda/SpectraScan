@@ -110,6 +110,19 @@ class NetworkDiscoveryTests(unittest.TestCase):
         self.assertEqual(merged.networks, ("192.0.2.0/24",))
         self.assertEqual(merged.observations[0].address, "192.0.2.8")
 
+    def test_open_port_evidence_drives_low_confidence_server_heuristic(self):
+        observation = DiscoveryObservation(
+            "192.0.2.50", "responsive", "tcp-connect", 0.98,
+            evidence=(ObservationEvidence("fixture", "tcp-connect"),),
+            open_ports=(22, 443),
+        )
+        graph = build_topology(DiscoveryResult(observations=(observation,)),
+                               snapshot_id="port-classification")
+        device = next(node for node in graph.nodes if node.kind == "device")
+        self.assertEqual(device.attributes["device_type"], "server")
+        self.assertEqual(device.classification, "inferred")
+        self.assertEqual(device.confidence, 0.58)
+
     def test_inferred_device_classification_does_not_claim_observation(self):
         evidence = ObservationEvidence("fixture", "hostname banner")
         result = DiscoveryResult(
@@ -140,6 +153,7 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(observation.status, "responsive")
             self.assertEqual(observation.confidence, 0.98)
             self.assertEqual(observation.evidence[0].details["responsive_ports"], [port])
+            self.assertEqual(observation.open_ports, (port,))
         finally:
             server.close()
             await server.wait_closed()
