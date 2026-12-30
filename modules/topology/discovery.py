@@ -6,6 +6,7 @@ and independently testable. It never silently expands a user-supplied scope.
 """
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import json
 import math
@@ -214,18 +215,15 @@ def parse_linux_ipv4_routes(text: str) -> tuple[GatewayRoute, ...]:
         if len(fields) < 8:
             continue
         iface, destination, gateway, flags, _ref, _use, metric, _mask = fields[:8]
-        try:
+        with contextlib.suppress(ValueError, OverflowError):
             if int(flags, 16) & 0x1 == 0 or int(destination, 16) != 0:
                 continue
             raw = bytes.fromhex(gateway)
             if len(raw) != 4:
                 continue
             address = str(ipaddress.IPv4Address(raw[::-1]))
-            if address == "0.0.0.0":
-                continue
-            routes.append(GatewayRoute(address, socket.AF_INET, iface, metric=int(metric)))
-        except (ValueError, OverflowError):
-            continue
+            if address != "0.0.0.0":
+                routes.append(GatewayRoute(address, socket.AF_INET, iface, metric=int(metric)))
     return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
 
 
@@ -237,15 +235,12 @@ def parse_linux_ipv6_routes(text: str) -> tuple[GatewayRoute, ...]:
         if len(fields) < 10:
             continue
         destination, prefix, source, _source_prefix, next_hop, metric, refcnt, use, flags, iface = fields[:10]
-        try:
+        with contextlib.suppress(ValueError, OverflowError):
             if prefix.lower() != "00" or int(flags, 16) & 0x1 == 0:
                 continue
             gateway = str(ipaddress.IPv6Address(bytes.fromhex(next_hop)))
-            if gateway == "::":
-                continue
-            routes.append(GatewayRoute(gateway, socket.AF_INET6, iface, metric=int(metric, 16)))
-        except (ValueError, OverflowError):
-            continue
+            if gateway != "::":
+                routes.append(GatewayRoute(gateway, socket.AF_INET6, iface, metric=int(metric, 16)))
     return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
 
 
@@ -290,19 +285,16 @@ def normalize_scope(targets: Iterable[str], *, max_targets: int = MAX_DISCOVERY_
 def resolve_host_addresses(hostname: str, *, resolver: Callable[..., Sequence[Any]] = socket.getaddrinfo) -> tuple[str, ...]:
     """Resolve A and AAAA records, retaining deterministic unique results."""
     name = _text(hostname, "hostname", 253)
-    try:
+    literal = None
+    with contextlib.suppress(ValueError):
         literal = ipaddress.ip_address(name)
+    if literal is not None:
         return (str(literal),)
-    except ValueError:
-        pass
     results = resolver(name, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
     addresses = set()
     for item in results:
-        try:
-            address = str(_ip(item[4][0]))
-            addresses.add(address)
-        except (ValueError, IndexError, TypeError):
-            continue
+        with contextlib.suppress(ValueError, IndexError, TypeError):
+            addresses.add(str(_ip(item[4][0])))
     return tuple(sorted(addresses, key=lambda value: (ipaddress.ip_address(value).version,
                                                        int(ipaddress.ip_address(value)))))
 
@@ -323,7 +315,7 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
             ipv6_routes = list(getattr(conf.route6, "routes", ()))
             for index, name in enumerate(get_if_list(), 1):
                 addresses = []
-                try:
+                with contextlib.suppress(OSError, ValueError, TypeError):
                     address = get_if_addr(name)
                     parsed = _ip(address)
                     if not parsed.is_unspecified and not parsed.is_loopback:
@@ -335,11 +327,9 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
                                 break
                         scope = "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"
                         addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET, scope))
-                except (OSError, ValueError, TypeError):
-                    pass
                 for route in ipv6_routes:
                     if len(route) >= 5 and route[3] == name:
-                        try:
+                        with contextlib.suppress(ValueError, TypeError):
                             parsed = _ip(str(route[4]))
                             if parsed.is_unspecified or parsed.is_loopback or parsed.is_multicast:
                                 continue
@@ -347,8 +337,6 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
                             if not any(item.address == str(parsed) for item in addresses):
                                 scope = "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"
                                 addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET6, scope))
-                        except (ValueError, TypeError):
-                            continue
                 try:
                     mac = get_if_hwaddr(name)
                     if not re.fullmatch(r"(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
@@ -417,10 +405,11 @@ def collect_gateways(*, system: Optional[str] = None,
     if os_name == "linux":
         for path, parser in (("/proc/net/route", parse_linux_ipv4_routes),
                              ("/proc/net/ipv6_route", parse_linux_ipv6_routes)):
-            try:
-                routes.extend(parser(read_text(path)))
-            except (OSError, UnicodeError):
-                continue
+            route_text = None
+            with contextlib.suppress(OSError, UnicodeError):
+                route_text = read_text(path)
+            if route_text is not None:
+                routes.extend(parser(route_text))
     if not routes:
         # Scapy exposes the platform routing tables on Windows, macOS and
         # BSD as well as Linux. Treat it as a fallback, never invent a route.
@@ -513,7 +502,7 @@ async def discover_hosts(
             for port in selected_ports:
                 attempted += 1
                 writer: Optional[asyncio.StreamWriter] = None
-                try:
+                with contextlib.suppress(OSError, asyncio.TimeoutError):
                     _reader, writer = await asyncio.wait_for(
                         asyncio.open_connection(
                             str(address), port,
@@ -522,15 +511,11 @@ async def discover_hosts(
                         timeout=timeout,
                     )
                     open_ports.append(port)
-                except (OSError, asyncio.TimeoutError):
-                    pass
                 finally:
                     if writer is not None:
                         writer.close()
-                        try:
+                        with contextlib.suppress(AttributeError, OSError, asyncio.CancelledError):
                             await writer.wait_closed()
-                        except (AttributeError, OSError, asyncio.CancelledError):
-                            pass
         responsive = bool(open_ports)
         evidence = ObservationEvidence(
             "active TCP connect discovery", "tcp-connect",
@@ -673,11 +658,10 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                                          classification="inferred", confidence=score)
         address = _ip(observation.address)
         for network_value in result.networks:
-            try:
+            network = None
+            with contextlib.suppress(ValueError):
                 network = ipaddress.ip_network(network_value, strict=False)
-            except ValueError:
-                continue
-            if address.version != network.version or address not in network:
+            if network is None or address.version != network.version or address not in network:
                 continue
             membership_evidence = ObservationEvidence(
                 "network address calculation", "CIDR membership",
