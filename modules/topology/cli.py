@@ -362,9 +362,14 @@ def _discover(args):
         raise FileExistsError("checkpoint already exists; use --resume or choose a new checkpoint path")
     if getattr(args, "resume", False) and not Path(args.checkpoint).is_file():
         raise FileNotFoundError("resume checkpoint does not exist")
-    selected_profile = ScanProfile(
-        profile.name, tuple(ports), timeout, concurrency, min_concurrency,
-        rate_per_second, profile.burst, max_targets, scan_timeout, profile.adaptive)
+    # Go uses a fixed worker count and has no adaptive min-concurrency
+    # control. Do not validate its worker setting against Python-only profile
+    # constraints when the Python runner is not selected.
+    selected_profile = None
+    if engine == "python":
+        selected_profile = ScanProfile(
+            profile.name, tuple(ports), timeout, concurrency, min_concurrency,
+            rate_per_second, profile.burst, max_targets, scan_timeout, profile.adaptive)
     checkpoint_store = CheckpointStore(args.checkpoint) if getattr(args, "checkpoint", None) else None
     resume_checkpoint = checkpoint_store.load() if getattr(args, "resume", False) else None
     cancellation = CancellationToken()
