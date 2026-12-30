@@ -273,7 +273,7 @@ def build_security_relationship_graph(
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 continue
             identity_reference = value.strip()
-            identity_id = stable_entity_id("identity", f"{field}:{identity_reference}")
+            identity_id = identity_ids_by_reference.get(identity_reference) or stable_entity_id("identity", f"{field}:{identity_reference}")
             identity_ids_by_reference.setdefault(identity_reference, identity_id)
             evidence = _evidence(
                 [e.to_dict() for e in asset.evidence],
