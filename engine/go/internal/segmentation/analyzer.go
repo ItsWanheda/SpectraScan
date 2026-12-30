@@ -77,26 +77,30 @@ func Analyze(input discovery.Report) (Report,error) {
  seenHosts:=map[string]bool{}
  for _,host:=range input.Targets{
   address,err:=netip.ParseAddr(strings.TrimSpace(host.Address));if err!=nil||address.Zone()!=""||address.IsUnspecified()||address.IsMulticast(){return Report{},fmt.Errorf("invalid target address %q",host.Address)}
-  address=address.Unmap();if seenHosts[address.String()]{return Report{},fmt.Errorf("duplicate target address %s",address)};seenHosts[address.String()]=true
+  address=address.Unmap()
+  seenPorts:=map[uint16]bool{};connectedPorts:=map[uint16]bool{}
+  for _,response:=range host.TCPResponses{if response.Port==0||(response.State!="connected"&&response.State!="refused"){return Report{},fmt.Errorf("target %s has invalid TCP observation",address)};if seenPorts[response.Port]{return Report{},fmt.Errorf("target %s has duplicate TCP observation for port %d",address,response.Port)};seenPorts[response.Port]=true;if response.State=="connected"{connectedPorts[response.Port]=true}}
+  if seenHosts[address.String()]{return Report{},fmt.Errorf("duplicate target address %s",address)};seenHosts[address.String()]=true
   out.Summary.Hosts++;responsive:=host.Status=="responsive"||host.Status=="neighbor_cache_only";if responsive{out.Summary.ResponsiveHosts++}
   bestIDs:=[]string{}
   for bits:=address.BitLen();bits>=0;bits--{key:=netip.PrefixFrom(address,bits).Masked().String();if ids,ok:=prefixIDs[key];ok{bestIDs=ids;break}}
   if len(bestIDs)==0{out.Summary.HostsWithoutPrefixMapping++;continue}
   for _,id:=range bestIDs{idx:=segmentIndex[id];segment:=&out.Segments[idx];segment.HostCount++;if responsive{segment.ResponsiveHostCount++}
-   segment.ConfirmedTCPPorts+=countConnected(host.TCPResponses);for _,svc:=range host.Services{if svc.Confirmed{segment.ConfirmedServices++}}
+   segment.ConfirmedTCPPorts+=len(connectedPorts);for _,svc:=range host.Services{if svc.Confirmed&&connectedPorts[svc.Port]{segment.ConfirmedServices++}}
+   if len(out.Memberships)>=MaxMemberships{return Report{},fmt.Errorf("segmentation report exceeds %d memberships",MaxMemberships)}
    out.Memberships=append(out.Memberships,Membership{Host:address.String(),SegmentID:id,Classification:"inferred",Method:"longest_matching_ip_prefix"})
   }
  }
  if len(out.Memberships)>MaxMemberships{return Report{},fmt.Errorf("segmentation report exceeds %d memberships",MaxMemberships)}
  // Enumerate same-prefix and ancestor-prefix relationships in O(prefix bits × segments),
  // rather than comparing every pair of segments.
- relationshipSet:=map[string]bool{}
- addRelationship:=func(a,b string){if a==b{return};if b<a{a,b=b,a};key:=a+"|"+b;if relationshipSet[key]{return};relationshipSet[key]=true;out.Relationships=append(out.Relationships,Relationship{FirstSegment:a,SecondSegment:b,Relationship:"overlapping_or_nested_prefixes",Classification:"observed"})}
+ relationshipSet:=map[string]bool{};relationshipOverflow:=false
+ addRelationship:=func(a,b string){if a==b||relationshipOverflow{return};if b<a{a,b=b,a};key:=a+"|"+b;if relationshipSet[key]{return};if len(out.Relationships)>=MaxMemberships{relationshipOverflow=true;return};relationshipSet[key]=true;out.Relationships=append(out.Relationships,Relationship{FirstSegment:a,SecondSegment:b,Relationship:"overlapping_or_nested_prefixes",Classification:"observed"})}
  for prefix,ids:=range prefixIDs{for i:=0;i<len(ids);i++{for j:=i+1;j<len(ids);j++{addRelationship(ids[i],ids[j])}}
   p,_:=netip.ParsePrefix(prefix)
   for bits:=p.Bits()-1;bits>=0;bits--{ancestor:=netip.PrefixFrom(p.Addr(),bits).Masked().String();for _,parentID:=range prefixIDs[ancestor]{for _,childID:=range ids{addRelationship(parentID,childID)}}}
  }
- if len(out.Relationships)>MaxMemberships{return Report{},fmt.Errorf("segmentation relationships exceed %d",MaxMemberships)}
+ if relationshipOverflow{return Report{},fmt.Errorf("segmentation relationships exceed %d",MaxMemberships)}
  sort.Slice(out.Memberships,func(i,j int)bool{if out.Memberships[i].Host!=out.Memberships[j].Host{return out.Memberships[i].Host<out.Memberships[j].Host};return out.Memberships[i].SegmentID<out.Memberships[j].SegmentID})
  sort.Slice(out.Relationships,func(i,j int)bool{if out.Relationships[i].FirstSegment!=out.Relationships[j].FirstSegment{return out.Relationships[i].FirstSegment<out.Relationships[j].FirstSegment};return out.Relationships[i].SecondSegment<out.Relationships[j].SecondSegment})
  for _,s:=range out.Segments{if s.AddressFamily=="ipv4"{out.Summary.IPv4Segments++}else{out.Summary.IPv6Segments++}}
