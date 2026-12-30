@@ -39,7 +39,13 @@ def _html():
                       "exposure": "network-reachable", "vantage": "internal",
                       "evidence": [{"source": "synthetic-browser-test",
                                     "method": "internal service observation",
-                                    "details": {"vantage": "internal"}}]}],
+                                    "details": {"vantage": "internal"}}]},
+                     {"address": "192.0.2.21", "port": 8443, "protocol": "tcp",
+                      "transport": "tcp", "service": "https-alt", "state": "open",
+                      "exposure": "internet-facing",
+                      "evidence": [{"source": "synthetic-browser-test",
+                                    "method": "service observation",
+                                    "details": {"vantage": "unspecified"}}]}],
         "traffic_flows": [{"source": "192.0.2.20", "destination": "192.0.2.21",
                            "protocol": "tcp", "source_port": 51514,
                            "destination_port": 443, "bytes": 4096,
@@ -52,7 +58,10 @@ def _html():
                       "description": "Exercise severity-based risk visualization.",
                       "entities": ["host:" + "a" * 24], "evidence": [{"source": "synthetic-browser-test",
                       "method": "service finding correlation",
-                      "details": {"reason": "fixture evidence"}}]}],
+                      "details": {"reason": "fixture evidence"}}]},
+                     {"id": "finding:browser-unqualified", "title": "Synthetic unqualified service lead",
+                      "severity": "medium", "description": "Exercise missing finding evidence handling.",
+                      "entities": [stable_entity_id("host", "192.0.2.21")], "evidence": []}],
     })
 
 
@@ -619,11 +628,12 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("vantage unspecified", body)
                 self.assertIn("Evidence-backed leads", body)
                 self.assertIn("Potential vulnerability and security leads", body)
+                self.assertIn("unqualified lead", body)
                 self.assertIn("not proof of Internet exposure", body)
                 metrics = page.locator(".attack-surface-metric").all_inner_texts()
-                self.assertIn("2", metrics[0])
-                self.assertIn("2", metrics[1])
-                self.assertIn("1", metrics[2])
+                self.assertIn("3", metrics[0])
+                self.assertIn("3", metrics[1])
+                self.assertIn("2", metrics[2])
                 self.assertIn("1", metrics[3])
                 self.assertIn("1", metrics[4])
                 page.locator(".attack-surface-filter").filter(has_text="External vantage").click()
