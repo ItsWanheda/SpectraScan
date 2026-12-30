@@ -161,6 +161,8 @@ class DiscoveryObservation:
             raise ValueError("service_banners must contain bounded strings")
         if self.os_family not in {"unknown", "linux_unix", "windows", "network_appliance_or_unix"}:
             raise ValueError("unsupported OS family")
+        if not isinstance(self.os_evidence, (tuple, list)) or any(not isinstance(x, str) or len(x) > 256 for x in self.os_evidence):
+            raise ValueError("os_evidence must contain bounded strings")
         if isinstance(self.os_confidence, bool) or not isinstance(self.os_confidence, (int, float)) or not math.isfinite(float(self.os_confidence)) or not 0 <= self.os_confidence <= 1:
             raise ValueError("os_confidence must be between 0 and 1")
         for field_name in ("mac_address", "machine_id", "certificate_fingerprint", "agent_id", "dhcp_client_id"):
@@ -834,7 +836,7 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
         for field_name in ("machine_id", "certificate_fingerprint", "agent_id", "mac_address", "dhcp_client_id"):
             values = {getattr(item, field_name).strip().casefold()
                       for item in members if getattr(item, field_name)}
-            if len(values) == 1 and len(members) > 1:
+            if len(values) == 1 and len(members) > 1 and all(getattr(item, field_name) for item in members):
                 identity_key = field_name + ":" + next(iter(values))
                 break
         for item in members:
