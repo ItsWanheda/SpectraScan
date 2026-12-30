@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spectrascan.dev/schemas/go-discovery-report-v1.schema.json",
+  "title": "SpectraScan Go Discovery Report v1",
+  "description": "Versioned JSON interchange produced by the SpectraScan Go discovery command. Observations are scoped to the authorized scanner vantage.",
+  "type": "object",
+  "required": [
+    "schema", "engine_version", "status", "snapshot_id", "started_at",
+    "completed_at", "authorization", "requested_scopes", "targets",
+    "interfaces", "warnings", "topology", "events", "events_truncated"
+  ],
+  "properties": {
+    "schema": { "const": "spectrascan-discovery/1.0" },
+    "engine_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "status": { "enum": ["completed", "partial"] },
+    "snapshot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "started_at": { "$ref": "#/$defs/timestamp" },
+    "completed_at": { "$ref": "#/$defs/timestamp" },
+    "authorization": {
+      "type": "object",
+      "required": ["authorized_by", "ticket", "purpose", "expires_at", "approved_networks"],
+      "properties": {
+        "authorized_by": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ticket": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "expires_at": { "$ref": "#/$defs/timestamp" },
+        "approved_networks": {
+          "type": "array", "minItems": 1, "maxItems": 256,
+          "items": { "type": "string", "maxLength": 128 }
+        }
+      },
+      "additionalProperties": true
+    },
+    "requested_scopes": {
+      "type": "array", "minItems": 1, "maxItems": 256,
+      "items": { "type": "string", "maxLength": 128 }
+    },
+    "targets": {
+      "type": "array", "maxItems": 4096,
+      "items": { "$ref": "#/$defs/target" }
+    },
+    "interfaces": {
+      "type": "array", "maxItems": 256,
+      "items": { "$ref": "#/$defs/interface" }
+    },
+    "warnings": {
+      "type": "array", "maxItems": 256,
+      "items": { "type": "string", "maxLength": 2048 }
+    },
+    "topology": { "type": "object" },
+    "events": {
+      "type": "array", "maxItems": 50000,
+      "items": { "$ref": "#/$defs/event" }
+    },
+    "events_truncated": { "type": "boolean" }
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["source", "method", "details"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "method": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "observed_at": { "$ref": "#/$defs/timestamp" },
+        "details": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "tcp_response": {
+      "type": "object",
+      "required": ["port", "state"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "state": { "enum": ["connected", "refused"] }
+      },
+      "additionalProperties": true
+    },
+    "tls_observation": {
+      "type": "object",
+      "required": ["version", "cipher_suite", "san_count", "chain_verified", "findings"],
+      "properties": {
+        "version": { "type": "string", "maxLength": 80 },
+        "cipher_suite": { "type": "string", "maxLength": 160 },
+        "server_name": { "type": "string", "maxLength": 253 },
+        "certificate_subject": { "type": "string", "maxLength": 2048 },
+        "certificate_issuer": { "type": "string", "maxLength": 2048 },
+        "not_before": { "$ref": "#/$defs/timestamp" },
+        "not_after": { "$ref": "#/$defs/timestamp" },
+        "san_count": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "chain_verified": { "type": "boolean" },
+        "verification_error": { "type": "string", "maxLength": 2048 },
+        "findings": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 256 } }
+      },
+      "additionalProperties": true
+    },
+    "service": {
+      "type": "object",
+      "required": ["port", "transport", "confidence", "confirmed", "exposure_status"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "transport": { "const": "tcp" },
+        "service": { "type": "string", "maxLength": 200 },
+        "fingerprint": { "type": "string", "maxLength": 2048 },
+        "confidence": { "type": "string", "maxLength": 32 },
+        "confirmed": { "type": "boolean" },
+        "tls": { "$ref": "#/$defs/tls_observation" },
+        "exposure_status": { "enum": ["expected", "unexpected", "not_evaluated"] }
+      },
+      "additionalProperties": true
+    },
+    "device_profile": {
+      "type": "object",
+      "required": ["schema_version", "device_type", "os_family", "classification", "confidence", "os_confidence", "signals", "evidence"],
+      "properties": {
+        "schema_version": { "type": "string", "maxLength": 32 },
+        "device_type": { "type": "string", "maxLength": 64 },
+        "os_family": { "enum": ["unknown", "linux_unix", "windows"] },
+        "classification": { "enum": ["inferred", "unidentified"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "os_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "signals": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 256 } },
+        "evidence": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/evidence" } }
+      },
+      "additionalProperties": true
+    },
+    "target": {
+      "type": "object",
+      "required": ["address", "status", "methods", "tcp_responses", "services", "device_profile", "evidence"],
+      "properties": {
+        "address": { "type": "string", "format": "ip" },
+        "status": { "enum": ["responsive", "neighbor_cache_only", "no_response_observed", "not_attempted"] },
+        "methods": { "type": "array", "maxItems": 32, "items": { "type": "string", "maxLength": 120 } },
+        "hostname": { "type": "string", "maxLength": 253 },
+        "mac_address": { "type": "string", "maxLength": 32 },
+        "vendor": { "type": "string", "maxLength": 256 },
+        "tcp_responses": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/tcp_response" } },
+        "services": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/service" } },
+        "device_profile": { "$ref": "#/$defs/device_profile" },
+        "evidence": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/evidence" } }
+      },
+      "additionalProperties": true
+    },
+    "interface_address": {
+      "type": "object",
+      "required": ["address", "prefix"],
+      "properties": {
+        "address": { "type": "string", "format": "ip" },
+        "prefix": { "type": "string", "maxLength": 128 }
+      },
+      "additionalProperties": true
+    },
+    "interface": {
+      "type": "object",
+      "required": ["name", "index", "mtu", "up", "addresses"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "index": { "type": "integer", "minimum": 0 },
+        "mtu": { "type": "integer", "minimum": 0 },
+        "up": { "type": "boolean" },
+        "mac": { "type": "string", "maxLength": 32 },
+        "addresses": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/interface_address" } }
+      },
+      "additionalProperties": true
+    },
+    "event": {
+      "type": "object",
+      "required": ["event_id", "sequence", "snapshot_id", "event_type", "observed_at", "target", "classification", "source", "method", "details", "evidence"],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "snapshot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "event_type": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "observed_at": { "$ref": "#/$defs/timestamp" },
+        "target": { "type": "string", "format": "ip" },
+        "classification": { "enum": ["observed", "inferred", "unidentified"] },
+        "source": { "type": "string", "maxLength": 120 },
+        "method": { "type": "string", "maxLength": 120 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "details": { "type": "object" },
+        "evidence": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/evidence" } }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
