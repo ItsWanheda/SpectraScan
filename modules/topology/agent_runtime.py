@@ -24,6 +24,8 @@ from .scan_engine import AgentAuthenticator, AgentRegistration, validate_scope
 
 MAX_FRAME = 8_388_608
 MAX_TASK_TARGETS = 4096
+MAX_TASKS = 1000
+MAX_AGGREGATE_BYTES = 128 * 1024 * 1024
 
 
 def _canonical(value: Mapping[str, Any]) -> bytes:
@@ -103,6 +105,7 @@ class AgentCoordinator:
         self._assignments: dict[str, dict[str, Any]] = {}
         self._health: dict[str, dict[str, Any]] = {}
         self._results: dict[str, dict[str, Any]] = {}
+        self._result_bytes = 0
         self._server: Optional[asyncio.AbstractServer] = None
         self._lock = asyncio.Lock()
 
@@ -139,6 +142,8 @@ class AgentCoordinator:
             raise ValueError("task_id must contain 1..128 characters")
         if task_id in self._assignments or task_id in self._results:
             raise ValueError("task_id already exists")
+        if len(self._assignments) + len(self._results) >= MAX_TASKS:
+            raise ValueError("coordinator task capacity reached")
         registration = self.authenticator._agents.get(agent_id)
         if registration is None or "tcp-connect" not in registration.capabilities:
             raise PermissionError("agent is not registered for TCP discovery")
@@ -284,6 +289,10 @@ class AgentCoordinator:
                             observation.get("certificate_fingerprint"), observation.get("agent_id"),
                             observation.get("dhcp_client_id")))
                     validated_result = DiscoveryResult(observations=tuple(validated_observations)).to_dict()
+                    result_size = len(_canonical(validated_result))
+                    if self._result_bytes + result_size > MAX_AGGREGATE_BYTES:
+                        raise ValueError("coordinator aggregate result storage limit reached")
+                    self._result_bytes += result_size
                     self._results[task_id] = {"agent_id": agent_id, "received_at": time.time(),
                                               "result": validated_result}
                     self._health[agent_id]["completed_tasks"] += 1
