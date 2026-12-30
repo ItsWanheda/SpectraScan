@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
@@ -235,7 +236,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
         for network in networks:
             if ip.version==network.version and ip in network:
                 for route in discovery.gateways:
-                    if route.family == (2 if ip.version==4 else 10):
+                    if route.family == (socket.AF_INET if ip.version==4 else socket.AF_INET6):
                         gateway_id=stable_entity_id("gateway",route.gateway)
                         if gateway_id in nodes:
                             edge_id=stable_entity_id("gatewaypath",f"{host_id}:{gateway_id}")
