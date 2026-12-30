@@ -530,7 +530,7 @@ Automated tests do not replace integration testing. Validate protocol behavior a
 
 ## 🧭 SpectraScan 3.0.0 development
 
-The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving topology model. Phase B adds IPv4/IPv6 normalization, interface and cross-platform gateway discovery, subnet derivation, bounded explicit scope validation, explainable device classification, and evidence-backed graph construction. Local discovery reads interface and route metadata; it does not send packets. The 3D viewer and topology inference remain future work.
+The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving topology model. Phase B adds IPv4/IPv6 normalization, interface and cross-platform gateway discovery, subnet derivation, bounded explicit scope validation, explainable device classification, and evidence-backed graph construction. Local discovery reads interface and route metadata without sending packets. Active host discovery is a separate API that requires explicit IP/CIDR scope, bounds concurrency and probe budgets, and treats failed TCP connections as unknown rather than proof of offline hosts. The 3D viewer and topology inference remain future work.
 
 See the [network topology data model](docs/network-topology-data-model.md), [topology JSON Schema](schemas/network-topology-v1.schema.json), and [Phase B discovery design](docs/network-discovery-phase-b.md). Development branch: `feat/network-intelligence-3.0.0`.
 
