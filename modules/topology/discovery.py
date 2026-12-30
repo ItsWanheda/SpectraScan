@@ -500,15 +500,16 @@ async def discover_hosts(
             for port in selected_ports:
                 attempted += 1
                 writer: Optional[asyncio.StreamWriter] = None
-                with contextlib.suppress(OSError, asyncio.TimeoutError):
-                    _reader, writer = await asyncio.wait_for(
-                        asyncio.open_connection(
-                            str(address), port,
-                            family=socket.AF_INET6 if address.version == 6 else socket.AF_INET,
-                        ),
-                        timeout=timeout,
-                    )
-                    open_ports.append(port)
+                try:
+                    with contextlib.suppress(OSError, asyncio.TimeoutError):
+                        _reader, writer = await asyncio.wait_for(
+                            asyncio.open_connection(
+                                str(address), port,
+                                family=socket.AF_INET6 if address.version == 6 else socket.AF_INET,
+                            ),
+                            timeout=timeout,
+                        )
+                        open_ports.append(port)
                 finally:
                     if writer is not None:
                         writer.close()
