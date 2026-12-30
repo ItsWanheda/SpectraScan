@@ -10,7 +10,7 @@ The timeline indexes the supplied archive snapshots, snapshot metadata timestamp
 
 A missing or invalid timestamp is rendered as **Timestamp not supplied**. Snapshot IDs and archive ordering are not converted into dates. Dated events are ordered by their explicit timestamps; undated events follow in stable collection order. Replay follows the supplied archive order because the archive may not contain enough time metadata to establish a chronological sequence.
 
-The event index is capped at 5,000 records and the UI renders at most 240 events at once. Additional retained events are accounted for in the UI disclosure.
+The event index is capped at 5,000 events and 30,000 source records inspected across the archive; the UI renders at most 240 events at once. Truncation is disclosed in the timeline status.
 
 ## Snapshot comparison
 
