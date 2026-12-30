@@ -21,3 +21,15 @@ func TestAnalyzeDoesNotClaimVLANOrIsolation(t *testing.T){
  if len(got.Limitations)==0||got.Segments[0].Classification!="observed_scope"{t.Fatal("missing explicit segmentation semantics")}
 }
 func TestAnalyzeRejectsInvalidReport(t *testing.T){if _,err:=Analyze(discovery.Report{});err==nil{t.Fatal("expected invalid report rejection")}}
+
+func TestAnalyzeRejectsDuplicateAndInvalidTargets(t *testing.T) {
+ in:=discovery.Report{Schema:"spectrascan-discovery/1.0",SnapshotID:"s4",Status:"completed",RequestedScopes:[]string{"10.0.0.0/24"},Targets:[]discovery.HostResult{{Address:"10.0.0.2"},{Address:"10.0.0.2"}}}
+ if _,err:=Analyze(in);err==nil{t.Fatal("expected duplicate target rejection")}
+ in.Targets=[]discovery.HostResult{{Address:"224.0.0.1"}}
+ if _,err:=Analyze(in);err==nil{t.Fatal("expected multicast target rejection")}
+}
+func TestAnalyzeReportsSameAndNestedPrefixRelationships(t *testing.T) {
+ in:=discovery.Report{Schema:"spectrascan-discovery/1.0",SnapshotID:"s5",Status:"completed",RequestedScopes:[]string{"10.0.0.0/8","10.1.0.0/16"},Interfaces:[]discovery.InterfaceInfo{{Name:"eth0",Index:2,Addresses:[]discovery.InterfaceAddress{{Address:"10.1.0.1",Prefix:"10.1.0.0/16"}}}}}
+ got,err:=Analyze(in);if err!=nil{t.Fatal(err)}
+ if got.Summary.OverlappingPrefixes!=3{t.Fatalf("expected same-prefix and nested-prefix relationships (3), got %+v",got.Summary)}
+}
