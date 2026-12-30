@@ -1,6 +1,6 @@
 """Historical topology comparison, graph-path analysis, and snapshot tracking."""
 from __future__ import annotations
-import heapq, json, os, tempfile
+import contextlib, heapq, json, os, tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
@@ -63,7 +63,7 @@ class GraphPath:
     nodes:tuple[str,...]; edges:tuple[str,...]; cost:float; confidence:float
     def to_dict(self): return {"nodes":list(self.nodes),"edges":list(self.edges),"hops":len(self.edges),"cost":self.cost,"confidence":self.confidence}
 
-def find_paths(graph:Any,source:str,target:str,*,max_hops:int=12,max_paths:int=10,directed:bool=False,relationships:Optional[Iterable[str]]=None,classifications:Iterable[str]=("observed","inferred"))->tuple[GraphPath,...]:
+def find_paths(graph:Any,source:str,target:str,*,max_hops:int=12,max_paths:int=10,max_expansions:int=100000,directed:bool=False,relationships:Optional[Iterable[str]]=None,classifications:Iterable[str]=( "observed","inferred"))->tuple[GraphPath,...]:
     """Find deterministic lowest-cost simple paths; inferred edges are selectable."""
     g=_graph(graph)
     if not isinstance(source,str) or not isinstance(target,str) or source==target: raise ValueError("source and target must be distinct node IDs")
