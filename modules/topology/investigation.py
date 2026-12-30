@@ -199,23 +199,39 @@ def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> Grap
     # Tarjan low-link analysis.
     discovery, low, parent, articulation, bridges = {}, {}, {}, set(), set()
     clock = 0
-    def visit(vertex):
-        nonlocal clock
-        clock += 1; discovery[vertex] = low[vertex] = clock
-        children = 0
-        for neighbor in sorted(undirected[vertex]):
+    # Iterative Tarjan traversal avoids Python recursion limits on large topologies.
+    for root in ids:
+        if root in discovery:
+            continue
+        clock += 1
+        discovery[root] = low[root] = clock
+        children = {root: 0}
+        frames = [(root, iter(sorted(undirected[root])))]
+        while frames:
+            vertex, neighbors = frames[-1]
+            try:
+                neighbor = next(neighbors)
+            except StopIteration:
+                frames.pop()
+                if vertex in parent:
+                    ancestor = parent[vertex]
+                    low[ancestor] = min(low[ancestor], low[vertex])
+                    if ancestor in parent and low[vertex] >= discovery[ancestor]:
+                        articulation.add(ancestor)
+                    if low[vertex] > discovery[ancestor]:
+                        bridges.add(tuple(sorted((ancestor, vertex))))
+                elif children.get(vertex, 0) > 1:
+                    articulation.add(vertex)
+                continue
             if neighbor not in discovery:
-                parent[neighbor] = vertex; children += 1; visit(neighbor)
-                low[vertex] = min(low[vertex], low[neighbor])
-                if vertex not in parent and children > 1: articulation.add(vertex)
-                if vertex in parent and low[neighbor] >= discovery[vertex]: articulation.add(vertex)
-                if low[neighbor] > discovery[vertex]:
-                    pair = tuple(sorted((vertex, neighbor)))
-                    bridges.add(pair)
+                parent[neighbor] = vertex
+                children[vertex] = children.get(vertex, 0) + 1
+                clock += 1
+                discovery[neighbor] = low[neighbor] = clock
+                children[neighbor] = 0
+                frames.append((neighbor, iter(sorted(undirected[neighbor]))))
             elif parent.get(vertex) != neighbor:
                 low[vertex] = min(low[vertex], discovery[neighbor])
-    for vertex in ids:
-        if vertex not in discovery: visit(vertex)
     bridge_ids = []
     for left, right in sorted(bridges):
         matches = [e.id for e in graph.edges if {e.source, e.target} == {left, right}]
@@ -405,8 +421,12 @@ def export_workbench(report: InvestigationReport, destination: str | Path, *, ov
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(payload); stream.flush(); os.fsync(stream.fileno())
-        if path.exists() and not overwrite: raise FileExistsError(path)
-        os.replace(temporary, path)
+        if overwrite:
+            os.replace(temporary, path)
+        else:
+            # Hard-link publication is atomic and refuses to replace an existing destination.
+            os.link(temporary, path)
+            os.unlink(temporary)
     finally:
         try: os.unlink(temporary)
         except FileNotFoundError: pass
@@ -418,12 +438,12 @@ _WORKBENCH = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><met
 :root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;background:#10151d;color:#e8edf5}body{margin:0}header{padding:22px 4vw;background:#182231;border-bottom:1px solid #344256}h1{margin:0;font-size:1.55rem}header p{margin:5px 0;color:#aab8ca}.layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,.8fr);gap:16px;padding:18px 4vw}.panel{background:#182231;border:1px solid #344256;border-radius:12px;padding:16px;min-width:0}h2{font-size:1.1rem;margin:0 0 12px}.stats{display:flex;gap:8px;flex-wrap:wrap}.stat{background:#222f40;padding:10px 14px;border-radius:8px}.stat b{display:block;font-size:1.4rem}.path{border-left:3px solid #d6aa54;padding:8px 12px;margin:9px 0;background:#202c3b}.inferred{border-left-color:#8b9bb1;border-left-style:dashed}.muted{color:#aab8ca}.risk{padding:10px;border-bottom:1px solid #344256}.high{color:#ff9a83}.medium{color:#f2ca78}button,input{font:inherit;background:#243348;color:#fff;border:1px solid #50647e;border-radius:7px;padding:7px}button{cursor:pointer}button:focus,input:focus{outline:2px solid #e1b45f}svg{width:100%;height:440px;background:#111923;border-radius:8px}circle{cursor:pointer;stroke:#e6edf7;stroke-width:1.5}line{stroke:#77879a;stroke-width:1.6}line.inferred{stroke-dasharray:6 5}text{fill:#eaf0f7;font-size:11px;pointer-events:none}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}@media(max-width:850px){.layout{grid-template-columns:1fr}svg{height:360px}}
 </style></head><body><header><h1>SpectraScan — Investigation Workbench</h1><p>Offline evidence analysis · Snapshot <span id="snapshot"></span></p></header><main class="layout"><section class="panel"><h2>Topology & path intelligence</h2><div class="toolbar"><input id="filter" placeholder="Filter node labels" aria-label="Filter node labels"><button id="reset">Reset view</button><button id="download">Export investigation JSON</button></div><svg id="map" role="img" aria-label="Interactive topology graph"></svg><div id="selected" class="muted" aria-live="polite">Select a node to inspect its evidence context.</div><h2 style="margin-top:18px">Attack paths</h2><div id="paths"></div></section><aside><section class="panel"><h2>Investigation overview</h2><div id="stats" class="stats"></div></section><section class="panel" style="margin-top:16px"><h2>Critical nodes & segmentation</h2><div id="segments"></div></section><section class="panel" style="margin-top:16px"><h2>Correlated risks</h2><div id="risks"></div></section><section class="panel" style="margin-top:16px"><h2>Historical changes</h2><div id="history" class="muted"></div></section></aside></main>
 <script>
-const report=__REPORT_DATA__;const $=id=>document.getElementById(id);$('snapshot').textContent=report.snapshot_id;
+const report=__REPORT_DATA__;const $=id=>document.getElementById(id);const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));$('snapshot').textContent=report.snapshot_id;
 const nodes=[...new Set(report.attack_paths.flatMap(p=>p.nodes))];const allIds=[...new Set([...nodes,...report.graph_metrics.critical_nodes,...report.segments.flatMap(s=>s.members),...report.risks.flatMap(r=>r.entities)])].sort();
 $('stats').innerHTML=[['Paths',report.attack_paths.length],['Segments',report.segments.length],['Critical nodes',report.graph_metrics.critical_nodes.length],['Risks',report.risks.length]].map(x=>'<div class="stat"><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
-$('paths').innerHTML=report.attack_paths.map(p=>'<div class="path '+(p.classification==='inferred'?'inferred':'')+'"><b>'+p.classification.toUpperCase()+'</b> · '+p.nodes.length+' nodes · confidence '+p.confidence.toFixed(2)+' · priority '+p.priority_score.toFixed(2)+'<div>'+p.nodes.map(x=>x.slice(0,18)).join(' → ')+'</div></div>').join('')||'<p class="muted">No paths were supplied or identified.</p>';
-$('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+s.id+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('');
-$('risks').innerHTML=report.risks.map(r=>'<div class="risk"><b class="'+r.severity+'">'+r.severity.toUpperCase()+' · '+r.title+'</b><div>'+r.description+'</div><small>'+r.classification+' · confidence '+r.confidence.toFixed(2)+'</small><ul>'+r.reasons.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>').join('')||'<p class="muted">No correlated risks.</p>';
+$('paths').innerHTML=report.attack_paths.map(p=>'<div class="path '+(p.classification==='inferred'?'inferred':'')+'"><b>'+p.classification.toUpperCase()+'</b> · '+p.nodes.length+' nodes · confidence '+p.confidence.toFixed(2)+' · priority '+p.priority_score.toFixed(2)+'<div>'+p.nodes.map(x=>esc(x.slice(0,18))).join(' → ')+'</div></div>').join('')||'<p class="muted">No paths were supplied or identified.</p>';
+$('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+esc(s.id)+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('');
+$('risks').innerHTML=report.risks.map(r=>'<div class="risk"><b class="'+r.severity+'">'+esc(r.severity.toUpperCase())+' · '+esc(r.title)+'</b><div>'+esc(r.description)+'</div><small>'+esc(r.classification)+' · confidence '+r.confidence.toFixed(2)+'</small><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')||'<p class="muted">No correlated risks.</p>';
 $('history').textContent=report.history.length?JSON.stringify(report.history,null,2):'No historical comparison supplied.';
 const svg=$('map'),ns='http://www.w3.org/2000/svg';let selected=null;
 function el(tag,attrs){const e=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));return e}
