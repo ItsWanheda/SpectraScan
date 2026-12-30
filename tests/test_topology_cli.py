@@ -5,7 +5,7 @@ from unittest.mock import patch
 from pathlib import Path
 from argparse import Namespace
 from modules.topology import NetworkGraph,NetworkNode,ObservationEvidence,stable_entity_id
-from modules.topology.cli import _ports,_workbench,_archive,_capture,build_parser
+from modules.topology.cli import _ports,_workbench,_archive,_capture,_discover,build_parser
 
 class TopologyCliTests(unittest.TestCase):
     def test_port_parser(self):
@@ -24,6 +24,41 @@ class TopologyCliTests(unittest.TestCase):
         self.assertIsNone(args.max_targets)
         self.assertIsNone(args.checkpoint)
         self.assertFalse(args.resume)
+
+    def test_discovery_cli_checkpoints_and_resumes_real_runner(self):
+        from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
+        class FakeServer:
+            def __init__(self,hub,**_kwargs): pass
+            def start(self): return "http://127.0.0.1:8765/events"
+            def close(self): pass
+        calls=[]
+        async def fake_discover(targets, **_kwargs):
+            calls.extend(targets)
+            return DiscoveryResult(observations=(DiscoveryObservation(
+                "192.0.2.7","responsive","tcp-connect",0.98),))
+        with tempfile.TemporaryDirectory() as directory:
+            authorization=Path(directory)/"authorization.json"
+            authorization.write_text(json.dumps({"authorized":True,"authorized_by":"test","ticket":"TEST-2",
+                "expires_at":"2099-01-01T00:00:00Z","networks":["192.0.2.0/24"]}),encoding="utf-8")
+            checkpoint=Path(directory)/"discovery.checkpoint.json"
+            output=Path(directory)/"topology.json"
+            base=["discover","--scope","192.0.2.7/32","--authorization",str(authorization),
+                  "--profile","quiet","--ports","9","--timeout","0.05","--concurrency","1",
+                  "--min-concurrency","1","--scan-timeout","5","--rate","100",
+                  "--checkpoint",str(checkpoint),"-o",str(output)]
+            args=build_parser().parse_args(base)
+            with patch("modules.topology.event_stream.DiscoveryEventServer",FakeServer), \\
+                 patch("modules.topology.cli.discover_local",return_value=DiscoveryResult()), \\
+                 patch("modules.topology.cli.discover_hosts",fake_discover):
+                self.assertEqual(_discover(args),0)
+                self.assertTrue(checkpoint.is_file())
+                self.assertEqual(calls,["192.0.2.7"])
+                calls.clear()
+                resumed=build_parser().parse_args(base+["--resume","--overwrite"])
+                self.assertEqual(_discover(resumed),0)
+                self.assertEqual(calls,[])
+            payload=json.loads(output.read_text(encoding="utf-8"))
+            self.assertTrue(any(node["kind"]=="host" for node in payload["nodes"]))
 
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
