@@ -4,7 +4,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
  let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="";
- const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),arrowQuaternion=new THREE.Quaternion();
+ const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),arrowQuaternion=new THREE.Quaternion(),arrowGeometry=arrowGeometry;
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
  const evidenceColors={observed:0xffffff,validated:0x83b8ff,inferred:0xf2bd66,historical:0x8290a0,unidentified:0x91a1b5};
  function fail(reason){state.state="fallback";state.reason=String(reason||"WebGL unavailable").slice(0,240);canvas.hidden=true;}
@@ -83,9 +83,9 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    const highlighted=!!(selectedEdge&&selectedEdge.id===edge.id)||connected||!!(hoveredEdge&&hoveredEdge.id===edge.id)||hoverConnected;
    const isolated=!!(activeNode||selectedEdge||hoverNode||hoveredEdge)&&!highlighted;
    const inferred=edge.classification==="inferred",directed=relationshipIsDirected(edge);if(directed)directedEdges++;
-   const key=[category,edge.classification,highlighted?"active":"normal",isolated?"dim":"full"].join("|");
-   if(!groupedEdges.has(key))groupedEdges.set(key,{category,edges:[],segments:[],arrows:[],opacity:relationshipOpacity(edge,category),highlighted,isolated});
-   const group=groupedEdges.get(key);group.edges.push(edge);group.opacity=Math.max(group.opacity,relationshipOpacity(edge,category));
+   const opacity=relationshipOpacity(edge,category),strengthBucket=Math.round(opacity*10);const key=[category,edge.classification,strengthBucket,highlighted?"active":"normal",isolated?"dim":"full"].join("|");
+   if(!groupedEdges.has(key))groupedEdges.set(key,{category,edges:[],segments:[],arrows:[],opacity,highlighted,isolated});
+   const group=groupedEdges.get(key);group.edges.push(edge);
    group.segments.push(...relationshipSegments(a,b,inferred));
    if(directed){const t=.84;group.arrows.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,dx:b.x-a.x,dy:b.y-a.y,dz:b.z-a.z});}
    categoryCounts[category]=(categoryCounts[category]||0)+1;
@@ -97,7 +97,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
     const geometry=new THREE.BufferGeometry(),material=new THREE.LineBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});
     const lines=new THREE.LineSegments(geometry,material);lines.frustumCulled=false;root.add(lines);
     let arrows=null;
-    if(group.arrows.length){const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});arrows=new THREE.InstancedMesh(new THREE.ConeGeometry(.075,.22,6),arrowMaterial,Math.max(1,group.arrows.length));arrows.frustumCulled=false;root.add(arrows);}
+    if(group.arrows.length){const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});arrows=new THREE.InstancedMesh(arrowGeometry,arrowMaterial,Math.max(1,group.arrows.length));arrows.frustumCulled=false;root.add(arrows);}
     batch={geometry,material,lines,arrows};relationshipBatches.set(key,batch);
    }
    const values=group.segments,capacity=Math.max(96,Math.ceil(values.length/768)*256);
@@ -106,7 +106,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    if(values.length)attribute.array.set(values);attribute.needsUpdate=true;batch.geometry.setDrawRange(0,values.length/3);batch.geometry.computeBoundingSphere();
    batch.material.color.setHex(group.highlighted?0xe9fbff:RELATIONSHIP_STYLES[group.category].color);batch.material.opacity=group.opacity*(group.isolated?.16:1);
    if(group.arrows.length){
-    if(!batch.arrows||batch.arrows.count!==group.arrows.length){if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});batch.arrows=new THREE.InstancedMesh(new THREE.ConeGeometry(.075,.22,6),arrowMaterial,group.arrows.length);batch.arrows.frustumCulled=false;root.add(batch.arrows);}
+    if(!batch.arrows||batch.arrows.count!==group.arrows.length){if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});batch.arrows=new THREE.InstancedMesh(arrowGeometry,arrowMaterial,group.arrows.length);batch.arrows.frustumCulled=false;root.add(batch.arrows);}
     group.arrows.forEach((arrow,index)=>{dummy.position.set(arrow.x,arrow.y,arrow.z);arrowQuaternion.setFromUnitVectors(direction,new THREE.Vector3(arrow.dx,arrow.dy,arrow.dz).normalize());dummy.quaternion.copy(arrowQuaternion);dummy.scale.setScalar(group.isolated?.65:1);dummy.updateMatrix();batch.arrows.setMatrixAt(index,dummy.matrix);});batch.arrows.instanceMatrix.needsUpdate=true;batch.arrows.material.color.setHex(group.highlighted?0xe9fbff:RELATIONSHIP_STYLES[group.category].color);batch.arrows.material.opacity=group.opacity*(group.isolated?.16:1);
    }
   }
@@ -114,6 +114,6 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   root.rotation.set(rotationX,rotationY,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale;camera.position.set(px,py,12/Math.max(.35,zoom));camera.lookAt(px,py,0);
   renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=groupedEdges.size?Array.from(groupedEdges.values()).reduce((sum,group)=>sum+group.edges.length,0):0;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;state.relationshipCategories=categoryCounts;state.directedEdges=directedEdges;state.relationshipDrawCalls=relationshipBatches.size;
  }
- function dispose(){if(disposed)return;disposed=true;clearBatches();clearRelationshipBatches();if(nodeGeometry)nodeGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
+ function dispose(){if(disposed)return;disposed=true;clearBatches();clearRelationshipBatches();if(nodeGeometry)nodeGeometry.dispose();arrowGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
  init();lifecycle.defer(dispose);return Object.freeze({resize,render,dispose,getStatus:()=>Object.freeze({...state,lod:Object.freeze({...state.lod})})});
 }
