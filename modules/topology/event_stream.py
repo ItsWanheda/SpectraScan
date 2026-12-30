@@ -97,13 +97,13 @@ class DiscoveryEventServer:
                 supplied = parse_qs(parsed.query).get("token", [""])[0]
                 origin = self.headers.get("Origin", "")
                 allowed_origin = origin == "null" or origin in {"http://127.0.0.1", "http://localhost", "http://[::1]"}
-                if origin and allowed_origin:
-                    self.send_header("Access-Control-Allow-Origin", origin)
                 if token is not None and not secrets.compare_digest(supplied, token):
                     self.send_error(403)
                     return
                 channel = hub.subscribe()
                 self.send_response(200)
+                if origin and allowed_origin:
+                    self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache, no-store")
                 self.send_header("Connection", "keep-alive")
@@ -111,16 +111,16 @@ class DiscoveryEventServer:
                 self.send_header("Vary", "Origin")
                 self.end_headers()
                 try:
-                    self.wfile.write(b": SpectraScan discovery stream\\n\\n")
+                    self.wfile.write(b": SpectraScan discovery stream\n\n")
                     self.wfile.flush()
                     while True:
                         event = None
                         try:
                             event, data = channel.get(timeout=15)
                             body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-                            self.wfile.write(f"event: {event}\\ndata: {body}\\n\\n".encode("utf-8"))
+                            self.wfile.write(f"event: {event}\ndata: {body}\n\n".encode("utf-8"))
                         except queue.Empty:
-                            self.wfile.write(b": keepalive\\n\\n")
+                            self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
                         if event == "complete":
                             break
