@@ -473,6 +473,7 @@ async def discover_hosts(
     for value in scope:
         network = ipaddress.ip_network(value)
         addresses.extend(network.hosts())
+    addresses = sorted(set(addresses), key=lambda address: (address.version, int(address)))
     if not addresses:
         raise ValueError("discovery scope contains no usable host addresses")
     if len(addresses) * len(selected_ports) > 65536:
