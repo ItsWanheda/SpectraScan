@@ -18,7 +18,7 @@ def _rows(r):
 def _get(f,k,d=None): return f.get(k,d) if isinstance(f,Mapping) else getattr(f,k,d)
 @dataclass(frozen=True)
 class ResponseRecommendation:
-    id:str; finding_id:str; action:str; targets:tuple[str,...]; severity:str; rationale:str; expected_impact:str; approval_required:bool=True; mode:str="simulation_only"; preconditions:tuple[str,...]=()
+    id:str; finding_id:str; action:str; targets:tuple[str,...]; severity:str; rationale:str; expected_impact:str; approval_required:bool=True; mode:str="simulation_only"; preconditions:tuple[str,...]=(); authorization_required:bool=True
     def to_dict(self): return {**self.__dict__,"targets":list(self.targets),"preconditions":list(self.preconditions)}
 @dataclass(frozen=True)
 class ResponsePlan:
@@ -26,6 +26,7 @@ class ResponsePlan:
     def to_dict(self): return {"schema":"spectrascan-response-plan/1.0","snapshot_id":self.snapshot_id,"mode":self.mode,"execution":"planning_only","recommendations":[x.to_dict() for x in self.recommendations]}
 def plan_response(report,*,mode="simulation_only",approval_required=True):
     if mode not in {"simulation_only","approval_required"}: raise ValueError("invalid response mode")
+    if approval_required is not True: raise ValueError("all response plans must require explicit approval")
     sid,findings=_rows(report); out=[]
     for f in findings:
         fid=_get(f,"id"); code=_get(f,"code",""); targets=tuple(sorted(set(_get(f,"entities",()) or ())))

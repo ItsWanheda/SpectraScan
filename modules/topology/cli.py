@@ -186,7 +186,13 @@ def _workbench(args):
         description=str(item.get("description") or item.get("explanation") or item.get("rationale") or item.get("interpretation") or "Imported phase evidence.")[:2000]
         confidence=item.get("confidence",0.5)
         if isinstance(confidence,bool) or not isinstance(confidence,(int,float)) or not 0<=confidence<=1: confidence=0.5
-        findings.append({"id":str(item.get("id",source+":"+str(index))),"code":code,"severity":severity,"title":title,"description":description,"entities":[x for x in entities if isinstance(x,str)],"evidence":evidence,"confidence":confidence,"risk_score":item.get("risk_score",0)})
+        classification=item.get("classification","unclassified")
+        if not isinstance(classification,str) or not classification.strip(): classification="unclassified"
+        classification=classification.strip()[:64]
+        reasons=item.get("reasons",[])
+        if not isinstance(reasons,(list,tuple)): reasons=[]
+        reasons=[str(reason)[:1000] for reason in reasons[:50]]
+        findings.append({"id":str(item.get("id",source+":"+str(index))),"code":code,"severity":severity,"title":title,"description":description,"entities":[x for x in entities if isinstance(x,str)],"evidence":evidence,"confidence":confidence,"classification":classification,"reasons":reasons,"risk_score":item.get("risk_score",item.get("priority_score",0))})
     for path in args.reports:
         data=_json_file(path,32*1024*1024)
         schema=str(data.get("schema","unknown"))
@@ -204,7 +210,7 @@ def _workbench(args):
         if any(key in data for key in ("status","started_at","completed_at","hosts","errors","progress")):
             discovery_status={"source":str(path),"schema":schema,"status":data.get("status",data.get("scan_status","completed")),"started_at":data.get("started_at"),"completed_at":data.get("completed_at"),"hosts":data.get("hosts",data.get("discovered_hosts",[])),"errors":data.get("errors",[]),"progress":data.get("progress")}
         candidates=[]
-        for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
+        for key in ("findings","risk_findings","risks","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
             rows=data.get(key,[])
             if isinstance(rows,list): candidates.extend((key,x) for x in rows)
         for parent,key in (("posture","findings"),("compliance","findings"),("policy_report","findings"),("monitoring","events"),("response_plan","recommendations"),("controls","controls"),("attack_surface","assets")):

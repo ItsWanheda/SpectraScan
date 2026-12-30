@@ -10,7 +10,7 @@
   </a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
-  <img src="https://img.shields.io/badge/Snapshot-2.6.0-blue.svg" alt="SpectraScan 2.6.0 development snapshot">
+  <img src="https://img.shields.io/badge/Snapshot-3.0.0-dev-blue.svg" alt="SpectraScan 3.0.0 development branch">
   <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
@@ -31,19 +31,20 @@
 
 ## 🧭 SpectraScan 3.0.0 development — Network Intelligence
 
-The `feat/network-intelligence-3.0.0` branch contains the staged network-intelligence work:
-- **Phase A:** evidence-preserving topology schema and stable graph entities.
-- **Phase B:** bounded IPv4/IPv6 discovery and topology construction.
-- **Phase C:** explainable service/device intelligence and findings.
-- **Phase D:** offline interactive 3D topology investigation workbench.
-- **Phase E:** historical snapshot diffs, confidence-weighted graph paths, and an immutable local snapshot archive.
-- **Phase G:** offline behavioural anomaly detection, threat-indicator correlation, risk scoring and an investigation workbench.
-- **Phase H:** approval-gated response planning, firewall intelligence, dependency-aware containment, remediation tracking and defensive validation.
-- **Phase G:** offline behavioural anomaly detection, threat-indicator correlation, risk scoring and an investigation workbench.
-- **Phase H:** approval-gated response planning, firewall intelligence, dependency-aware containment, remediation tracking and defensive validation.
+The feat/network-intelligence-3.0.0 branch integrates the A–J network-intelligence work while preserving the original reconnaissance, protocol, OSINT, reporting and CLI modules:
 
-Phase E is available through the Python API in `modules.topology`. See [Phase E documentation](docs/topology-history-phase-e.md) and the dedicated [Phase E CI workflow](.github/workflows/phase-e.yml). This development work does not change the separate 2.6.0 snapshot.
+- **Phase A:** versioned topology models, stable graph identities and evidence provenance.
+- **Phase B:** bounded IPv4/IPv6 discovery, subnet and gateway context, and explicit scope controls.
+- **Phase C:** explainable device/service intelligence, findings and observed-versus-inferred relationships.
+- **Phase D:** offline interactive 3D investigation workbench.
+- **Phase E:** immutable topology snapshots, historical diffs and graph-path analysis.
+- **Phase F:** attack-path, segmentation, graph-centrality and risk investigation.
+- **Phase G:** behavioural anomaly and threat-intelligence correlation.
+- **Phase H:** approval-gated defensive planning, firewall analysis, dependency-aware containment and remediation tracking.
+- **Phase I:** continuous security assurance, posture, compliance and control verification.
+- **Phase J:** explicitly authorized active service validation, TLS checks and segmentation tests.
 
+The VERSION file, package metadata and CLI identify this branch as 3.0.0. It remains a development build until the complete cross-platform, browser, regression and security gates pass and an official GitHub Release is published. See the topology documentation, individual Phase A–J documents and CHANGELOG.md.
 ---
 
 ## 📖 About SpectraScan
@@ -62,7 +63,7 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Development snapshot | `2.6.0` (pre-release) |
+| 🏷️ Development version | `3.0.0` (not yet an official release) |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
@@ -179,7 +180,7 @@ Set `SPECTRASCAN_HOME` to use a different directory.
 
 **SpectraScan 2.6.0 — Bug Bounty Workbench**
 
-This snapshot expands the scan engine, protocol reliability, reporting, validation, and operational safety. It is the current 2.6.0 development snapshot; it is not an official stable release until the release gates pass and a GitHub Release is published.
+This section records the earlier 2.6.0 Bug Bounty Workbench snapshot for historical context. It is not the active version represented by this branch. The current branch is version 3.0.0 and remains a development build until its release gates pass and an official GitHub Release is published.
 
 ### Scan engine and reliability
 - ⏱️ Shared scan-wide deadlines and cooperative cancellation across supported scan workflows.
@@ -213,7 +214,7 @@ This snapshot expands the scan engine, protocol reliability, reporting, validati
 - Python **3.10 or newer** is required.
 - Linux, Windows, and macOS are covered by the project's cross-platform CI matrix.
 - `modules/brute_forcer.py` remains unchanged in this development scope.
-- The canonical `VERSION` and package metadata remain unchanged until release validation is complete.
+- This branch records 3.0.0 in VERSION, pyproject.toml and the CLI; those identifiers do not by themselves make it an official release.
 - See [SECURITY.md](SECURITY.md) for supported release lines and the security-support policy, and [CHANGELOG.md](CHANGELOG.md) for the detailed change record.
 
 ---
@@ -578,7 +579,7 @@ Install the resolver-locked development environment and run the regression suite
 uv sync --locked --group dev
 uv run python -m compileall -q SpectraScan.py modules tests
 uv run python -m unittest discover -s tests -p "test_*.py"
-uv run coverage run --branch --source=modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
+uv run coverage run --branch --source=modules.topology,modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
 uv run coverage report --fail-under=35
 ```
 
@@ -586,12 +587,11 @@ The resolver-generated `uv.lock` pins the complete dependency graph for reproduc
 
 Automated tests do not replace integration testing. Validate protocol behavior against services in a controlled environment before relying on results in production assessments.
 
-## 🧭 SpectraScan 3.0.0 development
+## 🧭 SpectraScan 3.0.0 development branch
 
-The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving topology model. Phase B adds IPv4/IPv6 normalization, interface and cross-platform gateway discovery, subnet derivation, bounded explicit scope validation, explainable device classification, and evidence-backed graph construction. Local discovery reads interface and route metadata without sending packets. Active host discovery is a separate API that requires explicit IP/CIDR scope, bounds concurrency and probe budgets, and treats failed TCP connections as unknown rather than proof of offline hosts. Phase C adds explainable device fingerprints, service intelligence from supplied observations, inferred gateway relationships, subnet-overlap analysis, and evidence-backed risk/anomaly findings. Phase C analysis is offline and does not initiate additional probes. The interactive 3D viewer is delivered in Phase D as a self-contained offline HTML investigation workbench.
+The current development line builds on the original SpectraScan modules rather than replacing them. The canonical Phase A topology schema is the shared evidence model; Phases B and C collect and interpret scoped discovery evidence; Phases D–I provide visualization, history, investigation, threat, defense and assurance; and Phase J adds time-limited, explicitly authorized active validation. Phase reports can be reviewed together in the unified offline 3D workbench. Active operations remain bounded and authorization-scoped; inferred relationships, heuristic risk leads and suspected vulnerability correlations retain those distinctions.
 
-See the [network topology data model](docs/network-topology-data-model.md), [topology JSON Schema](schemas/network-topology-v1.schema.json), and [Phase B discovery design](docs/network-discovery-phase-b.md), plus the [Phase C network intelligence design](docs/network-intelligence-phase-c.md), and the [Phase D 3D investigation workbench](docs/network-visualization-phase-d.md). Development branch: `feat/network-intelligence-3.0.0`.
-
+See the network topology data model, topology JSON Schema, Phase B discovery design, Phase C network intelligence design, Phase D 3D investigation workbench and the Phase E–J documents linked above. Development branch: feat/network-intelligence-3.0.0.
 ## 🛡️ Security & responsible use
 
 SpectraScan is intended for education, research, and authorized security assessments.

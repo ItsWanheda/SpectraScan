@@ -1,6 +1,15 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** Phases A–J are implemented on the development branch, including the shared 3D workbench and authorized active validation. This is a development snapshot, not an official release; verify all phase and full-suite CI gates before publishing. The 2.6.0 branch and report schema remain isolated and unchanged.
+> **Status:** The A–J implementation is present on the development branch, including the shared 3D workbench and explicitly authorized active validation. This is a development snapshot, not an official release. Publication requires all phase gates, the complete cross-platform regression matrix, browser validation, Bandit and dependency auditing to pass for the exact release commit. The legacy report schema remains unchanged.
+
+### Fixed — cross-platform and workbench integration
+- Normalize POSIX unlimited-address-space sentinels before applying resource limits, preserving the inherited hard limit on Darwin and other POSIX runtimes.
+- Correct case-insensitive normalization of caller-supplied MAC OUI prefixes.
+- Keep active-validation security-intelligence fixtures aligned with the required versioned report, authorization provenance and audit events.
+- Consume bounded metadata-only traffic events in the live 3D workbench and allow traffic-only signal playback.
+- Make the browser interaction suite safe for standard-library unittest discovery when Playwright is not installed.
+- Import Phase F risks into the shared evidence queue while retaining finding classification, confidence, reasons and evidence.
+- Require explicit approval and authorization metadata on every Phase H response recommendation; response plans remain planning-only.
 
 ### Added — Phase J
 - Add explicitly authorized, scope-checked TCP reachability and bounded service fingerprint validation.
@@ -72,8 +81,8 @@
 - Add atomic output writing with overwrite protection and symlink rejection, plus a Python CLI for generating portable HTML workbenches.
 - Add independent Phase D regression fixtures and a dedicated Python 3.10–3.12 Linux/Windows CI gate with embedded JavaScript syntax validation and Bandit.
 
-### Not yet implemented
-- Historical topology comparison across snapshots, advanced graph algorithms/path analysis, and richer 3D scene layouts or exports.
+### Release verification
+- This development changelog is not a release certificate. Publish only after all branch CI gates and the tagged-source release workflow succeed.
 
 ---
 

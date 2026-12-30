@@ -69,8 +69,8 @@ jobs:
             }
             const next = changelog.indexOf("\n## [", start + heading.length);
             const section = changelog.slice(start, next < 0 ? undefined : next).trim();
-            if (/\(Unreleased\)/i.test(section) || /Unreleased/i.test(section.slice(0, 250))) {
-              core.setFailed("The " + version + " changelog entry is still marked Unreleased");
+            if (/(?:Unreleased|development|pre-release|release candidate)/i.test(section.slice(0, 300))) {
+              core.setFailed("The " + version + " changelog entry is still marked as development or pre-release");
               return;
             }
             await github.rest.repos.createRelease({

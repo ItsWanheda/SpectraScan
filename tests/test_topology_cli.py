@@ -151,4 +151,40 @@ class TopologyCliTests(unittest.TestCase):
             self.assertIn("spectrascan-active-validation/1.0",rendered)
             self.assertIn("phase-j.json",rendered)
 
+    def test_phase_f_risks_are_integrated_with_classification_and_reasoning(self):
+        evidence=(ObservationEvidence("phase-f-cli-test","fixture"),)
+        host=NetworkNode(stable_entity_id("host","198.51.100.40"),"host","phase-f-host",
+                         evidence=evidence,attributes={"address":"198.51.100.40"})
+        graph=NetworkGraph("phase-f-cli-snapshot",(host,),())
+        report_payload={
+            "schema":"spectrascan-investigation/1.0",
+            "risks":[{
+                "id":"risk:phase-f-lead",
+                "code":"management_service_exposure",
+                "severity":"medium",
+                "title":"Management service requires review",
+                "description":"A management service was observed.",
+                "entities":[host.id],
+                "evidence":[{"source":"fixture","method":"service_observation"}],
+                "confidence":0.74,
+                "classification":"heuristic_lead",
+                "reasons":["Port presence alone is not proof of vulnerability."]
+            }]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            topology=Path(directory)/"topology.json"
+            report=Path(directory)/"phase-f.json"
+            output=Path(directory)/"workbench.html"
+            topology.write_text(graph.to_json(),encoding="utf-8")
+            report.write_text(json.dumps(report_payload),encoding="utf-8")
+            result=_workbench(Namespace(topology=str(topology),reports=[str(report)],
+                                        output=str(output),overwrite=False,
+                                        history_dir=None,oui_database=None))
+            self.assertEqual(result,0)
+            rendered=output.read_text(encoding="utf-8")
+            self.assertIn("Management service requires review",rendered)
+            self.assertIn("heuristic_lead",rendered)
+            self.assertIn("Port presence alone is not proof of vulnerability.",rendered)
+            self.assertIn("phase-f.json",rendered)
+
 if __name__=="__main__":unittest.main()

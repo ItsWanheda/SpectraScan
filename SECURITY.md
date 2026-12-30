@@ -8,15 +8,12 @@ SpectraScan follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 | Version line | Support status | Guidance |
 |---|---|---|
-| **2.6.x** | 🧪 Current development / pre-release line | The 2.6.0 snapshot is under validation. Stable security support begins when the version is published as an official GitHub Release. Do not treat this snapshot as a stable release yet. |
-| **2.5.x** | ⚠️ Legacy / best effort | No guaranteed security backports or maintenance window. Upgrade to the stable 2.6.x release when it is published. |
-| **2.4.x** | ⚠️ Legacy / best effort | No guaranteed security backports. Upgrade to the latest stable release. |
-| **2.3.x and earlier** | ❌ Unsupported | No security fixes or maintenance are promised. Upgrade to the latest stable release. |
+| **3.0.x** | 🧪 Current development / pre-release line | The 3.0.0 network-intelligence branch is under final cross-platform, integration and security verification. It is not a supported stable release until a matching tag and GitHub Release are published. |
+| **2.6.x** | ⚠️ Previous development snapshot | The 2.6.0 Bug Bounty Workbench snapshot is retained for historical compatibility. It is not the active development line and has no guaranteed security backports. |
+| **2.5.x and 2.4.x** | ⚠️ Legacy / best effort | No guaranteed security backports or maintenance window. Use a currently published stable release where available. |
+| **2.3.x and earlier** | ❌ Unsupported | No security fixes or maintenance are promised. |
 
-The repository has historical published releases (including 2.0.0, 1.5.0, and 1.0.0). Older release lines are unsupported. The 2.5.x and 2.4.x source/version lines should not be mistaken for published GitHub Releases unless a corresponding release entry and tag exist.
-
-Only versions listed on the [GitHub Releases page](https://github.com/ItsWanheda/SpectraScan/releases) are official release artifacts. When a new stable release is published, this table and the release notes will be updated to identify the supported current and previous lines.
-
+A version number in VERSION, package metadata, a branch or a tag candidate does not establish an official release. Only versions listed on the GitHub Releases page are official release artifacts. The support status will be updated after 3.0.0 has passed its tagged-source release workflow and is published.
 ## Supported Python versions
 
 - **Python 3.10 and newer:** supported runtime range, subject to the platform and dependency constraints documented by the project.

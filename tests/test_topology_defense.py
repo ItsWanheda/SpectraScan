@@ -14,7 +14,8 @@ def threat(g,b):
 class PhaseHTests(unittest.TestCase):
  def test_response_requires_approval_and_never_executes(self):
   g,a,b,e=graph("s");p=plan_response(threat(g,b),mode="approval_required")
-  self.assertTrue(p.recommendations[0].approval_required);self.assertEqual(p.recommendations[0].action,"isolate_asset");self.assertEqual(p.to_dict()["execution"],"planning_only")
+  self.assertTrue(p.recommendations[0].approval_required);self.assertTrue(p.recommendations[0].authorization_required);self.assertEqual(p.recommendations[0].action,"isolate_asset");self.assertEqual(p.to_dict()["execution"],"planning_only")
+  with self.assertRaises(ValueError):plan_response(threat(g,b),approval_required=False)
  def test_firewall_permissive_rule(self):
   r=analyze_firewall_rules([FirewallRule("wide","allow")])
   self.assertIn("overly_permissive_rule",{x.code for x in r.findings})
