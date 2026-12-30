@@ -227,7 +227,7 @@ class AgentWorker:
     """Long-running remote agent that polls over verified mutual TLS."""
     def __init__(self, agent_id: str, secret: bytes, host: str, port: int,
                  tls_context: ssl.SSLContext, allowed_scopes: tuple[str, ...],
-                 *, poll_interval: float = 2.0) -> None:
+                 authorization: AuthorizationScope, *, poll_interval: float = 2.0) -> None:
         if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 128:
             raise ValueError("invalid agent ID")
         if not isinstance(secret, bytes) or len(secret) < 32:
