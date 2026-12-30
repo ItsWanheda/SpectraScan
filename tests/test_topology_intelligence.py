@@ -119,6 +119,16 @@ class NetworkIntelligenceTests(unittest.TestCase):
         self.assertEqual(finding.severity, "medium")
         self.assertTrue(finding.evidence)
 
+    def test_shared_subnet_peer_relationship_is_inferred_not_observed(self):
+        result = DiscoveryResult(networks=("192.0.2.0/24",), observations=(
+            DiscoveryObservation("192.0.2.70", "responsive", "tcp", 0.9, evidence=(self.evidence(),)),
+            DiscoveryObservation("192.0.2.71", "responsive", "tcp", 0.9, evidence=(self.evidence(),)),
+        ))
+        report = analyze_network(result, snapshot_id="peer-correlation")
+        edge = next(edge for edge in report.graph.edges if edge.relationship == "shares_subnet")
+        self.assertEqual(edge.classification, "inferred")
+        self.assertEqual(edge.confidence, 0.4)
+        self.assertIn("192.0.2.0/24", edge.evidence[0].details["network"])
     def test_shared_gateway_relationship_is_explicitly_inferred(self):
         result = DiscoveryResult(
             networks=("192.0.2.0/24",),
