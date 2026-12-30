@@ -151,13 +151,16 @@ class InvestigationReport:
 
 def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> GraphMetrics:
     """Calculate degree, normalized Brandes betweenness, components, bridges and articulation points."""
-    nodes, adj, _ = _adjacency(graph, include_inferred=include_inferred)
+    nodes = {n.id: n for n in graph.nodes}
+    if len(nodes) > MAX_ANALYSIS_NODES:
+        raise ValueError("graph exceeds analysis node limit")
     ids = sorted(nodes)
     undirected = {n: set() for n in ids}
-    for source in ids:
-        for target, _ in adj[source]:
-            undirected[source].add(target)
-            undirected[target].add(source)
+    for edge in graph.edges:
+        if edge.classification == "inferred" and not include_inferred:
+            continue
+        undirected[edge.source].add(edge.target)
+        undirected[edge.target].add(edge.source)
     degree = {n: len(undirected[n]) for n in ids}
     centrality = {n: 0.0 for n in ids}
     # Brandes algorithm on an unweighted, undirected projection.
@@ -238,9 +241,12 @@ def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> Grap
                 low[vertex] = min(low[vertex], discovery[neighbor])
     bridge_ids = []
     for left, right in sorted(bridges):
-        matches = [e.id for e in graph.edges if {e.source, e.target} == {left, right}]
-        bridge_ids.extend(sorted(matches))
-    # Criticality is transparent: articulation/bridge membership or top-decile betweenness/degree.
+        matches = [e.id for e in graph.edges if {e.source, e.target} == {left, right}
+                   and (include_inferred or e.classification == "observed")]
+        # Parallel relationships mean no individual edge is a graph bridge.
+        if len(matches) == 1:
+            bridge_ids.append(matches[0])
+    # Criticality is transparent: articulation membership or top-decile betweenness/degree.
     ranked = sorted(ids, key=lambda n: (-centrality[n], -degree[n], n))
     cutoff = max(1, math.ceil(len(ids) * 0.1)) if ids else 0
     critical = set(articulation)
@@ -337,13 +343,18 @@ def correlate_risks(graph: NetworkGraph, *, findings: Iterable[Any] = ()) -> tup
                 confidence, cls, (f"Path contains {len(path.edges)} relationship(s).",
                 "Observed-only" if cls == "observed" else "At least one relationship is inferred; validate before treating the path as reachable.")))
     for finding in findings:
+        if hasattr(finding, "to_dict"):
+            finding = finding.to_dict()
         if not isinstance(finding, Mapping): continue
         entities = tuple(sorted(x for x in finding.get("entities", []) if isinstance(x, str) and x in nodes))
         if not entities: continue
         confidence = finding.get("confidence", 0.5)
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1: continue
+        severity = str(finding.get("severity", "informational")).lower()
+        if severity not in {"critical", "high", "medium", "low", "informational"}:
+            severity = "informational"
         risks.append(RiskFinding(_risk_id(str(finding.get("code", "external_finding")), entities),
-            str(finding.get("code", "external_finding")), str(finding.get("severity", "informational")),
+            str(finding.get("code", "external_finding")), severity,
             str(finding.get("title", "Correlated intelligence finding")),
             str(finding.get("description", "Finding correlated with known topology entities.")),
             entities, tuple(str(x) for x in finding.get("evidence", []) if isinstance(x, str)),
