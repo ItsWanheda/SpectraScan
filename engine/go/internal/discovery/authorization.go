@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -113,7 +114,5 @@ func ExpandAuthorizedScope(approval AuthorizationFile,requested []string,maxTarg
 }
 
 func sortAddrs(addresses []netip.Addr) {
-	for i:=1;i<len(addresses);i++ {
-		for j:=i;j>0 && addresses[j].Less(addresses[j-1]);j-- { addresses[j],addresses[j-1]=addresses[j-1],addresses[j] }
-	}
+	sort.Slice(addresses,func(i,j int)bool{return addresses[i].Less(addresses[j])})
 }
