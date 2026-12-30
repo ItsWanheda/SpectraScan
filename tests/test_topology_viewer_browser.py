@@ -272,6 +272,39 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_k17_global_search_and_keyboard_command_palette(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.keyboard.press("Control+k")
+                self.assertTrue(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                page.locator("#commandSearch").fill("mobile-lab-host")
+                result = page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host")
+                self.assertEqual(result.count(), 1)
+                self.assertIn("Host", result.first.inner_text())
+                page.keyboard.press("Enter")
+                self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                self.assertIn("mobile-lab-host", page.locator("#detailsPane").inner_text())
+                page.keyboard.press("Control+k")
+                page.locator("#commandSearch").fill("Synthetic high-risk fixture")
+                self.assertTrue(page.locator("#commandResults").get_by_text("Synthetic high-risk fixture").is_visible())
+                page.keyboard.press("Escape")
+                self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                page.locator("#commandOpen").click()
+                self.assertTrue(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                page.locator("#commandClose").click()
+                self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_frontend_router_state_store_and_lifecycle(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
