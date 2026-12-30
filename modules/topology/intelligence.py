@@ -62,6 +62,8 @@ class ServiceObservation:
     observed_at: Optional[str] = None
     evidence: tuple[ObservationEvidence, ...] = ()
     def __post_init__(self):
+        if not isinstance(self.address, str):
+            raise ValueError("service address must be an IP address")
         ipaddress.ip_address(self.address.split("%", 1)[0])
         if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
             raise ValueError("service port must be an integer in 1..65535")
@@ -69,7 +71,9 @@ class ServiceObservation:
             raise ValueError("transport must be tcp or udp")
         if self.banner is not None and (not isinstance(self.banner, str) or len(self.banner) > 2048 or any(ord(c)<32 and c not in "\t" for c in self.banner)):
             raise ValueError("banner must be bounded printable text")
-        if any(not isinstance(e, ObservationEvidence) for e in self.evidence):
+        if self.observed_at is not None and (not isinstance(self.observed_at, str) or not self.observed_at.strip() or len(self.observed_at) > 80):
+            raise ValueError("observed_at must be bounded non-empty text")
+        if not isinstance(self.evidence, (tuple, list)) or any(not isinstance(e, ObservationEvidence) for e in self.evidence):
             raise ValueError("service evidence must contain ObservationEvidence")
         object.__setattr__(self, "evidence", tuple(self.evidence))
 @dataclass(frozen=True)
