@@ -357,7 +357,7 @@ def _discover(args):
                 "os_evidence": list(observation.os_evidence),
                 "mac_address": observation.mac_address, "machine_id": observation.machine_id,
                 "certificate_fingerprint": observation.certificate_fingerprint,
-                "agent_id": observation.agent_id,
+                "agent_id": observation.agent_id, "dhcp_client_id": observation.dhcp_client_id,
                 "evidence": [item.to_dict() for item in observation.evidence],
             }
         def progress(done, total):
@@ -374,7 +374,8 @@ def _discover(args):
             tuple(item.get("open_ports", [])), tuple(item.get("service_banners", [])),
             item.get("os_family", "unknown"), item.get("os_confidence", 0.0),
             tuple(item.get("os_evidence", [])), item.get("mac_address"),
-            item.get("machine_id"), item.get("certificate_fingerprint"), item.get("agent_id"))
+            item.get("machine_id"), item.get("certificate_fingerprint"), item.get("agent_id"),
+            item.get("dhcp_client_id"))
             for item in values)
         active = DiscoveryResult(observations=observations, started_at=time.time(), completed_at=time.time())
         return merge_discovery_results(local, active)
