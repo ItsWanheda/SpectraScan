@@ -9,14 +9,16 @@ const COLORS={host:UI_COLORS.host,network:UI_COLORS.network,subnet:UI_COLORS.net
 const GLYPHS={host:"H",network:"N",subnet:"S",gateway:"G",interface:"I",device:"D",service:"⌘",port:"P",domain:"◎",finding:"!",unknown:"?"};
 let activeTopology=DATA.topology,nodes=activeTopology.nodes||[],edges=activeTopology.edges||[],findings=DATA.findings||[],services=DATA.services||[],phaseReports=DATA.phase_reports||[],trafficFlows=DATA.traffic_flows||[],history=DATA.history||{},discoveryStatus=DATA.discovery_status||{};
 const historySnapshots=Array.isArray(DATA.history_snapshots)?DATA.history_snapshots.filter(item=>item&&item.topology&&Array.isArray(item.topology.nodes)&&Array.isArray(item.topology.edges)):[];if(!historySnapshots.some(item=>item.topology.snapshot_id===activeTopology.snapshot_id))historySnapshots.push({topology:activeTopology,diff:DATA.active_snapshot_diff||null});let activeSnapshotIndex=Math.max(0,historySnapshots.findIndex(item=>item.topology.snapshot_id===activeTopology.snapshot_id));if(historySnapshots[activeSnapshotIndex]?.diff)history=historySnapshots[activeSnapshotIndex].diff;
-const temporalTwin=DATA.temporal_twin;\nconst securityRelationshipGraph=DATA.security_relationship_graph;
+const temporalTwin=DATA.temporal_twin;
+const securityRelationshipGraph=DATA.security_relationship_graph;
 const PANEL_ROUTES=FRONTEND_PANEL_ROUTES;
 const panelRouter=createPanelRouter(window,PANEL_ROUTES,"dashboard");
 const workbenchStore=createWorkbenchStore({selectedEntityId:null,activePanel:panelRouter.current(),snapshotId:activeTopology.snapshot_id,streamStatus:"idle",lifecycle:"booting"});
 const lifecycle=createLifecycle(window);
 window.SpectraScanWorkbench=Object.freeze({
  getHistorySnapshotCount:()=>historySnapshots.length,
- getTemporalTwinSummary:()=>({...temporalTwin.summary}),\n getSecurityRelationshipGraphSummary:()=>({...securityRelationshipGraph.summary}),
+ getTemporalTwinSummary:()=>({...temporalTwin.summary}),
+ getSecurityRelationshipGraphSummary:()=>({...securityRelationshipGraph.summary}),
  getCameraState:()=>({rotationX,rotationY,zoom,panX,panY}),
  getLayoutPositions:mode=>makePositions(mode),
  getState:()=>workbenchStore.getState(),
