@@ -111,6 +111,22 @@ def test_persistent_recurring_collector_archives_and_releases_lock(tmp_path) -> 
     asyncio.run(scenario())
 
 
+def test_persistent_collector_recovers_dead_process_lock(tmp_path) -> None:
+    from modules.topology.history import SnapshotStore
+    async def scenario() -> None:
+        state = PersistentScheduleState(tmp_path / "restart.json")
+        lock = state.path.with_suffix(state.path.suffix + ".lock")
+        lock.write_text("2147483647", encoding="ascii")
+        token = CancellationToken()
+        token.cancel("stop before first scheduled run")
+        collector = PersistentRecurringSnapshotCollector(
+            SnapshotStore(tmp_path / "restart-history"), state,
+            RecurringSchedule(60), lambda: None)
+        assert await collector.run_forever(token) == ()
+        assert not lock.exists()
+    asyncio.run(scenario())
+
+
 def test_single_address_scope_is_scanned_and_checkpointed(tmp_path) -> None:
     async def scenario() -> None:
         profile = ScanProfile("single", (80,), 0.5, 1, 1, 100.0, 1, 1, 5.0, False)
