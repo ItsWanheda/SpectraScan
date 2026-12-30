@@ -7,7 +7,7 @@ from modules.topology.discovery import (
     DiscoveryObservation, DiscoveryResult, GatewayRoute, InterfaceAddress, NetworkInterface,
     build_topology, classify_device, collect_interfaces, derive_networks,
     normalize_scope, parse_linux_ipv4_routes, parse_linux_ipv6_routes,
-    resolve_host_addresses,
+    resolve_host_addresses, discover_hosts,
 )
 from modules.topology.models import ObservationEvidence
 
@@ -111,6 +111,32 @@ class NetworkDiscoveryTests(unittest.TestCase):
         edge = next(edge for edge in graph.edges if edge.relationship == "classified_as")
         self.assertEqual(edge.classification, "inferred")
         self.assertLess(edge.confidence, 1.0)
+
+
+class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_ipv4_scope_finds_local_tcp_listener(self):
+        async def handler(reader, writer):
+            writer.close()
+            await writer.wait_closed()
+
+        server = await __import__("asyncio").start_server(handler, "127.0.0.1", 0)
+        try:
+            port = server.sockets[0].getsockname()[1]
+            result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5)
+            self.assertEqual(len(result.observations), 1)
+            observation = result.observations[0]
+            self.assertEqual(observation.status, "responsive")
+            self.assertEqual(observation.confidence, 0.98)
+            self.assertEqual(observation.evidence[0].details["responsive_ports"], [port])
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def test_probe_budget_and_port_validation(self):
+        with self.assertRaises(ValueError):
+            await discover_hosts(["192.0.2.0/24"], ports=tuple(range(1, 257)))
+        with self.assertRaises(ValueError):
+            await discover_hosts(["192.0.2.1"], ports=(0,))
 
 
 if __name__ == "__main__":
