@@ -222,6 +222,18 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             nodes[host_id] = NetworkNode(old.id,old.kind,old.label,old.classification,old.confidence,
                                          old.identity,old.evidence,attrs)
         if fp["device_type"] != "unknown":
+            # Replace a weaker Phase B inferred label when Phase C has a more
+            # specific fingerprint; never leave contradictory device nodes.
+            obsolete = [
+                node_id for node_id, node in nodes.items()
+                if node.kind == "device" and node.classification == "inferred"
+                and node.identity and node.identity.startswith(f"{address}:")
+                and node.identity != f"{address}:{fp['device_type']}"
+            ]
+            for node_id in obsolete:
+                nodes.pop(node_id, None)
+                edges = {edge_id: edge for edge_id, edge in edges.items()
+                         if edge.source != node_id and edge.target != node_id}
             device_id = stable_entity_id("device", f"{address}:{fp['device_type']}")
             if device_id not in nodes:
                 evidence = obs.evidence or (ObservationEvidence("network intelligence","device fingerprint",details={"reason":fp["reason"]}),)
