@@ -288,14 +288,24 @@ def _node_confidence(node: NetworkNode) -> float:
 
 
 def _management_ports(node: NetworkNode) -> list[int]:
+    # Phase C models services as first-class service nodes; Phase B host
+    # observations may instead carry a list of open ports on the host node.
     ports = node.attributes.get("open_ports", node.attributes.get("ports", []))
-    if not isinstance(ports, (list, tuple)): return []
     result = []
+    if isinstance(node.attributes.get("port"), int):
+        ports = list(ports) if isinstance(ports, (list, tuple)) else []
+        ports.append(node.attributes["port"])
+    if not isinstance(ports, (list, tuple)): return []
     for item in ports:
         port = item.get("port") if isinstance(item, Mapping) else item
         if isinstance(port, int) and not isinstance(port, bool) and port in MANAGEMENT_PORTS:
             result.append(port)
     return sorted(set(result))
+
+
+def _is_sensitive(node: NetworkNode) -> bool:
+    return (node.kind in SENSITIVE_KINDS or node.attributes.get("sensitive") is True
+            or (node.kind == "service" and node.attributes.get("category") in {"database", "directory"}))
 
 
 def _risk_id(code: str, entities: Iterable[str]) -> str:
@@ -324,7 +334,7 @@ def correlate_risks(graph: NetworkGraph, *, findings: Iterable[Any] = ()) -> tup
         if not _management_ports(nodes[source]): continue
         paths_seen = set()
         for target in sorted(nodes):
-            if source == target or (nodes[target].kind not in SENSITIVE_KINDS and not nodes[target].attributes.get("sensitive")): continue
+            if source == target or not _is_sensitive(nodes[target]): continue
             try: paths = find_paths(graph, source, target, max_hops=8, max_paths=1, max_expansions=10000)
             except ValueError: continue
             if not paths: continue
@@ -372,11 +382,14 @@ def analyze_attack_paths(graph: NetworkGraph, entry_points: Iterable[str], sensi
     nodes, _, _ = _adjacency(graph, include_inferred=include_inferred)
     entries, targets = sorted(set(entry_points)), sorted(set(sensitive_assets))
     if any(x not in nodes for x in entries + targets): raise ValueError("all entry points and sensitive assets must exist in graph")
+    if len(entries) * len(targets) > 256:
+        raise ValueError("entry-point/asset pair count exceeds the 256-pair analysis budget")
     result = []
     for source in entries:
         for target in targets:
             if source == target: continue
             paths = find_paths(graph, source, target, max_hops=max_hops, max_paths=max_paths_per_pair,
+                               max_expansions=5000,
                                classifications=("observed", "inferred") if include_inferred else ("observed",))
             for path in paths:
                 edge_map = {e.id: e for e in graph.edges}
