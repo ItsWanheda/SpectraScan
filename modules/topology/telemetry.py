@@ -44,7 +44,7 @@ def normalize_flow(value: Mapping[str, Any]) -> TrafficFlow:
     try:
         source = str(ipaddress.ip_address(value.get("source", value.get("src"))))
         destination = str(ipaddress.ip_address(value.get("destination", value.get("dst"))))
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise ValueError("flow source and destination must be valid IP addresses") from exc
     if ipaddress.ip_address(source).version != ipaddress.ip_address(destination).version:
         raise ValueError("flow endpoints must use the same IP version")
