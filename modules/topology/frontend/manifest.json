@@ -6,6 +6,11 @@
   "entrypoint": "interactions",
   "modules": [
     {
+      "id": "three-vendor",
+      "path": "three-vendor.js",
+      "depends_on": []
+    },
+    {
       "id": "contracts",
       "path": "contracts.js",
       "depends_on": []
@@ -46,10 +51,19 @@
       ]
     },
     {
+      "id": "three-engine",
+      "path": "three-engine.js",
+      "depends_on": [
+        "three-vendor",
+        "bootstrap"
+      ]
+    },
+    {
       "id": "topology",
       "path": "topology.js",
       "depends_on": [
-        "bootstrap"
+        "bootstrap",
+        "three-engine"
       ]
     },
     {
