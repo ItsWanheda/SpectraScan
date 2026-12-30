@@ -94,6 +94,9 @@ def _workbench(args):
     findings=list(topology.get("findings",[]))
     services=list(topology.get("services",[]))
     reports=[]
+    traffic_flows=list(topology.get("traffic_flows",[])) if isinstance(topology.get("traffic_flows",[]),list) else []
+    history=dict(topology.get("history",{})) if isinstance(topology.get("history",{}),dict) else {}
+    discovery_status=dict(topology.get("discovery_status",{})) if isinstance(topology.get("discovery_status",{}),dict) else {}
     def add_finding(item, source, index, default_severity="medium"):
         if not isinstance(item,dict): return
         severity=str(item.get("severity",default_severity)).lower()
@@ -113,6 +116,17 @@ def _workbench(args):
         data=_json_file(path,32*1024*1024)
         schema=str(data.get("schema","unknown"))
         reports.append({"source":str(path),"schema":schema,"data":data})
+        for flow_key in ("traffic_flows","flows","communications","connections"):
+            rows=data.get(flow_key,[])
+            if isinstance(rows,list):
+                for flow in rows:
+                    if isinstance(flow,dict) and (flow.get("source") or flow.get("src")) and (flow.get("destination") or flow.get("dst")):
+                        traffic_flows.append(dict(flow))
+        for history_key in ("added_nodes","removed_nodes","changed_nodes","added_edges","removed_edges"):
+            rows=data.get(history_key)
+            if isinstance(rows,list): history[history_key]=list(history.get(history_key,[]))+rows
+        if any(key in data for key in ("status","started_at","completed_at","hosts","errors","progress")):
+            discovery_status={"source":str(path),"schema":schema,"status":data.get("status",data.get("scan_status","completed")),"started_at":data.get("started_at"),"completed_at":data.get("completed_at"),"hosts":data.get("hosts",data.get("discovered_hosts",[])),"errors":data.get("errors",[]),"progress":data.get("progress")}
         candidates=[]
         for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
             rows=data.get(key,[])
@@ -134,7 +148,7 @@ def _workbench(args):
         if schema=="spectrascan-active-validation/1.0":
             for item in data.get("services",[]):
                 if isinstance(item,dict):
-                    services.append({"target":item.get("target"),"address":item.get("address"),"port":item.get("port"),"state":item.get("state"),"service":item.get("service"),"fingerprint":item.get("fingerprint"),"evidence":item.get("evidence",[])})
+                    services.append({**item,"target":item.get("target"),"address":item.get("address"),"port":item.get("port"),"state":item.get("state"),"service":item.get("service"),"fingerprint":item.get("fingerprint"),"tls_version":item.get("tls_version",item.get("tls",{}).get("version") if isinstance(item.get("tls"),dict) else None),"evidence":item.get("evidence",[])})
                     if item.get("state")=="open" and any(x.get("method")=="exposure_policy" and x.get("unexpected") for x in item.get("evidence",[]) if isinstance(x,dict)):
                         add_finding({"code":"unexpected_service_exposure","severity":"high","title":f"Unexpected service exposure: {item.get('target')}:{item.get('port')}","description":"An open TCP service was not present in the supplied expected-service inventory.","evidence":item.get("evidence",[]),"confidence":1.0},"phase-j",len(findings))
             for item in data.get("segmentation",[]):
@@ -143,6 +157,9 @@ def _workbench(args):
     topology["findings"]=findings
     topology["services"]=services
     topology["phase_reports"]=reports
+    topology["traffic_flows"]=traffic_flows
+    topology["history"]=history
+    topology["discovery_status"]=discovery_status
     output=write_topology_html(topology,args.output,title="SpectraScan — Unified 3D Security Workbench",overwrite=args.overwrite)
     print(f"3D workbench written: {output}")
     print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
