@@ -628,7 +628,6 @@ async def discover_hosts(
         while pending:
             batch = pending[:current_concurrency]
             del pending[:len(batch)]
-            batch_started = time.monotonic()
             collected.extend(await asyncio.gather(*(probe(address) for address in batch)))
             mean_probe_latency = sum(host_latencies[str(address)] for address in batch) / max(1, len(batch))
             if adaptive:
