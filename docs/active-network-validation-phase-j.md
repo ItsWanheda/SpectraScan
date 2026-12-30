@@ -43,8 +43,11 @@ expectation. Results are correlated into:
 - unexpected_block when an allow expectation is not reachable; and
 - consistent_or_unconfirmed otherwise.
 
-This validates observed TCP behavior against caller-supplied policy. It does
-not parse vendor firewall configuration or prove which device enforced a rule.
+The job file can also include firewall_rules in the Phase H FirewallRule
+shape. Phase J runs the existing static rule analyzer for broad allows,
+shadowing, redundancy and conflicts, then places those findings alongside
+observed path results and matched rule IDs. This does not prove which device
+enforced a rule or model every vendor's priority semantics.
 
 ## J4 — Vulnerability exposure validation
 
@@ -92,6 +95,18 @@ identity, ticket, expiry, test counts and evidence.
   "ports": "22,80,443,8080,8443",
   "expected_services": [
     {"target": "192.0.2.10", "port": 443}
+  ],
+  "firewall_rules": [
+    {
+      "id": "deny-database",
+      "action": "deny",
+      "source": "192.0.2.0/24",
+      "destination": "192.0.2.11/32",
+      "protocol": "tcp",
+      "port_start": 5432,
+      "port_end": 5432,
+      "priority": 10
+    }
   ],
   "segmentation_paths": [
     {
