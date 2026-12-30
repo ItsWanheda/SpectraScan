@@ -4,7 +4,7 @@ from modules.topology import *
 def ev():return (ObservationEvidence("fixture","phase-h"),)
 def node(k,l,**a):return NetworkNode(stable_entity_id(k,l),k,l,evidence=ev(),attributes=a)
 def graph(s,extra=False):
- a=node("host","client");b=node("device","database",sensitive=True)
+ a=node("host","client",critical=True);b=node("device","database",sensitive=True)
  edge=NetworkEdge(stable_entity_id("edge","ab"),a.id,b.id,"connects",evidence=ev())
  ns=(a,b)+((node("service","new-service",port=8080),) if extra else ())
  return NetworkGraph(s,ns,(edge,)),a,b,edge
@@ -19,7 +19,7 @@ class PhaseHTests(unittest.TestCase):
   r=analyze_firewall_rules([FirewallRule("wide","allow")])
   self.assertIn("overly_permissive_rule",{x.code for x in r.findings})
  def test_firewall_shadowing(self):
-  r=analyze_firewall_rules([FirewallRule("wide","deny"),FirewallRule("narrow","allow","10.0.0.0/8","10.1.0.0/16","tcp",443,443,priority=10)])
+  r=analyze_firewall_rules([FirewallRule("wide","deny",priority=1),FirewallRule("narrow","allow","10.0.0.0/8","10.1.0.0/16","tcp",443,443,priority=10)])
   self.assertIn("shadowed_rule",{x.code for x in r.findings})
  def test_firewall_validation(self):
   with self.assertRaises(ValueError):FirewallRule("bad","allow",source="bad")
