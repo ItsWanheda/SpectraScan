@@ -587,9 +587,9 @@ def main(argv=None):
         if args.command=="archive": return _archive(args)
         return _workbench(args)
     except KeyboardInterrupt:
-        print("operation interrupted; any completed discovery batches were checkpointed", file=sys.stderr)
+        print("operation interrupted; configured persistent state was retained", file=sys.stderr)
         return 130
-    except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
+    except (ValueError,TypeError,PermissionError,OSError,InterruptedError,RuntimeError) as exc:
         print(f"error: {exc}",file=sys.stderr)
         return 2
 
