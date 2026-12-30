@@ -554,12 +554,46 @@ def merge_discovery_results(*results: DiscoveryResult) -> DiscoveryResult:
     """Merge local and active discovery facts without discarding provenance."""
     if any(not isinstance(result, DiscoveryResult) for result in results):
         raise ValueError("all inputs must be DiscoveryResult values")
-    interfaces = {item.name: item for result in results for item in result.interfaces}
+    interfaces: dict[str, NetworkInterface] = {}
+    for result in results:
+        for item in result.interfaces:
+            previous = interfaces.get(item.name)
+            if previous is None:
+                interfaces[item.name] = item
+                continue
+            addresses = {(address.address, address.prefix_length, address.family): address
+                         for address in previous.addresses + item.addresses}
+            interfaces[item.name] = NetworkInterface(
+                item.name, item.index if item.index is not None else previous.index,
+                item.mac_address or previous.mac_address,
+                item.is_up if item.is_up is not None else previous.is_up,
+                item.mtu if item.mtu is not None else previous.mtu,
+                tuple(addresses.values()),
+            )
     gateways = {(item.gateway, item.family, item.interface): item
                 for result in results for item in result.gateways}
     networks = {network for result in results for network in result.networks}
-    observations = {(item.address, item.method): item
-                    for result in results for item in result.observations}
+    observations: dict[tuple[str, str], DiscoveryObservation] = {}
+    for result in results:
+        for item in result.observations:
+            key = (item.address, item.method)
+            previous = observations.get(key)
+            if previous is None:
+                observations[key] = item
+                continue
+            evidence_by_key = {
+                json.dumps(entry.to_dict(), sort_keys=True, separators=(",", ":")): entry
+                for entry in previous.evidence + item.evidence
+            }
+            observations[key] = DiscoveryObservation(
+                item.address,
+                "responsive" if "responsive" in {previous.status, item.status}
+                else previous.status if previous.status != "unknown" else item.status,
+                item.method, max(previous.confidence, item.confidence),
+                item.hostname or previous.hostname,
+                tuple(evidence_by_key.values()),
+                tuple(sorted(set(previous.open_ports) | set(item.open_ports))),
+            )
     errors = tuple(error for result in results for error in result.errors)
     starts = [result.started_at for result in results if result.started_at > 0]
     ends = [result.completed_at for result in results if result.completed_at > 0]
