@@ -128,6 +128,16 @@ init();
 </script>
 </body></html>'''
 
+def _valid_confidence(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and 0 <= value <= 1
+    except OverflowError:
+        return False
+
 def _normalize_payload(source: Any) -> dict[str, Any]:
     if isinstance(source, NetworkGraph):
         payload: Any = {"topology": source.to_dict()}
@@ -173,9 +183,7 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
         if not isinstance(node.get("attributes", {}), Mapping):
             raise ValueError("topology node attributes must be an object")
         confidence_value = node.get("confidence")
-        if confidence_value is not None and (isinstance(confidence_value, bool) or
-                not isinstance(confidence_value, (int, float)) or
-                not math.isfinite(confidence_value) or not 0 <= confidence_value <= 1):
+        if not _valid_confidence(confidence_value):
             raise ValueError("topology node confidence must be null or a finite value from 0 to 1")
         ids.add(node["id"])
     edge_ids: set[str] = set()
