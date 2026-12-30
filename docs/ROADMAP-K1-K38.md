@@ -70,14 +70,14 @@
 
 ## K10 execution record (2026-12-30)
 
-K10 implementation is in progress on `feat/network-intelligence-3.0.0`:
+K10 implementation is complete on `feat/network-intelligence-3.0.0`:
 
 - Added `modules/topology/go_engine.py` with bridge schema `spectrascan-python-go-bridge/1.0`, using the existing Go discovery report `spectrascan-discovery/1.0`.
 - The Python adapter resolves and pins authorized hostname answers before launching Go, writes an ephemeral authorization file, invokes a pre-built executable without a shell, bounds report size/time, validates authorization and exact target coverage, and converts the report to existing Python `DiscoveryResult` and `ServiceObservation` types.
 - The result flows through Python's existing `analyze_network` and canonical `NetworkGraph` builder. Local interface/gateway observations are merged by the Python discovery model. The existing `DiscoveryEventHub` receives a post-scan graph replay; an explicit `--history-dir` archives the graph through Python's existing immutable `SnapshotStore`. Go live per-probe streaming is not claimed.
 - Added a JSON Schema for the Go discovery report, an integration guide, exported Python adapter APIs, fake-process contract tests, and a loopback-only real-executable integration test.
 - The Python CI workflow now builds the Go executable on Linux and Windows and runs the real loopback bridge test in the existing Python 3.10/3.12 test matrix.
-- **K10 remains open** until Python bridge contract tests, the real Go executable loopback test, existing Python topology/CLI regressions, and Linux/Windows CI all pass. No database integration, live Go event stream, or full Go/Python application cutover is claimed.
+- **K10 phase gate passed:** Controlled Discovery/Go-Python Bridge workflow `52803178588` completed successfully on all four jobs (Python 3.10 and 3.12 on Ubuntu and Windows). This includes the real Go executable loopback test, strict bridge contract tests, existing topology/scan-engine regressions, CLI engine-selection and Python `SnapshotStore` archive tests. Go Engine workflow `52802405769` passed its required Ubuntu and Windows unit/vet jobs; macOS remained queued and non-blocking under the documented policy. Go still does not own Python persistence or provide a live per-probe event stream; Python remains authoritative, and those limitations are explicit.
 
 ## Current implementation reconciliation
 
@@ -101,4 +101,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9 — Go Performance is closed. K10 — Go/Python Integration is in progress and is the active phase.**
+**K9 — Go Performance and K10 — Go/Python Integration are closed. K11 — Go Security is next.**
