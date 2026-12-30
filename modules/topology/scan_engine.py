@@ -486,6 +486,7 @@ async def run_bounded(
                 results.append(outcome)
                 completed.add(address)
             failures += batch_failures
+            token.raise_if_cancelled()
             if progress:
                 response = progress(len(completed), len(expanded))
                 if asyncio.iscoroutine(response):
