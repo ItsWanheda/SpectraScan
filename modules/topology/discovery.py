@@ -525,23 +525,23 @@ async def discover_hosts(
         attempted = 0
         for port in selected_ports:
             await rate_limiter.acquire()
-                attempted += 1
-                writer: Optional[asyncio.StreamWriter] = None
-                try:
-                    with contextlib.suppress(OSError, asyncio.TimeoutError):
-                        _reader, writer = await asyncio.wait_for(
-                            asyncio.open_connection(
-                                str(address), port,
-                                family=socket.AF_INET6 if address.version == 6 else socket.AF_INET,
-                            ),
-                            timeout=timeout,
-                        )
-                        open_ports.append(port)
-                finally:
-                    if writer is not None:
-                        writer.close()
-                        with contextlib.suppress(AttributeError, OSError, asyncio.CancelledError):
-                            await writer.wait_closed()
+            attempted += 1
+            writer: Optional[asyncio.StreamWriter] = None
+            try:
+                with contextlib.suppress(OSError, asyncio.TimeoutError):
+                    _reader, writer = await asyncio.wait_for(
+                        asyncio.open_connection(
+                            str(address), port,
+                            family=socket.AF_INET6 if address.version == 6 else socket.AF_INET,
+                        ),
+                        timeout=timeout,
+                    )
+                    open_ports.append(port)
+            finally:
+                if writer is not None:
+                    writer.close()
+                    with contextlib.suppress(AttributeError, OSError, asyncio.CancelledError):
+                        await writer.wait_closed()
         responsive = bool(open_ports)
         evidence = ObservationEvidence(
             "active TCP connect discovery", "tcp-connect",
