@@ -138,6 +138,7 @@ class GoEngineResult:
     events: tuple[Mapping[str, Any], ...] = ()
     bridge_schema: str = BRIDGE_SCHEMA_VERSION
     report: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    vendor_by_address: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.bridge_schema != BRIDGE_SCHEMA_VERSION:
@@ -151,8 +152,14 @@ class GoEngineResult:
 
     def analyze(self, *, snapshot_id: Optional[str] = None) -> IntelligenceReport:
         """Run the existing Python graph/intelligence pipeline over Go evidence."""
+        mac_by_address = {
+            item.address: item.mac_address
+            for item in self.discovery.observations if item.mac_address
+        }
         return analyze_network(
-            self.discovery, snapshot_id=snapshot_id or self.snapshot_id, services=self.services,
+            self.discovery, snapshot_id=snapshot_id or self.snapshot_id,
+            services=self.services, vendor_by_address=self.vendor_by_address,
+            mac_by_address=mac_by_address,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -163,6 +170,7 @@ class GoEngineResult:
             "status": self.status,
             "discovery": self.discovery.to_dict(),
             "services": [item.to_dict() for item in self.services],
+            "vendor_by_address": dict(self.vendor_by_address),
             "events": [dict(item) for item in self.events],
         }
 
@@ -477,7 +485,11 @@ def _parse_report(
     if abs(report_expiry - expires_at.timestamp()) > 1.0:
         raise GoEngineProtocolError("Go report expiry does not match the submitted authorization")
     report_networks = _sequence(auth.get("approved_networks"), "authorization.approved_networks", 256)
-    if set(report_networks) != set(approved_networks):
+    normalized_report_networks = tuple(
+        _text(item, "authorization.approved_networks entry", 128)
+        for item in report_networks
+    )
+    if len(set(normalized_report_networks)) != len(normalized_report_networks) or set(normalized_report_networks) != set(approved_networks):
         raise GoEngineProtocolError("Go report approved networks do not match the submitted authorization")
 
     raw_scopes = _sequence(report.get("requested_scopes"), "requested_scopes", 256)
@@ -490,6 +502,7 @@ def _parse_report(
     seen_targets: set[str] = set()
     observations: list[DiscoveryObservation] = []
     services: list[ServiceObservation] = []
+    vendors: dict[str, str] = {}
     for target_index, raw_target in enumerate(raw_targets):
         row = _mapping(raw_target, f"targets[{target_index}]")
         address = _address(row.get("address"), f"targets[{target_index}].address")
@@ -517,6 +530,27 @@ def _parse_report(
             if state not in {"connected", "refused"} or port in tcp_states:
                 raise GoEngineProtocolError(f"invalid or duplicate TCP state for {address}:{port}")
             tcp_states[port] = state
+
+        direct_evidence = [
+            item for item in evidence
+            if item.method in {"arp_reply", "icmp_echo", "tcp_connect_response"}
+        ]
+        tcp_evidence = {
+            (item.details.get("port"), item.details.get("outcome"))
+            for item in evidence if item.method == "tcp_connect_response"
+        }
+        for port, state in tcp_states.items():
+            if (port, state) not in tcp_evidence:
+                raise GoEngineProtocolError(f"TCP state {address}:{port}/{state} lacks matching response evidence")
+        if host_status == "responsive" and not direct_evidence:
+            raise GoEngineProtocolError(f"responsive target {address} lacks direct probe-response evidence")
+        if host_status == "neighbor_cache_only":
+            if direct_evidence or not any(item.method == "neighbor_cache" for item in evidence):
+                raise GoEngineProtocolError(f"neighbor-cache-only target {address} has inconsistent reachability evidence")
+        if host_status in {"no_response_observed", "not_attempted"} and direct_evidence:
+            raise GoEngineProtocolError(f"non-responsive target {address} contains direct response evidence")
+        if host_status == "not_attempted" and (tcp_states or row.get("services")):
+            raise GoEngineProtocolError(f"not-attempted target {address} contains probe results")
 
         raw_services = _sequence(row.get("services", []), f"targets[{target_index}].services", MAX_GO_SERVICES_PER_HOST)
         service_ports: set[int] = set()
@@ -601,6 +635,15 @@ def _parse_report(
             mac = _text(mac, "MAC address", 32)
             if not re.fullmatch(r"(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
                 raise GoEngineProtocolError(f"invalid MAC address for {address}")
+        vendor = row.get("vendor")
+        if vendor is not None:
+            vendor = _text(vendor, "vendor", 256)
+            vendors[address] = vendor
+            if mac:
+                evidence.append(ObservationEvidence(
+                    "spectrascan_go_oui_database", "oui_vendor_lookup",
+                    details={"mac_address": mac, "vendor": vendor, "authoritative_device_identity": False},
+                ))
         hostname = row.get("hostname")
         if hostname is not None:
             hostname = _text(hostname, "hostname", 253)
@@ -659,14 +702,24 @@ def _parse_report(
         target = _address(event.get("target"), f"events[{index}].target")
         if target not in expected_set:
             raise GoEngineProtocolError(f"events[{index}] references a target outside the request scope")
-        _text(event.get("event_id"), f"events[{index}].event_id", 128)
+        event_id = _text(event.get("event_id"), f"events[{index}].event_id", 128)
+        if any(previous.get("event_id") == event_id for previous in events):
+            raise GoEngineProtocolError(f"events[{index}] duplicates an earlier event ID")
         _text(event.get("event_type"), f"events[{index}].event_type", 80)
+        _text(event.get("source"), f"events[{index}].source", 120)
+        _text(event.get("method"), f"events[{index}].method", 120)
+        _mapping(event.get("details", {}), f"events[{index}].details")
         if event.get("classification") not in {"observed", "inferred", "unidentified"}:
             raise GoEngineProtocolError(f"events[{index}] has an invalid evidence classification")
         _timestamp(event.get("observed_at"), f"events[{index}].observed_at")
         sequence = event.get("sequence")
-        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
-            raise GoEngineProtocolError(f"events[{index}] has an invalid sequence number")
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence != index + 1:
+            raise GoEngineProtocolError(f"events[{index}] has a non-contiguous sequence number")
+        if event.get("confidence") is not None:
+            _number(event.get("confidence"), f"events[{index}].confidence")
+        raw_event_evidence = _sequence(event.get("evidence", []), f"events[{index}].evidence", 16)
+        for evidence_index, evidence in enumerate(raw_event_evidence):
+            _parse_evidence(evidence, f"events[{index}].evidence[{evidence_index}]")
         events.append(event)
 
     discovery = DiscoveryResult(
@@ -681,6 +734,7 @@ def _parse_report(
             ipaddress.ip_address(item.address).version, int(ipaddress.ip_address(item.address)), item.port,
         ))),
         snapshot_id, engine_version, status, tuple(events), report=report,
+        vendor_by_address=vendors,
     )
 
 
@@ -938,6 +992,7 @@ class GoEngineAdapter:
         result = GoEngineResult(
             combined, result.services, result.snapshot_id, result.engine_version,
             result.status, result.events, report=result.report,
+            vendor_by_address=result.vendor_by_address,
         )
         before_replay_errors = len(callback_errors)
         await self._replay_events(result, emit, total)
@@ -951,6 +1006,7 @@ class GoEngineAdapter:
             result = GoEngineResult(
                 updated_discovery, result.services, result.snapshot_id, result.engine_version,
                 result.status, result.events, report=result.report,
+                vendor_by_address=result.vendor_by_address,
             )
         return result
 
