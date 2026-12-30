@@ -211,7 +211,7 @@ def _sequence(value: Any, name: str, maximum: int) -> Sequence[Any]:
 def _timestamp(value: Any, name: str) -> tuple[str, float]:
     raw = _text(value, name, 80)
     match = re.fullmatch(
-        r"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})",
+        r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})",
         raw,
     )
     if match is None:
