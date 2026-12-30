@@ -45,7 +45,7 @@ function renderInventory(){const list=$("inventory");list.replaceChildren();cons
   details.append(controls);
   $("pathSource").addEventListener("click",()=>traceAction("source",item.id));
   $("pathTarget").addEventListener("click",()=>traceAction("target",item.id));
-  const linked=services.filter(service=>
+  const linked=services.filter(service=>advancedMatches("service",service)&&
    [item.identity,item.attributes?.address,item.attributes?.ip,
     ...(Array.isArray(item.attributes?.addresses)?item.attributes.addresses:[])].some(value=>
       value&&String(value)===String(service.address||service.target||service.host||"")));
