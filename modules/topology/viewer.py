@@ -155,7 +155,8 @@ function riskForNode(id){
   if(!(finding.entities||[]).includes(id))continue;
   const severity=String(finding.severity||"unknown").toLowerCase();
   const raw=Number(finding.risk_score);
-  const candidate=Number.isFinite(raw)?Math.max(0,Math.min(100,raw)):weights[severity]??0;
+  const hasScore=finding.risk_score!==null&&finding.risk_score!==undefined&&finding.risk_score!==""&&Number.isFinite(raw)&&raw>0;
+  const candidate=hasScore?Math.max(0,Math.min(100,raw)):weights[severity]??0;
   if(candidate>score){score=candidate;level=severity;}
  }
  return {score,level,color:score>=75?"#ff6e79":score>=50?"#f2bd66":score>=25?"#91a9ff":score>0?"#8da4ba":""};
