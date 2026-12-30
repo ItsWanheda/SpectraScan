@@ -32,7 +32,7 @@ def authorization(*, networks=None, targets=None):
         "authorized_by": "SpectraScan integration test",
         "ticket": "TEST-K10-01",
         "purpose": "Loopback-only bridge integration fixture",
-        "expires_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat().replace("+00:00", "Z"),
+        expires_at": "2035-01-01T00:00:00Z",
         "networks": list(networks or ["192.0.2.1/32"]),
         "targets": list(targets or []),
     }
@@ -50,7 +50,7 @@ def discovery_report(*, address="192.0.2.1", snapshot="go-k10-fixture"):
             "authorized_by": "SpectraScan integration test",
             "ticket": "TEST-K10-01",
             "purpose": "Loopback-only bridge integration fixture",
-            "expires_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat().replace("+00:00", "Z"),
+            expires_at": "2035-01-01T00:00:00Z",
             "approved_networks": [f"{address}/32"],
         },
         "requested_scopes": [f"{address}/32"],
@@ -218,6 +218,8 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
             expected_targets=targets,
             authorized_by=approval.authorized_by,
             ticket=approval.ticket,
+            purpose=approval.purpose,
+            expires_at=approval.expires_at,
             approved_networks=allowed,
             hostname_map=names,
         )
@@ -248,6 +250,7 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(GoEngineProtocolError):
             _parse_report(report, expected_scopes=scopes, expected_targets=targets,
                           authorized_by=approval.authorized_by, ticket=approval.ticket,
+                          purpose=approval.purpose, expires_at=approval.expires_at,
                           approved_networks=allowed, hostname_map=names)
         report = discovery_report()
         report["targets"][0]["address"] = "198.51.100.7"
@@ -308,6 +311,7 @@ class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
         parsed = _parse_report(
             report, expected_scopes=scopes, expected_targets=targets,
             authorized_by=approval.authorized_by, ticket=approval.ticket,
+            purpose=approval.purpose, expires_at=approval.expires_at,
             approved_networks=allowed, hostname_map=names,
         )
         self.assertEqual(parsed.status, "partial")
