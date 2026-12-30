@@ -11,5 +11,10 @@ const FRONTEND_CONTRACTS=Object.freeze({schema:"spectrascan-workbench-bootstrap"
  for(const k of ["device_fingerprints","history","discovery_status"])if(!record(data[k]))throw new TypeError(k+" must be an object.");
  if(!Array.isArray(data.history_snapshots)||data.history_snapshots.length>50)throw new TypeError("Invalid history snapshot collection.");
  if(!record(data.temporal_twin)||data.temporal_twin.schema!=="spectrascan-temporal-network-twin"||data.temporal_twin.version!=="1.0.0"||!Array.isArray(data.temporal_twin.snapshots)||data.temporal_twin.snapshots.length>51||!Array.isArray(data.temporal_twin.entities)||!Array.isArray(data.temporal_twin.relationships)||!record(data.temporal_twin.summary))throw new TypeError("Invalid temporal network twin.");
+ const graph=data.security_relationship_graph;
+ if(!record(graph)||graph.schema!=="spectrascan-security-relationship-graph"||graph.version!=="1.0.0"||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)||graph.nodes.length>50000||graph.edges.length>100000||!record(graph.summary))throw new TypeError("Invalid security relationship graph.");
+ const securityIds=new Set();
+ for(const node of graph.nodes){if(!record(node)||typeof node.id!=="string"||securityIds.has(node.id)||!["asset","service","identity","vulnerability","finding","threat_indicator"].includes(node.record_type)||!["observed","inferred","unidentified"].includes(node.classification)||!record(node.attributes)||!Array.isArray(node.evidence))throw new TypeError("Invalid security relationship graph node.");securityIds.add(node.id);}
+ for(const edge of graph.edges){if(!record(edge)||typeof edge.id!=="string"||!securityIds.has(edge.source)||!securityIds.has(edge.target)||!["observed","inferred"].includes(edge.classification)||!Array.isArray(edge.evidence))throw new TypeError("Invalid security relationship graph edge.");}
  return data;
 }});
