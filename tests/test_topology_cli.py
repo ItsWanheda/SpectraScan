@@ -22,15 +22,18 @@ class TopologyCliTests(unittest.TestCase):
         self.assertIsNone(args.concurrency)
         self.assertIsNone(args.min_concurrency)
         self.assertIsNone(args.max_targets)
+        self.assertIsNone(args.checkpoint)
+        self.assertFalse(args.resume)
 
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
             "capture","--interface","Ethernet","--scope","192.0.2.0/24",
-            "--topology","topology.json","--workbench","live.html",
+            "--authorization","approval.json","--topology","topology.json","--workbench","live.html",
         ])
         self.assertEqual(args.topology,"topology.json")
         self.assertEqual(args.workbench,"live.html")
         self.assertEqual(args.events_port,8766)
+        self.assertEqual(args.authorization,"approval.json")
 
     def test_capture_publishes_flow_updates_and_writes_live_workbench(self):
         evidence=(ObservationEvidence("capture-test","fixture"),)
@@ -56,7 +59,10 @@ class TopologyCliTests(unittest.TestCase):
             workbench=Path(directory)/"live.html"
             output=Path(directory)/"traffic.json"
             topology.write_text(graph.to_json(),encoding="utf-8")
-            args=Namespace(interface="Ethernet",scope=["192.0.2.0/24"],duration=1,
+            authorization=Path(directory)/"authorization.json"
+            authorization.write_text(json.dumps({"authorized":True,"authorized_by":"test","ticket":"TEST-1",
+                "expires_at":"2099-01-01T00:00:00Z","networks":["192.0.2.0/24"]}),encoding="utf-8")
+            args=Namespace(interface="Ethernet",scope=["192.0.2.0/24"],authorization=str(authorization),duration=1,
                            max_packets=100,topology=str(topology),workbench=str(workbench),
                            events_host="127.0.0.1",events_port=8766,events_token=None,
                            output=str(output),overwrite=False)
