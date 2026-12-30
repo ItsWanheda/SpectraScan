@@ -8,7 +8,7 @@ The canonical K1–K38 roadmap currently defines K18 as Three.js Engine and K34 
 
 ## Filter engine
 
-- Added a deterministic, local filter engine with AND/OR combination across conditions in each record category.
+- Added a deterministic, local filter engine with AND/OR combination across conditions within each record category. Asset scope also constrains linked services, findings and relationships, so related records cannot bypass an active asset filter.
 - Supported categories and fields:
   - **Assets:** hostname, IP/identity, OS, asset type, evidence classification and explicitly reported status.
   - **Services:** port, protocol, service name, state and supplied exposure/state field.
@@ -20,8 +20,8 @@ The canonical K1–K38 roadmap currently defines K18 as Three.js Engine and K34 
 
 ## Investigation UI
 
-- Added a compact advanced-filter builder to the inventory sidebar.
-- Added removable condition chips and a live summary of matching versus total assets, relationships, services and findings.
+- Added a compact, collapsed-by-default advanced-filter builder to the inventory sidebar so it does not displace the main inventory until opened.
+- Added removable condition chips and a live summary of matching, excluded and total assets, relationships, services and findings.
 - Added clear-all, saved preset selection, apply, rename and delete actions.
 - Presets are stored locally in browser storage when available; if storage is unavailable, the current session still supports the preset in memory and reports the limitation.
 - Preset input is bounded to 50 saved presets and 20 active conditions per filter. Stored presets are validated before use.
