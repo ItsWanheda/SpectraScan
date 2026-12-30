@@ -290,7 +290,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.keyboard.press("Control+k")
                 self.assertTrue(page.locator("#commandDialog").evaluate("(el) => el.open"))
                 page.locator("#commandSearch").fill("mobile-lab-host")
-                result = page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host").filter(has_text="Host")
+                result = page.locator("#commandResults .command-result").filter(has_text="192.0.2.20")
                 self.assertEqual(result.count(), 1)
                 self.assertIn("Host", result.first.inner_text())
                 self.assertLessEqual(page.locator("#commandResults .command-result").count(), 47)
