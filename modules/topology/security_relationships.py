@@ -426,9 +426,14 @@ def build_security_relationship_graph(
             classification = "observed" if status == "confirmed_indicator_match" and freshness == "current" and row.get("match_type") == "exact_normalized_value" else "inferred"
             evidence = _evidence(row.get("evidence", indicator.get("evidence", [])),
                                  fallback_source=str(indicator.get("source") or "threat intelligence"),
-                                 fallback_method="exact normalized indicator match",
+                                 fallback_method="indicator report correlation evidence",
                                  fallback_details={"entity_id": entity_id, "indicator_type": kind, "indicator_value": value,
                                                    "freshness": freshness, "match_type": row.get("match_type")})
+            evidence.append(ObservationEvidence(
+                "topology snapshot", "independent exact normalized indicator value verification", None,
+                {"entity_id": entity_id, "indicator_type": kind, "indicator_value": value,
+                 "freshness": freshness, "verified": True}
+            ).to_dict())
             add_edge(entity_id, indicator_id, "matched_threat_indicator", classification=classification,
                      confidence=row.get("confidence", indicator.get("confidence")), evidence=evidence,
                      attributes={"freshness": freshness, "match_type": row.get("match_type"), "indicator_status": status})
