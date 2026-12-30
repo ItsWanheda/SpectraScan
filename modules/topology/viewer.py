@@ -103,7 +103,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 .left,.right{min-width:0;min-height:0;max-height:100%;overscroll-behavior:contain}
 .left{z-index:2}.right{z-index:2}
 .stage{z-index:1;min-width:0;min-height:0;contain:layout paint}
-.stage-top{z-index:2}
+.stage-top{z-index:5}
 #workspace:focus{outline:none}
 .skip-link{position:fixed;z-index:20;top:8px;left:8px;transform:translateY(-160%);padding:9px 12px;border:1px solid var(--ss-color-focus);border-radius:var(--ss-radius-control);background:var(--ss-color-surface-raised);color:var(--ss-color-text);font-weight:700}
 .skip-link:focus{transform:translateY(0);outline:0;box-shadow:var(--ss-focus-ring)}
