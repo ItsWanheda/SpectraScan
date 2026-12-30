@@ -26,3 +26,6 @@ from .legacy_import import import_legacy_reports
 from .telemetry import FlowCollector, TrafficFlow, normalize_flow, normalize_flows
 
 from .device_fingerprints import classify_device_fingerprint
+
+from .security_intelligence import (SuppressionRule, SecurityIntelligenceReport, analyze_security_surface, export_security_intelligence_report)
+__all__ += ["SuppressionRule", "SecurityIntelligenceReport", "analyze_security_surface", "export_security_intelligence_report"]
