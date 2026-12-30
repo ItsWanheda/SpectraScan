@@ -125,7 +125,7 @@ class ThreatReport:
     def to_html(self):
         data=json.dumps(self.to_dict(),ensure_ascii=False,separators=(",",":"),allow_nan=False)
         if len(data.encode())>MAX_REPORT_BYTES: raise ValueError("threat report exceeds output size limit")
-        safe=data.replace("<","\\\\u003c").replace(">","\\\\u003e").replace("&","\\\\u0026")
+        safe=data.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
         return _WORKBENCH.replace("__REPORT_DATA__",safe)
 
 def _node_values(node,kind):
