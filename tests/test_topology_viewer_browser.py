@@ -73,6 +73,8 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         page.locator("#portFilter").fill("")
         page.locator("#riskFilter").select_option("all")
         page.locator("#protocolFilter").select_option("all")
+        if width <= 820:
+            page.locator("#inventoryToggle").click()
         page.locator("#inventory .item").first.click()
         assert "Evidence observation timeline" in page.locator("#detailsPane").text_content()
         signal = page.locator("#signalToggle")
