@@ -243,6 +243,40 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:1050px){.attack-surface-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.attack-surface-list{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.attack-surface-pane{padding:13px 10px}.attack-surface-head{display:block}.attack-surface-head .dashboard-actions{margin-top:10px}.attack-surface-metrics{gap:7px}.attack-surface-metric{padding:10px}.attack-surface-row{padding:10px}.attack-surface-row-top{display:block}.attack-surface-state{display:inline-block;max-width:100%;margin-top:8px}.attack-surface-filter-buttons{gap:5px}.attack-surface-filter{font-size:9px;padding:6px 7px}}
  
+/* K26 — evidence-aware attack-path workspace. */
+.stage.attack-paths-active{overflow:hidden}
+.stage.attack-paths-active #scene,.stage.attack-paths-active #sceneWebGL,.stage.attack-paths-active .stage-top,.stage.attack-paths-active #minimap,.stage.attack-paths-active .legend,.stage.attack-paths-active #hud{display:none}
+.attack-paths-pane{position:absolute;inset:0;z-index:3;overflow:auto;padding:clamp(16px,2.4vw,34px);background:var(--ss-color-canvas)}
+.attack-path-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;max-width:1500px;margin:0 auto 18px}
+.attack-path-controls,.attack-path-results{max-width:1500px;margin:0 auto 14px}
+.attack-path-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.attack-path-field{display:grid;gap:5px;min-width:0;color:var(--ss-color-text-muted);font-size:10px}
+.attack-path-field select{width:100%;min-width:0;padding:9px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);border:1px solid var(--ss-color-border)}
+.attack-path-settings{grid-column:1/-1;display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.attack-path-check{display:flex;align-items:center;gap:7px;min-height:34px;color:var(--ss-color-text-muted);font-size:10px}
+.attack-path-form>.primary{justify-self:start}
+.attack-path-status{margin:4px 0 12px}
+.attack-path-card{margin:0 0 12px}
+.attack-path-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.attack-path-card-title{font-size:13px;font-weight:750}
+.attack-path-hops{padding:4px 8px;border:1px solid var(--ss-color-border-strong);border-radius:999px;color:var(--ss-color-text-muted);font-size:9px}
+.attack-path-edge-summary{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.attack-path-edge-summary span{padding:4px 7px;border-radius:6px;background:var(--ss-color-surface-raised);color:var(--ss-color-text-muted);font-size:9px}
+.attack-path-steps{display:grid;gap:7px;margin:10px 0 14px}
+.attack-path-node{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 8px;align-items:center;padding:9px;border:1px solid var(--ss-color-border);border-radius:8px;background:var(--ss-color-surface-raised)}
+.attack-path-step-index{grid-row:1/4;align-self:start;display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--ss-color-border-strong);border-radius:50%;font-size:9px;color:var(--ss-color-text-muted)}
+.attack-path-node-link{justify-self:start;padding:0;border:0;background:transparent;text-align:left;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.attack-path-node-kind,.attack-path-context{font-size:9px;color:var(--ss-color-text-muted);overflow-wrap:anywhere}
+.attack-path-edge{display:grid;gap:4px;margin-left:32px;padding:8px 10px;border-left:2px solid var(--ss-color-border-strong);background:var(--ss-color-surface-inset)}
+.attack-path-edge.validated{border-color:var(--ss-evidence-validated)}
+.attack-path-edge.observed{border-color:var(--ss-evidence-observed)}
+.attack-path-edge.inferred{border-left-style:dashed;border-color:var(--ss-evidence-inferred)}
+.attack-path-edge-direction{font-size:9px;color:var(--ss-color-text-muted);overflow-wrap:anywhere}
+.attack-path-edge-label{font-size:11px}
+.attack-path-edge-status,.attack-path-edge-confidence,.attack-path-provenance{font-size:9px;color:var(--ss-color-text-muted);overflow-wrap:anywhere}
+@media(max-width:820px){.top-actions #attackPathsToggle{display:none}}
+@media(max-width:560px){.attack-paths-pane{padding:13px 10px}.attack-path-head{display:block}.attack-path-head .dashboard-actions{margin-top:10px}.attack-path-form{grid-template-columns:minmax(0,1fr)}.attack-path-settings{grid-column:auto;align-items:stretch;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.attack-path-form>.primary{width:100%}}
+ 
 /* K17 — global search and command palette. */
 .command-dialog{width:min(720px,calc(100vw - 28px));max-width:none;max-height:min(760px,calc(100dvh - 36px));padding:0;border:1px solid var(--ss-color-border-strong);border-radius:14px;background:var(--ss-color-surface-overlay);color:var(--ss-color-text);box-shadow:0 28px 90px #000b}
 .command-dialog::backdrop{background:rgba(2,7,13,.72);backdrop-filter:blur(5px)}
@@ -294,7 +328,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
 <div class="layout">
@@ -334,6 +368,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <main class="stage" id="workspace" aria-label="Topology workspace">
   <section id="dashboardPane" class="dashboard-pane" aria-label="Operational dashboard" hidden></section>
   <section id="attackSurfacePane" class="attack-surface-pane" aria-label="Attack surface visualization" hidden></section>
+  <section id="attackPathsPane" class="attack-paths-pane" aria-label="Attack path visualization" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to orbit, Shift-drag or middle-drag to pan, scroll or use +/- to zoom, double-click to focus, right-click for context selection, and use arrow keys to navigate." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
