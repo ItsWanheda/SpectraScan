@@ -2,6 +2,7 @@
 // All timestamps and changes are derived from imported snapshots and evidence only.
 const HISTORY_EVENT_LIMIT=5000;
 const HISTORY_RENDER_LIMIT=240;
+const HISTORY_ENTITY_SCAN_LIMIT=30000;
 let historyReplayTimer=null;
 let historyReplayRunning=false;
 
@@ -103,7 +104,8 @@ function historyRenderComparison(){
  root.append(historyElement("p","muted","“Absent later” means the record is not present in the selected newer snapshot. It does not prove deletion, outage, or loss of reachability. Comparisons use stable record IDs and supplied fields; evidence-only changes are not counted as asset or relationship changes."));
 }
 function historyBuildEvents(){
- const events=[];let truncated=false;
+ const events=[];let truncated=false,scanned=0;
+ const inspect=()=>{scanned++;if(scanned>HISTORY_ENTITY_SCAN_LIMIT){truncated=true;return false;}return true;};
  const add=event=>{if(events.length>=HISTORY_EVENT_LIMIT){truncated=true;return false;}events.push({...event,sequence:events.length});return true;};
  for(let index=0;index<historySnapshots.length;index++){
   const item=historySnapshots[index],topology=item.topology||{},stamp=historySnapshotTimestamp(item);
@@ -114,12 +116,13 @@ function historyBuildEvents(){
     if(!add({kind,title:subject+" · "+String(record.method||record.source||"Evidence observation"),description:String(record.source||"Source not supplied")+(record.details&&Object.keys(record.details).length?" · "+JSON.stringify(record.details):""),raw:when.raw,time:when.time,index}))return;
    }
   };
-  for(const node of topology.nodes||[]){collect(node.evidence,node.label||node.id,"asset evidence");if(truncated)break;}
-  if(!truncated)for(const edge of topology.edges||[]){collect(edge.evidence,edge.relationship||edge.id,"relationship evidence");if(truncated)break;}
+  for(const node of topology.nodes||[]){if(!inspect())break;collect(node.evidence,node.label||node.id,"asset evidence");if(truncated)break;}
+  if(!truncated)for(const edge of topology.edges||[]){if(!inspect())break;collect(edge.evidence,edge.relationship||edge.id,"relationship evidence");if(truncated)break;}
   if(!truncated){
    const diff=item.diff||(index===activeSnapshotIndex?history:null)||{};
    for(const [key,label] of [["added_nodes","Asset added"],["removed_nodes","Asset absent"],["changed_nodes","Asset changed"],["added_edges","Relationship added"],["removed_edges","Relationship absent"]]){
     for(const row of Array.isArray(diff[key])?diff[key]:[]){
+     if(!inspect())break;
      const id=typeof row==="string"?row:row.id||row.label||row.relationship||"Change record";
      add({kind:"change",title:label+" · "+String(id),description:typeof row==="string"?"Change recorded in supplied snapshot diff":JSON.stringify(row.changes||row.details||row),raw:stamp.raw,time:stamp.time,index});
      if(truncated)break;
@@ -200,7 +203,7 @@ function renderHistoricalTimeline(){
  eventSection.append(historyElement("h3","","Evidence and change events"));
  const built=historyBuildEvents(),events=built.events;
  const dated=events.filter(event=>event.time!==null).length,undated=events.length-dated;
- eventSection.append(historyElement("p","muted",events.length+" events · "+dated+" timestamped · "+undated+" without timestamps"+(built.truncated?" · event collection capped at "+HISTORY_EVENT_LIMIT:"")));
+ eventSection.append(historyElement("p","muted",events.length+" events · "+dated+" timestamped · "+undated+" without timestamps"+(built.truncated?" · indexing reached a safety bound ("+HISTORY_EVENT_LIMIT+" events / "+HISTORY_ENTITY_SCAN_LIMIT+" source records)":"")));
  const list=historyElement("ol","history-event-list");list.id="history-event-list";
  if(!events.length)list.append(historyElement("li","muted","No snapshot or evidence events were supplied."));
  for(const event of events.slice(0,HISTORY_RENDER_LIMIT)){
