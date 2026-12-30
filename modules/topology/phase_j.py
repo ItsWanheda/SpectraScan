@@ -197,7 +197,7 @@ def _tls_check(address: str, host: str, port: int, timeout: float) -> dict[str, 
             context=ssl.create_default_context()
             context.minimum_version=version; context.maximum_version=version
             with socket.create_connection((address,port),timeout=timeout) as raw:
-                with context.wrap_socket(raw,server_hostname=None if _is_ip(host) else host) as stream:
+                with context.wrap_socket(raw,server_hostname=host) as stream:
                     result["versions"][name]="accepted"
                     result["verified"]=True
                     result["cipher"]=stream.cipher()
@@ -291,7 +291,7 @@ def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: Au
     if any(not isinstance(row,Mapping) for row in rows): raise ValueError("segmentation paths must be objects")
     cancel=cancel_event or threading.Event(); out=[]
     for row in rows:
-        if cancel.is_set(): raise InterruptedError("validation cancelled")
+        if cancel.is_set(): break
         source=_host(row.get("source")); destination=_host(row.get("destination")); port=row.get("port")
         if isinstance(port,bool) or not isinstance(port,int) or not 1<=port<=65535: raise ValueError("segmentation path port must be 1-65535")
         expected=row.get("expected","blocked")
