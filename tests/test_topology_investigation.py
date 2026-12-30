@@ -5,7 +5,7 @@ from pathlib import Path
 from modules.topology import (
     NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence,
     analyze_attack_paths, analyze_graph, analyze_segmentation,
-    compare_investigations, correlate_risks, export_workbench, investigate,
+    compare_investigations, compare_segmentation, correlate_risks, export_workbench, investigate,
     stable_entity_id,
 )
 
@@ -73,6 +73,19 @@ class PhaseFTests(unittest.TestCase):
         graph = NetworkGraph("unassigned", (a,), ())
         segment, = analyze_segmentation(graph)
         self.assertFalse(segment.isolated)
+
+    def test_intended_segmentation_comparison_flags_unexpected_edges(self):
+        graph, _, _, _ = fixture()
+        assessment = compare_segmentation(graph, [("users", "core")])
+        self.assertEqual(len(assessment.observed_cross_segment_edges), 2)
+        self.assertEqual(len(assessment.unexpected_cross_segment_edges), 2)
+        self.assertEqual(assessment.expected_but_unobserved_pairs, (("core", "users"),))
+        self.assertIn("not proof", assessment.to_dict()["interpretation"])
+
+    def test_segmentation_comparison_rejects_unknown_segment_pairs(self):
+        graph, _, _, _ = fixture()
+        with self.assertRaises(ValueError):
+            compare_segmentation(graph, [("users", "unknown")])
 
     def test_management_port_is_lead_not_vulnerability(self):
         graph, entry, _, _ = fixture()
