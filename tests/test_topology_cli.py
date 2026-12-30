@@ -123,7 +123,8 @@ class TopologyCliTests(unittest.TestCase):
                 "discover", "--engine", "go", "--scope", "192.0.2.7/32",
                 "--authorization", str(authorization), "--profile", "quiet",
                 "--ports", "443", "--timeout", "0.05", "--concurrency", "1",
-                "--scan-timeout", "5", "--rate", "10", "-o", str(output),
+                "--scan-timeout", "5", "--rate", "10",
+                "--history-dir", str(Path(directory) / "history"), "-o", str(output),
             ])
             with (
                 patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer),
@@ -138,6 +139,10 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(payload["discovery_status"]["snapshot_id"], "go-cli-snapshot")
         self.assertTrue(any(node["kind"] == "host" for node in payload["nodes"]))
         self.assertIn("discovery_report", payload)
+        from modules.topology.history import SnapshotStore
+        archived = SnapshotStore(Path(directory) / "history").load("go-cli-snapshot")
+        self.assertEqual(archived.snapshot_id, "go-cli-snapshot")
+        self.assertTrue(any(node.kind == "host" for node in archived.nodes))
 
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
