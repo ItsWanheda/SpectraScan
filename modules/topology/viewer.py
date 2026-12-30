@@ -21,6 +21,7 @@ from .history import build_temporal_twin
 from .frontend.build import build_frontend_bundle
 
 MAX_VIEWER_INPUT_BYTES = 32 * 1024 * 1024
+MAX_VIEWER_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_VIEWER_NODES = 50_000
 MAX_VIEWER_EDGES = 100_000
 
@@ -621,6 +622,9 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
             raise ValueError("historical snapshot diff must be an object")
         normalized_snapshots.append({"topology": snapshot, **({"diff": dict(diff)} if diff is not None else {})})
     normalized["history_snapshots"] = normalized_snapshots
+    input_encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if len(input_encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
+        raise ValueError("topology payload exceeds the 32 MiB viewer input limit")
     twin_snapshots = list(normalized_snapshots)
     if normalized["topology"]["snapshot_id"] not in snapshot_ids:
         twin_snapshots.append({"topology": normalized["topology"], "diff": normalized["active_snapshot_diff"]})
@@ -647,8 +651,8 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
            for key in ("added_nodes", "removed_nodes", "changed_nodes", "added_edges", "removed_edges")):
         raise ValueError("historical change collections must be arrays")
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    if len(encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
-        raise ValueError("topology payload exceeds the 32 MiB viewer limit")
+    if len(encoded.encode("utf-8")) > MAX_VIEWER_OUTPUT_BYTES:
+        raise ValueError("viewer bootstrap payload exceeds the 64 MiB output limit")
     return normalized
 
 def render_topology_html(source: Any, *, title: str = "SpectraScan — Network Investigation Workbench") -> str:
