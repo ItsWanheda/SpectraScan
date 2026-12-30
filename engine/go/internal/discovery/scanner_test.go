@@ -121,6 +121,36 @@ func TestARPProbesOnlyDirectlyConnectedApprovedIPv4Targets(t *testing.T) {
 	if statuses["192.0.2.4"]!="no_response_observed"{t.Fatalf("off-link host unexpectedly probed: %s",statuses["192.0.2.4"])}
 }
 
+type fakeServiceIdentifier struct { calls []uint16; values map[uint16]ServiceObservation }
+func(f *fakeServiceIdentifier)Identify(_ context.Context,_ string,port uint16,_ time.Duration)ServiceObservation {
+ f.calls=append(f.calls,port)
+ return f.values[port]
+}
+func TestServiceIdentificationOnlyRunsAfterConfirmedTCPConnection(t *testing.T) {
+ prober:=fakeProber{tcp:map[string]ProbeResult{
+  "192.0.2.1:80":{Status:ProbeResponded},
+  "192.0.2.1:22":{Status:ProbeRefused},
+ }}
+ services:=&fakeServiceIdentifier{values:map[uint16]ServiceObservation{
+  80:{Port:80,Transport:"tcp",Service:"http",Fingerprint:"HTTP 200",Confidence:"high",Confirmed:true},
+ }}
+ options:=DefaultOptions()
+ options.Workers=1;options.QueueSize=1;options.RatePerSecond=1000;options.Burst=10
+ options.EnableARP=false;options.EnableICMP=false;options.EnableNeighborCache=false;options.EnableReverseDNS=false
+ options.TCPPorts=[]uint16{80,22};options.EnableServiceIdentification=true
+ scanner,err:=NewScanner(options,Dependencies{Prober:prober,Services:services,ServicePolicy:&ServicePolicy{allowed:map[string]map[uint16]struct{}{"192.0.2.1":{80:{}}}},Neighbors:emptyNeighbors{},Interfaces:fakeInterfaces{},Resolver:fakeResolver{},Clock:func()time.Time{return time.Date(2030,1,1,0,0,0,0,time.UTC)}})
+ if err!=nil{t.Fatal(err)}
+ report,err:=scanner.Discover(context.Background(),validApproval(),[]string{"192.0.2.1"},nil)
+ if err!=nil{t.Fatal(err)}
+ if len(services.calls)!=1||services.calls[0]!=80{t.Fatalf("service identification calls=%v; refused port must not be identified",services.calls)}
+ if len(report.Targets)!=1||len(report.Targets[0].Services)!=1{t.Fatalf("service observations missing: %+v",report.Targets)}
+ if report.Targets[0].Services[0].Service!="http"||!report.Targets[0].Services[0].Confirmed{t.Fatalf("unexpected service: %+v",report.Targets[0].Services[0])}
+ if report.Targets[0].Services[0].ExposureStatus!="expected"{t.Fatalf("policy classification=%s",report.Targets[0].Services[0].ExposureStatus)}
+ found:=false
+ for _,item:=range report.Targets[0].Evidence{if item.Method=="service_fingerprint"{found=true}}
+ if !found{t.Fatal("confirmed service fingerprint lacks evidence provenance")}
+}
+
 func TestReportTopologyOrderingIsDeterministic(t *testing.T){
 	report:=Report{SnapshotID:"snapshot",EngineVersion:"test",RequestedScopes:[]string{"192.0.2.0/29"},Targets:[]HostResult{
 		{Address:"192.0.2.2",Status:"responsive",Methods:[]string{"tcp_connect_response"},Evidence:[]contracts.EvidenceRecord{{Source:"test",Method:"tcp_connect_response"}}},

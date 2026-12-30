@@ -44,6 +44,8 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	noARP:=flags.Bool("no-arp",false,"disable active ARP probes on directly connected IPv4 interfaces")
 	noNeighbors:=flags.Bool("no-neighbor-cache",false,"disable operating-system neighbor-cache lookup")
 	noDNS:=flags.Bool("no-reverse-dns",false,"disable reverse DNS lookups")
+ noService:=flags.Bool("no-service-identification",false,"disable bounded service fingerprint and TLS inspection after confirmed TCP connections")
+ servicePolicyPath:=flags.String("service-policy","","optional exact-host/port JSON allowlist for unexpected exposure classification")
 	ouiPath:=flags.String("oui-db","","optional local IEEE OUI CSV database")
 	if err:=flags.Parse(args);err!=nil { if errors.Is(err,flag.ErrHelp) { return 0 }; return 2 }
 	if flags.NArg()!=0 { fmt.Fprintln(stderr,"unexpected positional arguments");return 2 }
@@ -74,7 +76,10 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	options.EnableARP=!*noARP
 	options.EnableNeighborCache=!*noNeighbors
 	options.EnableReverseDNS=!*noDNS
-	scanner,err:=discovery.NewScanner(options,discovery.Dependencies{})
+ options.EnableServiceIdentification=!*noService
+	servicePolicy,err:=discovery.LoadServicePolicy(*servicePolicyPath)
+ if err!=nil { fmt.Fprintf(stderr,"service policy rejected: %v\\n",err);return 2 }
+ scanner,err:=discovery.NewScanner(options,discovery.Dependencies{ServicePolicy:servicePolicy})
 	if err!=nil { fmt.Fprintf(stderr,"invalid discovery options: %v\n",err);return 2 }
 	approval,err:=discovery.LoadAuthorization(*authorizationPath,time.Now())
 	if err!=nil { fmt.Fprintf(stderr,"authorization rejected: %v\n",err);return 2 }
@@ -94,11 +99,11 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 		fmt.Fprintf(stderr,"discovery stopped with partial results: %v\n",scanErr)
 		return 130
 	}
-	responsive,cacheOnly:=0,0
+	responsive,cacheOnly,services,tlsServices:=0,0,0,0
 	for _,target:=range report.Targets {
-		switch target.Status { case "responsive":responsive++;case "neighbor_cache_only":cacheOnly++ }
+		switch target.Status { case "responsive":responsive++;case "neighbor_cache_only":cacheOnly++ };for _,service:=range target.Services{if service.Confirmed{services++};if service.TLS!=nil{tlsServices++}}
 	}
-	fmt.Fprintf(stderr,"Discovery complete: targets=%d responsive=%d neighbor-cache-only=%d topology-nodes=%d\n",len(report.Targets),responsive,cacheOnly,len(report.Topology.Nodes))
+	fmt.Fprintf(stderr,"Discovery complete: targets=%d responsive=%d neighbor-cache-only=%d confirmed-services=%d tls-endpoints=%d topology-nodes=%d\n",len(report.Targets),responsive,cacheOnly,services,tlsServices,len(report.Topology.Nodes))
 	for _,warning:=range report.Warnings { fmt.Fprintf(stderr,"warning: %s\n",warning) }
 	return 0
 }

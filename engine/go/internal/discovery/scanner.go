@@ -22,6 +22,10 @@ type SystemResolver struct{}
 func (SystemResolver) LookupAddr(ctx context.Context,address string)([]string,error) { return net.DefaultResolver.LookupAddr(ctx,address) }
 
 type TCPResponse struct { Port uint16 `json:"port"`; State string `json:"state"` }
+type ServiceObservation struct { Port uint16 `json:"port"`; Transport string `json:"transport"`; Service string `json:"service,omitempty"`; Fingerprint string `json:"fingerprint,omitempty"`; Confidence string `json:"confidence"`; Confirmed bool `json:"confirmed"`; TLS *TLSObservation `json:"tls,omitempty"`; ExposureStatus string `json:"exposure_status"` }
+type TLSObservation struct { Version string `json:"version"`; CipherSuite string `json:"cipher_suite"`; ServerName string `json:"server_name,omitempty"`; CertificateSubject string `json:"certificate_subject,omitempty"`; CertificateIssuer string `json:"certificate_issuer,omitempty"`; NotBefore time.Time `json:"not_before,omitempty"`; NotAfter time.Time `json:"not_after,omitempty"`; SANCount int `json:"san_count"`; ChainVerified bool `json:"chain_verified"`; VerificationError string `json:"verification_error,omitempty"` }
+type ServiceIdentifier interface { Identify(context.Context,string,uint16,time.Duration) ServiceObservation }
+type SystemServiceIdentifier struct{}
 type HostResult struct {
 	Address string `json:"address"`
 	Status string `json:"status"`
@@ -30,6 +34,7 @@ type HostResult struct {
 	MACAddress string `json:"mac_address,omitempty"`
 	Vendor string `json:"vendor,omitempty"`
 	TCPResponses []TCPResponse `json:"tcp_responses"`
+ Services []ServiceObservation `json:"services"`
 	Evidence []contracts.EvidenceRecord `json:"evidence"`
 }
 type AuthorizationSummary struct {
@@ -83,9 +88,10 @@ type Options struct {
 	EnableARP bool
 	EnableNeighborCache bool
 	EnableReverseDNS bool
+ EnableServiceIdentification bool
 }
 func DefaultOptions() Options {
-	return Options{MaxTargets:4096,Workers:32,QueueSize:128,Timeout:750*time.Millisecond,RatePerSecond:20,Burst:5,TCPPorts:[]uint16{443,80},EnableICMP:true,EnableARP:true,EnableNeighborCache:true,EnableReverseDNS:true}
+	return Options{MaxTargets:4096,Workers:32,QueueSize:128,Timeout:750*time.Millisecond,RatePerSecond:20,Burst:5,TCPPorts:[]uint16{443,80},EnableICMP:true,EnableARP:true,EnableNeighborCache:true,EnableReverseDNS:true,EnableServiceIdentification:false}
 }
 func (o Options) Validate() error {
 	if o.MaxTargets<1||o.MaxTargets>4096{return fmt.Errorf("max targets must be between 1 and 4096")}
@@ -100,8 +106,8 @@ func (o Options) Validate() error {
 	if !o.EnableICMP&&!o.EnableARP&&!o.EnableNeighborCache&&len(o.TCPPorts)==0{return fmt.Errorf("at least one discovery signal must be enabled")}
 	return nil
 }
-type Dependencies struct { Prober Prober; ARP ARPProber; Neighbors NeighborSource; Interfaces InterfaceSource; Resolver Resolver; Clock func()time.Time }
-type Scanner struct { options Options; prober Prober; arp ARPProber; neighbors NeighborSource; interfaces InterfaceSource; resolver Resolver; clock func()time.Time }
+type Dependencies struct { Prober Prober; ARP ARPProber; Neighbors NeighborSource; Interfaces InterfaceSource; Resolver Resolver; Services ServiceIdentifier; ServicePolicy *ServicePolicy; Clock func()time.Time }
+type Scanner struct { options Options; prober Prober; arp ARPProber; neighbors NeighborSource; interfaces InterfaceSource; resolver Resolver; services ServiceIdentifier; servicePolicy *ServicePolicy; clock func()time.Time }
 func NewScanner(options Options,dependencies Dependencies)(*Scanner,error) {
 	if err:=options.Validate();err!=nil{return nil,err}
 	if dependencies.Prober==nil{dependencies.Prober=SystemProber{}}
@@ -109,8 +115,9 @@ func NewScanner(options Options,dependencies Dependencies)(*Scanner,error) {
 	if dependencies.Neighbors==nil{dependencies.Neighbors=SystemNeighborSource{}}
 	if dependencies.Interfaces==nil{dependencies.Interfaces=SystemInterfaceSource{}}
 	if dependencies.Resolver==nil{dependencies.Resolver=SystemResolver{}}
+ if dependencies.Services==nil{dependencies.Services=SystemServiceIdentifier{}}
 	if dependencies.Clock==nil{dependencies.Clock=time.Now}
-	return &Scanner{options:options,prober:dependencies.Prober,arp:dependencies.ARP,neighbors:dependencies.Neighbors,interfaces:dependencies.Interfaces,resolver:dependencies.Resolver,clock:dependencies.Clock},nil
+	return &Scanner{options:options,prober:dependencies.Prober,arp:dependencies.ARP,neighbors:dependencies.Neighbors,interfaces:dependencies.Interfaces,resolver:dependencies.Resolver,services:dependencies.Services,servicePolicy:dependencies.ServicePolicy,clock:dependencies.Clock},nil
 }
 
 type tokenBucket struct { tokens chan struct{}; stop chan struct{}; done chan struct{}; once sync.Once }
@@ -147,7 +154,7 @@ dis:
 	close(jobs);workers.Wait();close(results)
 	byAddress:=make(map[string]HostResult)
 	for item:=range results{byAddress[item.Address]=item}
-	for _,address:=range targets{item,ok:=byAddress[address];if !ok{item=HostResult{Address:address,Status:"not_attempted",Methods:[]string{},TCPResponses:[]TCPResponse{},Evidence:[]contracts.EvidenceRecord{}}};report.Targets=append(report.Targets,item)}
+	for _,address:=range targets{item,ok:=byAddress[address];if !ok{item=HostResult{Address:address,Status:"not_attempted",Methods:[]string{},TCPResponses:[]TCPResponse{},Services:[]ServiceObservation{},Evidence:[]contracts.EvidenceRecord{}}};report.Targets=append(report.Targets,item)}
 	arpUnavailable:=false
 	for _,item:=range report.Targets{if contains(item.Methods,"arp_unavailable"){arpUnavailable=true;break}}
 	if arpUnavailable{report.Warnings=append(report.Warnings,"active ARP was unavailable for one or more local targets; check arping installation and interface permissions")}
@@ -177,7 +184,7 @@ dis:
 }
 
 func(s *Scanner)probeHost(ctx context.Context,address,arpInterface string,bucket *tokenBucket)HostResult{
-	result:=HostResult{Address:address,Status:"no_response_observed",Methods:[]string{},TCPResponses:[]TCPResponse{},Evidence:[]contracts.EvidenceRecord{}}
+	result:=HostResult{Address:address,Status:"no_response_observed",Methods:[]string{},TCPResponses:[]TCPResponse{},Services:[]ServiceObservation{},Evidence:[]contracts.EvidenceRecord{}}
 	active:=false
 	addEvidence:=func(method string,details map[string]any){result.Methods=appendUnique(result.Methods,method);result.Evidence=append(result.Evidence,contracts.EvidenceRecord{Source:"spectrascan_go_discovery",Method:method,ObservedAt:s.clock().UTC().Format(time.RFC3339Nano),Details:details})}
 	if s.options.EnableARP&&arpInterface!=""&&ctx.Err()==nil{if validateARPInterfaceName(arpInterface)==nil&&bucket.Wait(ctx)==nil{outcome:=s.arp.Probe(ctx,address,arpInterface,s.options.Timeout);if outcome.Status==ProbeResponded{active=true;addEvidence("arp_reply",map[string]any{"interface":arpInterface,"outcome":"reply"})}else if outcome.Status==ProbeUnavailable{result.Methods=appendUnique(result.Methods,"arp_unavailable")}}}
@@ -187,13 +194,25 @@ func(s *Scanner)probeHost(ctx context.Context,address,arpInterface string,bucket
 		case ProbeRefused:active=true;result.TCPResponses=append(result.TCPResponses,TCPResponse{Port:port,State:"refused"});addEvidence("tcp_connect_response",map[string]any{"port":port,"outcome":"refused"})}
 	}
 	if active{result.Status="responsive"}
+	if s.options.EnableServiceIdentification && ctx.Err()==nil {
+		for _,response:=range result.TCPResponses {
+			if response.State!="connected" || ctx.Err()!=nil { continue }
+			if bucket.Wait(ctx)!=nil { break }; observation:=s.services.Identify(ctx,address,response.Port,s.options.Timeout)
+			if observation.Port==0 { observation.Port=response.Port }
+			if observation.Transport=="" { observation.Transport="tcp" }
+ if observation.Confirmed { observation.ExposureStatus=s.servicePolicy.Evaluate(address,response.Port) } else { observation.ExposureStatus="not_evaluated" }
+			result.Services=append(result.Services,observation)
+			if observation.Confirmed { addEvidence("service_fingerprint",map[string]any{"port":response.Port,"service":observation.Service,"fingerprint":observation.Fingerprint,"confidence":observation.Confidence,"confirmed":true}) }
+			if observation.TLS!=nil { addEvidence("tls_handshake",map[string]any{"port":response.Port,"version":observation.TLS.Version,"cipher_suite":observation.TLS.CipherSuite,"certificate_chain_verified":observation.TLS.ChainVerified,"verification_error":observation.TLS.VerificationError}) }
+		}
+	}
 	return result
 }
 func buildTopology(report Report)Topology{
 	nodes:=make([]TopologyNode,0)
 	for _,item:=range report.Targets{if item.Status!="responsive"&&item.Status!="neighbor_cache_only"{continue}
 		sum:=sha256.Sum256([]byte("host\x00"+strings.ToLower(item.Address)));label:=item.Hostname;if label==""{label=item.Address}
-		attributes:=map[string]any{"address":item.Address,"discovery_status":item.Status,"methods":item.Methods,"tcp_responses":item.TCPResponses}
+		attributes:=map[string]any{"address":item.Address,"discovery_status":item.Status,"methods":item.Methods,"tcp_responses":item.TCPResponses,"services":item.Services}
 		if item.MACAddress!=""{attributes["mac_address"]=item.MACAddress};if item.Vendor!=""{attributes["vendor"]=item.Vendor}
 		nodes=append(nodes,TopologyNode{ID:"host:"+hex.EncodeToString(sum[:])[:24],Kind:"host",Label:label,Classification:"observed",Identity:item.Address,Evidence:item.Evidence,Attributes:attributes})
 	}
