@@ -140,6 +140,8 @@ class AgentCoordinator:
             raise PermissionError("agent is not registered for TCP discovery")
         if not isinstance(authorization, AuthorizationScope):
             raise PermissionError("a valid local authorization record is required for every remote task")
+        if not isinstance(scope, (tuple, list)):
+            raise ValueError("task scope must be an array of IP/CIDR entries")
         scope = validate_scope(scope, max_targets=MAX_TASK_TARGETS)
         authorized = self.authenticator.authorize_scope(agent_id, scope)
         for value in authorized:
@@ -247,14 +249,33 @@ class AgentCoordinator:
                     allowed = tuple(ipaddress.ip_network(x) for x in assignment["scope"])
                     if len(result["observations"]) > MAX_TASK_TARGETS:
                         raise ValueError("agent result exceeds observation limit")
+                    from .discovery import DiscoveryObservation, DiscoveryResult
+                    from .models import ObservationEvidence
+                    validated_observations = []
                     for observation in result["observations"]:
-                        if not isinstance(observation, Mapping):
-                            raise ValueError("agent observation must be an object")
-                        address = ipaddress.ip_address(observation.get("address", ""))
+                        if not isinstance(observation, Mapping) or not isinstance(observation.get("address"), str):
+                            raise ValueError("agent observation must be an object with a string address")
+                        address = ipaddress.ip_address(observation["address"])
                         if not any(address.version == net.version and address in net for net in allowed):
                             raise PermissionError("agent result contains an address outside its assigned scope")
+                        evidence_rows = observation.get("evidence", [])
+                        if not isinstance(evidence_rows, list):
+                            raise ValueError("agent observation evidence must be an array")
+                        validated_observations.append(DiscoveryObservation(
+                            observation["address"], observation.get("status"),
+                            observation.get("method"), observation.get("confidence"),
+                            observation.get("hostname"),
+                            tuple(ObservationEvidence(**entry) for entry in evidence_rows),
+                            tuple(observation.get("open_ports", [])),
+                            tuple(observation.get("service_banners", [])),
+                            observation.get("os_family", "unknown"),
+                            observation.get("os_confidence", 0.0),
+                            tuple(observation.get("os_evidence", [])),
+                            observation.get("mac_address"), observation.get("machine_id"),
+                            observation.get("certificate_fingerprint"), observation.get("agent_id")))
+                    validated_result = DiscoveryResult(observations=tuple(validated_observations)).to_dict()
                     self._results[task_id] = {"agent_id": agent_id, "received_at": time.time(),
-                                              "result": dict(result)}
+                                              "result": validated_result}
                     self._health[agent_id]["completed_tasks"] += 1
                     self._assignments.pop(task_id, None)
                     response = {"kind": "accepted", "task_id": task_id}
@@ -307,6 +328,8 @@ class AgentWorker:
         self._pending_result: Optional[dict[str, Any]] = None
 
     def _authorize_task(self, scope: list[str]) -> tuple[str, ...]:
+        if not isinstance(scope, (tuple, list)):
+            raise ValueError("agent task scope must be an array")
         requested = validate_scope(scope, max_targets=MAX_TASK_TARGETS)
         allowed = tuple(ipaddress.ip_network(x) for x in self.allowed_scopes)
         for value in requested:
