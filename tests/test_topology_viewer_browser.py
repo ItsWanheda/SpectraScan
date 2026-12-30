@@ -47,6 +47,8 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_content(_html(), wait_until="domcontentloaded")
+        assert page.evaluate("DATA.history_snapshots.length") == 2
+        assert page.evaluate("historySnapshots.length") == 2
         page.wait_for_function("document.querySelector('#scene').width > 0")
         if width <= 820:
             page.locator("#inventoryToggle").click()
@@ -66,7 +68,8 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         if width <= 820:
             page.locator("#inspectorToggle").click()
         page.locator("[data-tab=history]").click()
-        assert page.locator("#snapshotSlider").is_visible()
+        assert page.locator("#historyPane").is_visible()
+        assert page.locator("#snapshotSlider").is_visible(), page.locator("#historyPane").text_content()
         page.locator("#snapshotPrevious").click()
         assert "browser-layout-previous" in page.locator("#snapshot").text_content()
         page.locator("#snapshotNext").click()
