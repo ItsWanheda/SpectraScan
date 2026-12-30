@@ -92,7 +92,7 @@ function attackPathClassification(path){
  return "Observed path";
 }
 function renderAttackPaths(){
- const root=$("attackPathsPane");if(!root)return;root.replaceChildren();attackPathResults=[];attackPathStatus="";
+ const root=$("attackPathsPane");if(!root||root.hidden)return;root.replaceChildren();attackPathResults=[];attackPathStatus="";
  const make=(tag,cls,value)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=String(value);return el;};
  const button=(label,cls,action)=>{const el=make("button",cls,label);el.type="button";el.addEventListener("click",action);return el;};
  const eligible=nodes.filter(node=>attackPathNodeEligible(node)&&advancedMatches("asset",node))
