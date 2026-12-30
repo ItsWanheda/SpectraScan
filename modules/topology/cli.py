@@ -79,6 +79,7 @@ def build_parser():
     t=sub.add_parser("capture",help="Capture scoped network-flow metadata without packet payloads")
     t.add_argument("--interface",required=True,help="Explicit capture interface")
     t.add_argument("--scope",action="append",required=True,help="Authorized source/destination CIDR; repeatable")
+    t.add_argument("--authorization",required=True,help="Authorization JSON covering capture scope and expiry")
     t.add_argument("--duration",type=float,default=30.0,help="Capture duration in seconds (1–300)")
     t.add_argument("--max-packets",type=int,default=100000)
     t.add_argument("--topology",help="Optional canonical topology JSON for live endpoint visualization")
@@ -100,6 +101,7 @@ def build_parser():
     aw.add_argument("--certificate",required=True,help="Agent client certificate")
     aw.add_argument("--private-key",required=True,help="Agent client private key")
     aw.add_argument("--scope",action="append",required=True,help="Agent-local allowed CIDR; repeatable")
+    aw.add_argument("--authorization",required=True,help="Locally provisioned authorization record for the worker")
     aw.add_argument("--poll-interval",type=float,default=2.0)
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
@@ -472,9 +474,11 @@ async def _agent_server(args):
     for task in config.get("tasks", []):
         if not isinstance(task, dict):
             raise ValueError("initial agent tasks must be objects")
+        task_authorization = AuthorizationScope.load(task["authorization_file"])
         await coordinator.submit(task["agent_id"], task["task_id"], tuple(task["scope"]),
                                  tuple(task["ports"]), timeout=task.get("timeout", 0.8),
-                                 rate_per_second=task.get("rate_per_second", 100.0))
+                                 rate_per_second=task.get("rate_per_second", 100.0),
+                                 authorization=task_authorization)
     print(f"Mutual-TLS agent coordinator listening on {coordinator.addresses}")
     destination = Path(args.results)
     try:
@@ -500,9 +504,10 @@ async def _agent_worker(args):
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(args.certificate, args.private_key)
     context.check_hostname = True
+    authorization = AuthorizationScope.load(args.authorization)
     worker = AgentWorker(args.agent_id, _read_secret(args.secret_file),
                          args.server_host, args.server_port, context,
-                         tuple(args.scope), poll_interval=args.poll_interval)
+                         tuple(args.scope), authorization, poll_interval=args.poll_interval)
     print(f"Remote discovery agent {args.agent_id} connected to {args.server_host}:{args.server_port}")
     await worker.run_forever()
 
@@ -524,6 +529,12 @@ def _capture(args):
     stream_url=server.start()
     workbench_path=getattr(args,"workbench",None)
     try:
+        authorization = AuthorizationScope.load(args.authorization)
+        for scope_value in args.scope:
+            network = ipaddress.ip_network(scope_value, strict=False)
+            addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
+            for address in addresses:
+                authorization.check(str(address))
         if workbench_path:
             from .models import NetworkGraph
             from .viewer import write_topology_html
