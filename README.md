@@ -528,6 +528,12 @@ The resolver-generated `uv.lock` pins the complete dependency graph for reproduc
 
 Automated tests do not replace integration testing. Validate protocol behavior against services in a controlled environment before relying on results in production assessments.
 
+## 🧭 SpectraScan 3.0.0 development
+
+The 3.0.0 network-intelligence work is being developed separately from the 2.6.0 snapshot. Phase A establishes a canonical, versioned, evidence-preserving network topology model. It does not yet add network discovery or a 3D viewer.
+
+See [the network topology data model](docs/network-topology-data-model.md) and [the topology JSON Schema](schemas/network-topology-v1.schema.json). Development branch: `feat/network-intelligence-3.0.0`.
+
 ## 🛡️ Security & responsible use
 
 SpectraScan is intended for education, research, and authorized security assessments.
