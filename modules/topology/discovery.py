@@ -733,7 +733,10 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             merged_attributes = dict(previous.attributes)
             for key, value in attributes.items():
                 if value not in (None, "", [], {}):
-                    merged_attributes.setdefault(key, value)
+                    if key == "addresses" and isinstance(value, list):
+                        merged_attributes[key] = sorted(set(merged_attributes.get(key, [])) | set(value))
+                    else:
+                        merged_attributes.setdefault(key, value)
             preferred_label = label if previous.label == identity and label != identity else previous.label
             merged_classification = "observed" if "observed" in {previous.classification, classification} else previous.classification
             nodes[identifier] = NetworkNode(
@@ -791,6 +794,54 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                 edge_id = stable_entity_id("route", f"{interface_id}:{gateway_id}")
                 add_edge(NetworkEdge(edge_id, interface_id, gateway_id, "default_gateway",
                                              evidence=(evidence,)))
+    from .scan_engine import IdentityCandidate, correlate_identities
+    candidates = tuple(IdentityCandidate(
+        item.address, item.mac_address, item.hostname,
+        machine_id=item.machine_id,
+        certificate_fingerprint=item.certificate_fingerprint,
+        agent_id=item.agent_id)
+        for item in result.observations if item.status == "responsive")
+    matches = correlate_identities(candidates)
+    candidate_by_address = {item.address: item for item in candidates}
+    parent = {item.address: item.address for item in candidates}
+    def find_root(value):
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+    def merge_roots(left, right):
+        a, b = find_root(left), find_root(right)
+        if a == b:
+            return
+        members = [candidate_by_address[x] for x in parent if find_root(x) in {a, b}]
+        for field_name in ("mac_address", "dhcp_client_id", "machine_id",
+                           "certificate_fingerprint", "agent_id"):
+            values = {getattr(item, field_name).strip().casefold()
+                      for item in members if getattr(item, field_name)}
+            if len(values) > 1:
+                return
+        parent[max(a, b)] = min(a, b)
+    for match in matches:
+        merge_roots(match.left, match.right)
+    groups = {}
+    for address in parent:
+        groups.setdefault(find_root(address), []).append(candidate_by_address[address])
+    identity_by_address = {}
+    for members in groups.values():
+        identity_key = None
+        for field_name in ("machine_id", "certificate_fingerprint", "agent_id", "mac_address", "dhcp_client_id"):
+            values = {getattr(item, field_name).strip().casefold()
+                      for item in members if getattr(item, field_name)}
+            if len(values) == 1 and len(members) > 1:
+                identity_key = field_name + ":" + next(iter(values))
+                break
+        for item in members:
+            identity_by_address[item.address] = identity_key or (
+                ("machine:" + item.machine_id.casefold()) if item.machine_id else
+                ("certificate:" + item.certificate_fingerprint.casefold()) if item.certificate_fingerprint else
+                ("agent:" + item.agent_id) if item.agent_id else
+                ("mac:" + item.mac_address.casefold()) if item.mac_address else
+                ("ip:" + item.address))
     for observation in result.observations:
         if observation.status != "responsive":
             continue
@@ -802,11 +853,7 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             banners=observation.service_banners,
         )
         reason = "; ".join(fingerprint_evidence)
-        stable_identity = (("machine:" + observation.machine_id) if observation.machine_id else
-                           ("mac:" + observation.mac_address.casefold()) if observation.mac_address else
-                           ("certificate:" + observation.certificate_fingerprint.casefold()) if observation.certificate_fingerprint else
-                           ("agent:" + observation.agent_id) if observation.agent_id else
-                           ("ip:" + observation.address))
+        stable_identity = identity_by_address.get(observation.address, "ip:" + observation.address)
         host_id = add_node("host", stable_identity, observation.hostname or observation.address,
                            evidence[0], {"hostname": observation.hostname, "addresses": [observation.address],
                                          "mac_address": observation.mac_address,
@@ -848,7 +895,10 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
     return NetworkGraph(snapshot_id, tuple(nodes.values()), tuple(edges.values()),
                         {"discovery_errors": list(result.errors), "network_count": len(result.networks),
                          "discovery_started_at": result.started_at,
-                         "discovery_completed_at": result.completed_at})
+                         "discovery_completed_at": result.completed_at,
+                         "identity_correlations": [{"left": item.left, "right": item.right,
+                             "confidence": item.confidence, "reasons": list(item.reasons)}
+                             for item in matches]})
 
 
 def discover_local(*, interface_provider: Optional[Callable[[], Iterable[Mapping[str, Any]]]] = None,
