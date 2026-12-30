@@ -165,10 +165,10 @@ def build_behavioral_baseline(observations,max_observations=MAX_OBSERVATIONS):
     rows=tuple(observations)
     if isinstance(max_observations,bool) or not isinstance(max_observations,int) or not 1<=max_observations<=MAX_OBSERVATIONS: raise ValueError("invalid observation limit")
     if len(rows)>max_observations: raise ValueError("observation count exceeds analysis limit")
-    peers,services,dns,hosts=Counter(),Counter(),Counter(),Counter()
+    peers,services,dns,hosts,host_bytes=Counter(),Counter(),Counter(),Counter(),Counter()
     for row in rows:
         if not isinstance(row,CommunicationObservation): raise ValueError("invalid communication observation")
-        peers[(row.source,row.destination)]+=1; hosts[row.source]+=1
+        peers[(row.source,row.destination)]+=1; hosts[row.source]+=1; host_bytes[row.source]+=row.bytes_sent
         if row.destination_port is not None: services[(row.destination,row.destination_port,row.protocol)]+=1
         if row.dns_query: dns[(row.source,row.dns_query)]+=1
     return {"observation_count":len(rows),"known_peers":[list(x) for x in sorted(peers)],
@@ -176,7 +176,7 @@ def build_behavioral_baseline(observations,max_observations=MAX_OBSERVATIONS):
             "known_services":[list(x) for x in sorted(services)],
             "service_counts":{"|".join(map(str,k)):v for k,v in sorted(services.items())},
             "known_dns":[list(x) for x in sorted(dns)],"dns_counts":{"|".join(k):v for k,v in sorted(dns.items())},
-            "host_observation_counts":dict(sorted(hosts.items()))}
+            "host_observation_counts":dict(sorted(hosts.items())), "host_bytes_sent":dict(sorted(host_bytes.items()))}
 
 def _segment(node):
     for key in ("segment_id","subnet","network"):
@@ -226,6 +226,32 @@ def analyze_threats(graph,*,indicators=(),observations=(),baseline=None,previous
     services={tuple(x) for x in baseline_data.get("known_services",[])}
     dns={tuple(x) for x in baseline_data.get("known_dns",[])}
     if baseline is not None:
+        current_counts=Counter(row.source for row in rows)
+        current_bytes=Counter()
+        for row in rows: current_bytes[row.source]+=row.bytes_sent
+        old_counts=baseline_data.get("host_observation_counts",{})
+        old_bytes=baseline_data.get("host_bytes_sent",{})
+        for address,count in sorted(current_counts.items()):
+            previous=old_counts.get(address,0)
+            threshold=max(5,int(previous*2)+1)
+            if isinstance(previous,int) and not isinstance(previous,bool) and count>=threshold:
+                node=by_ip.get(address); ident=node.id if node else stable_entity_id("host",address)
+                related=[row for row in rows if row.source==address]
+                findings.append(_finding("host_activity_surge","Host communication activity increased",
+                    "The host generated substantially more communication observations than its supplied baseline. Check scheduled tasks, software updates and endpoint telemetry.",
+                    [ident],[_flow_evidence(related[0],"host activity compared with baseline")],
+                    .55,.8,.55,_importance(node),[f"Current observations: {count}",f"Baseline observations: {previous}",
+                    "Activity volume is an anomaly signal, not proof of compromise."],
+                    related[0].timestamp,related[-1].timestamp))
+            previous_bytes=old_bytes.get(address,0)
+            if isinstance(previous_bytes,int) and not isinstance(previous_bytes,bool) and previous_bytes>=0 and current_bytes[address]>max(1_000_000,previous_bytes*3):
+                node=by_ip.get(address); ident=node.id if node else stable_entity_id("host",address)
+                related=[row for row in rows if row.source==address]
+                findings.append(_finding("host_traffic_volume_surge","Host traffic volume increased",
+                    "The host's observed byte volume substantially exceeds its supplied baseline. Validate transfer purpose and endpoint telemetry.",
+                    [ident],[_flow_evidence(related[0],"host byte volume compared with baseline")],
+                    .55,.8,.65,_importance(node),[f"Current bytes: {current_bytes[address]}",f"Baseline bytes: {previous_bytes}"],
+                    related[0].timestamp,related[-1].timestamp))
         for row in rows:
             src,dst=by_ip.get(row.source),by_ip.get(row.destination)
             sid=src.id if src else stable_entity_id("host",row.source); did=dst.id if dst else stable_entity_id("host",row.destination)
