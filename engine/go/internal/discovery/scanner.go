@@ -202,3 +202,8 @@ func buildTopology(report Report)Topology{
 }
 func newSnapshotID(now time.Time)(string,error){random:=make([]byte,6);if _,err:=rand.Read(random);err!=nil{return "",fmt.Errorf("generate snapshot id: %w",err)};return "go-"+now.UTC().Format("20060102T150405.000000000")+"-"+hex.EncodeToString(random),nil}
 func appendUnique(values []string,value string)[]string{for _,old:=range values{if old==value{return values}};return append(values,value)}
+
+func contains(values []string, value string) bool {
+ for _, item := range values { if item == value { return true } }
+ return false
+}

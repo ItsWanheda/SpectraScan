@@ -18,7 +18,7 @@ type fakeProber struct { icmp map[string]ProbeResult; tcp map[string]ProbeResult
 func(f fakeProber)ICMPEcho(_ context.Context,address string,_ time.Duration)ProbeResult{if v,ok:=f.icmp[address];ok{return v};return ProbeResult{Status:ProbeNoResponse}}
 func(f fakeProber)TCPConnect(_ context.Context,address string,port uint16,_ time.Duration)ProbeResult{if v,ok:=f.tcp[address+":"+strconv.Itoa(int(port))];ok{return v};return ProbeResult{Status:ProbeNoResponse}}
 type fakeARP struct{ mu sync.Mutex; calls []string }
-func(f *fakeARP)Probe(_ context.Context,address,iface string,_ time.Duration)ProbeResult{f.mu.Lock();defer f.mu.Unlock();f.calls=append(f.calls,address+"@"+iface);if address=="192.0.2.1"{return ProbeResult{Status:ProbeResponded}};return ProbeResult{Status:ProbeNoResponse}}
+func(f *fakeARP)Probe(_ context.Context,address,iface string,_ time.Duration)ProbeResult{f.mu.Lock();defer f.mu.Unlock();f.calls=append(f.calls,address+"@"+iface);if address=="192.0.2.2"{return ProbeResult{Status:ProbeResponded}};return ProbeResult{Status:ProbeNoResponse}}
 type fakeNeighbors map[string]string
 func(f fakeNeighbors)Lookup(context.Context,[]string)(map[string]string,error){return f,nil}
 type fakeInterfaces struct{items []InterfaceInfo}
@@ -111,11 +111,13 @@ func TestARPProbesOnlyDirectlyConnectedApprovedIPv4Targets(t *testing.T) {
 	arp.mu.Lock()
 	calls:=append([]string(nil),arp.calls...)
 	arp.mu.Unlock()
-	if len(calls)!=2{t.Fatalf("ARP calls=%v; want only the two on-link host addresses",calls)}
+	if len(calls)!=1||calls[0]!="192.0.2.2@lab0"{t.Fatalf("ARP calls=%v; want only the remote usable address on lab0",calls)}
 	for _,call:=range calls{if !strings.HasSuffix(call,"@lab0"){t.Fatalf("unexpected ARP interface: %s",call)}}
 	statuses:=map[string]string{}
 	for _,item:=range report.Targets{statuses[item.Address]=item.Status}
-	if statuses["192.0.2.1"]!="responsive"{t.Fatalf("ARP reply not recognized: %s",statuses["192.0.2.1"])}
+	if statuses["192.0.2.2"]!="responsive"{t.Fatalf("ARP reply not recognized: %s",statuses["192.0.2.2"])}
+	if statuses["192.0.2.1"]!="no_response_observed"{t.Fatalf("local interface address was probed: %s",statuses["192.0.2.1"])}
+	if statuses["192.0.2.3"]!="no_response_observed"{t.Fatalf("local broadcast address was probed: %s",statuses["192.0.2.3"])}
 	if statuses["192.0.2.4"]!="no_response_observed"{t.Fatalf("off-link host unexpectedly probed: %s",statuses["192.0.2.4"])}
 }
 

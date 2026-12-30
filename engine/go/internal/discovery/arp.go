@@ -33,11 +33,35 @@ func (SystemARPProber) Probe(ctx context.Context,address,interfaceName string,ti
 }
 
 func localInterfaceForTarget(address string,interfaces []InterfaceInfo)string{
- target,err:=netip.ParseAddr(address);if err!=nil||!target.Is4(){return ""}
- for _,item:=range interfaces{if !item.Up{continue};for _,candidate:=range item.Addresses{
-  prefix,parseErr:=netip.ParsePrefix(candidate.Prefix);if parseErr==nil&&prefix.Addr().Is4()&&prefix.Contains(target){return item.Name}
- }}
- return ""
+ target,err:=netip.ParseAddr(address)
+ if err!=nil||!target.Is4(){return ""}
+ bestName:=""
+	bestPrefixBits:=-1
+ for _,item:=range interfaces {
+  if !item.Up { continue }
+  for _,candidate:=range item.Addresses {
+   prefix,parseErr:=netip.ParsePrefix(candidate.Prefix)
+   if parseErr!=nil||!prefix.Addr().Is4()||!prefix.Contains(target){continue}
+   localAddress,addressErr:=netip.ParseAddr(candidate.Address)
+   if addressErr==nil&&localAddress==target { continue }
+   if prefix.Bits()<=30 {
+    network:=prefix.Masked().Addr()
+    if target==network||target==ipv4Broadcast(prefix) { continue }
+   }
+   if prefix.Bits()>bestPrefixBits { bestPrefixBits=prefix.Bits();bestName=item.Name }
+  }
+ }
+ return bestName
+}
+
+func ipv4Broadcast(prefix netip.Prefix)netip.Addr {
+ address:=prefix.Masked().Addr().As4()
+ for bit:=prefix.Bits();bit<32;bit++ {
+  byteIndex:=bit/8
+  bitOffset:=uint(7-bit%8)
+  address[byteIndex]|=byte(1<<bitOffset)
+ }
+ return netip.AddrFrom4(address)
 }
 func validateARPInterfaceName(name string)error{
  if name==""||len(name)>128{return fmt.Errorf("invalid ARP interface name")}
