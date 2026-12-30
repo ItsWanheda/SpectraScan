@@ -88,6 +88,19 @@ def build_parser():
     t.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
     t.add_argument("-o","--output",default="spectrascan-traffic.json")
     t.add_argument("--overwrite",action="store_true")
+    ag=sub.add_parser("agent-server",help="Run the mutual-TLS remote discovery coordinator")
+    ag.add_argument("--config",required=True,help="Coordinator JSON with TLS, agent credentials and initial tasks")
+    ag.add_argument("--results",default="spectrascan-agent-results.json",help="Atomic aggregated results and health report")
+    aw=sub.add_parser("agent-worker",help="Run a remote discovery worker using mutual TLS")
+    aw.add_argument("--agent-id",required=True)
+    aw.add_argument("--secret-file",required=True,help="Raw 32-byte-or-longer shared secret file")
+    aw.add_argument("--server-host",required=True,help="Coordinator hostname matching its TLS certificate")
+    aw.add_argument("--server-port",type=int,default=8767)
+    aw.add_argument("--ca",required=True,help="Coordinator CA certificate")
+    aw.add_argument("--certificate",required=True,help="Agent client certificate")
+    aw.add_argument("--private-key",required=True,help="Agent client private key")
+    aw.add_argument("--scope",action="append",required=True,help="Agent-local allowed CIDR; repeatable")
+    aw.add_argument("--poll-interval",type=float,default=2.0)
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
     w.add_argument("--reports",action="append",default=[],help="Additional network/security JSON report; repeatable")
@@ -423,6 +436,84 @@ async def _run_schedule(args):
 def _schedule(args):
     return asyncio.run(_run_schedule(args))
 
+
+def _read_secret(path):
+    source = Path(path)
+    if source.is_symlink() or not source.is_file() or source.stat().st_size < 32 or source.stat().st_size > 4096:
+        raise ValueError("agent secret must be a regular non-symlink file containing 32..4096 bytes")
+    return source.read_bytes()
+
+
+async def _agent_server(args):
+    import ssl
+    from .agent_runtime import AgentCoordinator
+    from .scan_engine import AgentAuthenticator, AgentRegistration
+    config = _json_file(args.config, 1024 * 1024)
+    tls = config.get("tls")
+    if not isinstance(tls, dict):
+        raise ValueError("agent coordinator config requires a TLS object")
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(tls["certificate"], tls["private_key"])
+    context.load_verify_locations(cafile=tls["client_ca"])
+    context.verify_mode = ssl.CERT_REQUIRED
+    authenticator = AgentAuthenticator()
+    coordinator = AgentCoordinator(authenticator, context)
+    agents = config.get("agents")
+    if not isinstance(agents, list) or not agents:
+        raise ValueError("agent coordinator config requires registered agents")
+    for item in agents:
+        if not isinstance(item, dict):
+            raise ValueError("agent registrations must be objects")
+        coordinator.register(AgentRegistration(
+            item["agent_id"], tuple(item["scopes"]), tuple(item["capabilities"]),
+            _read_secret(item["secret_file"]), float(item["expires_at"])))
+    await coordinator.start(config.get("listen_host", "127.0.0.1"), int(config.get("port", 8767)))
+    for task in config.get("tasks", []):
+        if not isinstance(task, dict):
+            raise ValueError("initial agent tasks must be objects")
+        await coordinator.submit(task["agent_id"], task["task_id"], tuple(task["scope"]),
+                                 tuple(task["ports"]), timeout=task.get("timeout", 0.8),
+                                 rate_per_second=task.get("rate_per_second", 100.0))
+    print(f"Mutual-TLS agent coordinator listening on {coordinator.addresses}")
+    destination = Path(args.results)
+    try:
+        while True:
+            payload = {"schema":"spectrascan-agent-results/1.0",
+                       "updated_at":time.time(),
+                       "health":[item.to_dict() for item in coordinator.health()],
+                       "results":coordinator.results()}
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary = destination.with_name(destination.name + ".tmp")
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2,
+                                            allow_nan=False) + "\\n", encoding="utf-8")
+            temporary.replace(destination)
+            await asyncio.sleep(1.0)
+    finally:
+        await coordinator.close()
+
+
+async def _agent_worker(args):
+    import ssl
+    from .agent_runtime import AgentWorker
+    context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=args.ca)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(args.certificate, args.private_key)
+    context.check_hostname = True
+    worker = AgentWorker(args.agent_id, _read_secret(args.secret_file),
+                         args.server_host, args.server_port, context,
+                         tuple(args.scope), poll_interval=args.poll_interval)
+    print(f"Remote discovery agent {args.agent_id} connected to {args.server_host}:{args.server_port}")
+    await worker.run_forever()
+
+
+def _agent_server_command(args):
+    return asyncio.run(_agent_server(args))
+
+
+def _agent_worker_command(args):
+    return asyncio.run(_agent_worker(args))
+
 def _capture(args):
     from .event_stream import DiscoveryEventHub, DiscoveryEventServer
     from .telemetry import FlowCollector
@@ -471,6 +562,8 @@ def main(argv=None):
         if args.command=="validate": return _validate(args)
         if args.command=="discover": return _discover(args)
         if args.command=="capture": return _capture(args)
+        if args.command=="agent-server": return _agent_server_command(args)
+        if args.command=="agent-worker": return _agent_worker_command(args)
         if args.command=="schedule": return _schedule(args)
         if args.command=="archive": return _archive(args)
         return _workbench(args)
