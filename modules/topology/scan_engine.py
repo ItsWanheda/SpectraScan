@@ -503,3 +503,32 @@ async def run_bounded(
         raise
     return tuple(results)
 
+
+
+class RecurringSnapshotCollector:
+    """Archive fresh topology results on a bounded recurring schedule."""
+    def __init__(self, store: Any, schedule: RecurringSchedule,
+                 collect: Callable[[], Awaitable[Any]]) -> None:
+        from .history import SnapshotStore
+        if not isinstance(store, SnapshotStore) or not isinstance(schedule, RecurringSchedule) or not callable(collect):
+            raise ValueError("collector requires SnapshotStore, RecurringSchedule and async collect callback")
+        self.store = store
+        self.schedule = schedule
+        self.collect = collect
+
+    async def run_once(self) -> Path:
+        snapshot = await self.collect()
+        return self.store.save(snapshot)
+
+    async def run_forever(self, cancellation: Optional[CancellationToken] = None) -> tuple[Path, ...]:
+        token = cancellation or CancellationToken()
+        archived: list[Path] = []
+        while not token.cancelled:
+            now = time.time()
+            if self.schedule.due(now):
+                token.raise_if_cancelled()
+                archived.append(await self.run_once())
+                self.schedule.advance(time.time())
+                continue
+            await asyncio.sleep(min(1.0, max(0.05, self.schedule.next_run_at - now)))
+        return tuple(archived)
