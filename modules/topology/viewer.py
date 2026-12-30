@@ -133,7 +133,7 @@ canvas.addEventListener("pointerup",e=>{if(!drag)return;const wasMoved=drag.move
 canvas.addEventListener("pointercancel",()=>{drag=null;canvas.classList.remove("dragging");});
 canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.35,Math.min(3.5,zoom*(e.deltaY>0?.9:1.1)));draw();},{passive:false});
 canvas.addEventListener("keydown",e=>{if(e.key==="+"||e.key==="="){zoom=Math.min(3.5,zoom*1.1);draw();}if(e.key==="-"){zoom=Math.max(.35,zoom*.9);draw();}if(e.key==="Escape"){selected=null;renderInventory();draw();$("detailsPane").innerHTML='<div class="empty-state">Selection cleared.</div>';$("right").classList.remove("mobile-open"); }});
-function fitView(){if(!points.length){reset();return;}const xs=points.map(p=>p.x),ys=points.map(p=>p.y),zs=points.map(p=>p.z);const span=Math.max(8,Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),Math.max(...zs)-Math.min(...zs)));zoom=Math.max(.35,Math.min(2.4,11/span));panX=0;panY=0;draw();}
+function fitView(){if(!points.length){reset();return;}const xs=points.map(p=>p.x),ys=points.map(p=>p.y),zs=points.map(p=>p.z);const span=Math.max(8,Math.max(xs.reduce((a,b)=>Math.max(a,b),-Infinity)-xs.reduce((a,b)=>Math.min(a,b),Infinity),ys.reduce((a,b)=>Math.max(a,b),-Infinity)-ys.reduce((a,b)=>Math.min(a,b),Infinity),zs.reduce((a,b)=>Math.max(a,b),-Infinity)-zs.reduce((a,b)=>Math.min(a,b),Infinity)));zoom=Math.max(.35,Math.min(2.4,11/span));panX=0;panY=0;draw();}
 function reset(){rotationX=-.28;rotationY=.48;zoom=1;panX=0;panY=0;draw();}
 let signalFrame=0;
 function animateSignals(){if(signalFrame)return;const tick=()=>{signalFrame=0;if(!signalsEnabled||!showEdges||!edges.length)return;draw();signalFrame=requestAnimationFrame(tick);};signalFrame=requestAnimationFrame(tick);}
