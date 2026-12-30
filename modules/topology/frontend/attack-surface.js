@@ -8,6 +8,7 @@ function attackSurfaceExternalLabel(service){
  return [service.internet_facing,service.internet_exposed,service.externally_reachable,service.publicly_exposed].some(value=>value===true)||labels.some(value=>positive.has(value));
 }
 function attackSurfaceExternalVantageRecord(record){
+ if(record?.external_vantage===true||record?.verified_external_vantage===true||record?.details?.external_vantage===true)return true;
  const d=record?.details&&typeof record.details==="object"?record.details:{};
  const named=[record?.vantage,record?.observer,record?.observer_type,record?.observer_role,record?.network_position,
   d.vantage,d.observer_type,d.observer_role,d.network_position].map(attackSurfaceNorm);
@@ -38,9 +39,9 @@ function attackSurfaceIndexes(){
   }
   if(node.kind==="service"||node.kind==="port"){
    let address=attackSurfaceText(a.address||a.ip||a.host_address),port=Number(a.port||a.destination_port);
-   let transport=attackSurfaceNorm(a.transport||a.protocol||"tcp");
+   let transport=attackSurfaceNorm(a.transport||a.protocol||"");
    const identity=String(node.identity||"").match(/^(.*):(tcp|udp):(\d+)$/i);
-   if(identity){address=address||identity[1];transport=attackSurfaceNorm(transport||identity[2]);port=Number.isFinite(port)&&port>0?port:Number(identity[3]);}
+   if(identity){address=address||identity[1];transport=transport||attackSurfaceNorm(identity[2]);port=Number.isFinite(port)&&port>0?port:Number(identity[3]);}
    if(address&&Number.isInteger(port)&&port>0&&port<=65535)serviceNodes.set(attackSurfaceKey(address,transport,port),node);
   }
  }
@@ -161,7 +162,7 @@ function renderAttackSurface(){
   meta.append(make("span","",host?.label||"Host identity not linked"),make("span","",row.evidence.length+" evidence record(s)"),
    make("span","",row.qualifiedLeads.length+" evidence-backed lead(s)"));
   card.append(meta);
-  const context=make("span","attack-surface-row-context",row.externalVerified?"An external-vantage service observation is attached.":row.externalLabel?"External-facing classification is supplied, but explicit external-vantage evidence is absent.":row.reachable?"Service is reported reachable; observation vantage is not established.":"No explicit open/reachable service state was supplied.");
+  const context=make("span","attack-surface-row-context",row.externalVerified?"An external-vantage service observation is attached.":row.externalLabel?"External-facing classification is supplied, but explicit external-vantage evidence is absent.":row.reachable?"Service is reported reachable; vantage unspecified.":"No explicit open/reachable service state was supplied.");
   card.append(context);list.append(card);
  }
  inventory.append(list);root.append(inventory);
