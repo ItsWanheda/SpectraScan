@@ -41,7 +41,14 @@ def _apply_posix(limit_bytes: int) -> Dict[str, object]:
         if hard != infinity:
             candidates.append(hard)
         effective = min(candidates)
-        resource.setrlimit(resource.RLIMIT_AS, (effective, effective))
+        # Lower only the soft limit. Reducing the hard limit is irreversible for
+        # this process and is rejected by some POSIX implementations (notably
+        # macOS) when the current soft limit is above the requested ceiling.
+        # Preserve the inherited hard limit while ensuring the new soft limit
+        # never exceeds it.
+        if hard != infinity:
+            effective = min(effective, hard)
+        resource.setrlimit(resource.RLIMIT_AS, (effective, hard))
         applied_soft, applied_hard = resource.getrlimit(resource.RLIMIT_AS)
     except (OSError, ValueError) as exc:
         raise MemoryLimitError(f"unable to apply RLIMIT_AS: {type(exc).__name__}") from exc
