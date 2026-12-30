@@ -102,7 +102,10 @@ class ComplianceFinding:
 class ComplianceReport:
     snapshot_id:str;benchmark:str;findings:tuple[ComplianceFinding,...];evaluated_assets:int;passed:int;failed:int;not_applicable:int
     def to_dict(self):return {"schema":"spectrascan-compliance/1.0","snapshot_id":self.snapshot_id,"benchmark":self.benchmark,"evaluated_assets":self.evaluated_assets,"passed":self.passed,"failed":self.failed,"not_applicable":self.not_applicable,"findings":[x.to_dict() for x in self.findings]}
-def evaluate_compliance(graph:NetworkGraph,policies:Iterable[SecurityPolicy],*,benchmark="custom",remediation_status=None):
+def cis_inspired_network_policies():
+    """Return a conservative, configurable CIS-inspired starter policy pack (not an official CIS benchmark)."""
+    return (SecurityPolicy("network-exposure-restricted","Restrict exposed services","Services should not be marked externally exposed by default",{"kind":"service","attribute":"externally_exposed","equals":True},"Review and restrict externally exposed services","high",False),SecurityPolicy("network-insecure-protocols-disabled","Disable insecure protocols","Insecure protocol markers should be disabled",{"kind":"service","attribute":"insecure_protocol","equals":True},"Disable insecure protocols or document an exception","high",False),SecurityPolicy("network-encryption-enabled","Require service encryption","Services should explicitly enable encryption",{"kind":"service","attribute":"encryption_enabled"},"Enable encryption for supported services","high",True),SecurityPolicy("network-default-credentials-disabled","Disable default credentials","Assets should not permit default credentials",{"kind":"host","attribute":"default_credentials_enabled","equals":True},"Remove default credentials and rotate secrets","critical",False),SecurityPolicy("network-management-authentication","Require management authentication","Management services should require authentication",{"kind":"service","attribute":"management_service","equals":True},"Require strong authentication for management services","critical",True))
+def evaluate_compliance(graph:NetworkGraph,policies:Iterable[SecurityPolicy],*,benchmark="custom",remediation_status=None,baseline:Optional[NetworkGraph]=None):
     ps=tuple(policies)
     if len(ps)>MAX_POLICIES or any(not isinstance(p,SecurityPolicy) for p in ps) or len({p.id for p in ps})!=len(ps):raise ValueError("invalid or duplicate policies")
     if not isinstance(benchmark,str) or not benchmark.strip():raise ValueError("benchmark must be non-empty text")
@@ -116,6 +119,13 @@ def evaluate_compliance(graph:NetworkGraph,policies:Iterable[SecurityPolicy],*,b
             state=status.get(p.id+":"+n.id,"open")
             if state not in {"open","in_progress","blocked","resolved","verified","accepted"}:raise ValueError("invalid remediation state")
             failed+=1;findings.append(ComplianceFinding(stable_entity_id("compliance",graph.snapshot_id+p.id+n.id),p.id,n.id,p.severity,"policy_violation",p.title,p.expected,actual,{"snapshot_id":graph.snapshot_id,"requirement":p.requirement,"attribute":key},state))
+    if baseline is not None:
+        drift=compare_snapshots(baseline,graph)
+        for item in drift.changed_nodes:
+            changes=item.get("changes",{})
+            if "attributes" in changes:
+                failed+=1
+                findings.append(ComplianceFinding(stable_entity_id("compliance",graph.snapshot_id+"configuration-drift"+item["id"]),"configuration-drift",item["id"],"medium","configuration_drift","Network configuration changed",changes["attributes"].get("before"),changes["attributes"].get("after"),{"baseline_snapshot_id":baseline.snapshot_id,"current_snapshot_id":graph.snapshot_id,"changed_fields":sorted(changes)},"open"))
     return ComplianceReport(graph.snapshot_id,benchmark,tuple(findings),len(graph.nodes),passed,failed,na)
 @dataclass(frozen=True)
 class AttackSurfaceAsset:
@@ -195,7 +205,7 @@ _HTML="""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewpo
 def build_security_operations_report(graph:NetworkGraph,*,baseline=None,expected_relationships=(),available_assets=None,threat_report=None,policy_report=None,policies=(),benchmark="custom",control_definitions=(),previous_controls=None,previous_posture=()):
     controls=tuple(control_definitions)
     posture=assess_posture(graph,threat_report=threat_report,policy_report=policy_report,control_results={x["id"]:None for x in controls},previous_reports=previous_posture)
-    return SecurityOperationsReport(posture,monitor_topology(baseline,graph,expected_relationships=expected_relationships,available_assets=available_assets) if baseline else None,evaluate_compliance(graph,policies,benchmark=benchmark) if policies else None,inventory_attack_surface(graph,previous=baseline,threat_report=threat_report),verify_security_controls(graph,controls,previous=previous_controls))
+    return SecurityOperationsReport(posture,monitor_topology(baseline,graph,expected_relationships=expected_relationships,available_assets=available_assets) if baseline else None,evaluate_compliance(graph,policies,benchmark=benchmark,baseline=baseline) if policies or baseline else None,inventory_attack_surface(graph,previous=baseline,threat_report=threat_report),verify_security_controls(graph,controls,previous=previous_controls))
 def export_security_operations_report(report:SecurityOperationsReport,path):
     target=Path(path)
     if target.exists() or target.is_symlink():raise FileExistsError(str(target))
