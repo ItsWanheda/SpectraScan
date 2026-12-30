@@ -380,6 +380,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.evaluate("window.prompt = () => 'HTTPS review renamed'")
                 page.locator("#advancedPresetRename").click()
                 self.assertIn("HTTPS review renamed", page.locator("#advancedPresetSelect").inner_text())
+                page.locator("#advancedPresetSelect").select_option(label="HTTPS review renamed")
                 page.locator("#advancedPresetDelete").click()
                 self.assertEqual(page.locator("#advancedPresetSelect option").count(), 1)
 
