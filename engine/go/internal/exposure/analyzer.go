@@ -52,6 +52,13 @@ func Analyze(report discovery.Report, feed Feed) (Report,error) {
   switch v.Severity{case "critical","high","medium","low","unknown":default:return Report{},fmt.Errorf("vulnerability %s has unsupported severity",v.CVE)};key:=feedKey(v);if !seenFeed[key]{rows=append(rows,v);seenFeed[key]=true}
  }
  sort.Slice(rows,func(i,j int)bool{a,b:=rows[i],rows[j];if a.CVE!=b.CVE{return a.CVE<b.CVE};if a.Product!=b.Product{return a.Product<b.Product};return a.Version<b.Version})
+ byProductVersion:=make(map[string]map[string][]Vulnerability)
+ for _,v:=range rows{
+  product:=strings.ToLower(v.Product);version:=strings.ToLower(v.Version)
+  versions:=byProductVersion[product]
+  if versions==nil{versions=make(map[string][]Vulnerability);byProductVersion[product]=versions}
+  versions[version]=append(versions[version],v)
+ }
  matched:=map[string]bool{}
  seenHosts:=map[string]bool{}
  for _,host:=range report.Targets { parsedAddress,err:=netip.ParseAddr(host.Address);if err!=nil{return Report{},fmt.Errorf("invalid target address %q",host.Address)};canonicalAddress:=parsedAddress.Unmap().String();if seenHosts[canonicalAddress]{return Report{},fmt.Errorf("duplicate target address %s",canonicalAddress)};seenHosts[canonicalAddress]=true
@@ -70,8 +77,16 @@ func Analyze(report discovery.Report, feed Feed) (Report,error) {
    out.Findings=append(out.Findings,newFinding(code,host.Address,svc.Port,svc.Service,"","",status,summary,ev))
    if svc.TLS!=nil{for _,f:=range svc.TLS.Findings{if strings.TrimSpace(f)==""{continue};out.Findings=append(out.Findings,newFinding("tls_configuration_observation",host.Address,svc.Port,svc.Service,"","",status,"TLS configuration observation: "+f,[]Evidence{{Source:"spectrascan_go_discovery",Method:"tls_handshake",Details:map[string]any{"version":svc.TLS.Version,"cipher_suite":svc.TLS.CipherSuite,"chain_verified":svc.TLS.ChainVerified,"finding":f}}}));out.Summary.TLSConfigurationFindings++}}
    haystack:=strings.ToLower(svc.Service+" "+svc.Fingerprint)
-   for _,v:=range rows{if !containsExact(haystack,strings.ToLower(v.Product))||!containsExact(haystack,strings.ToLower(v.Version)){continue};matched[feedKey(v)]=true
-    out.Findings=append(out.Findings,newFinding("suspected_version_correlation",host.Address,svc.Port,svc.Service,v.CVE,v.Severity,status,"Confirmed fingerprint text matches supplied product/version text; CVE applicability is unverified.",[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"fingerprint":svc.Fingerprint,"port":svc.Port}},{Source:v.Source,Method:"exact_product_version_feed_match",Details:map[string]any{"cve":v.CVE,"product":v.Product,"version":v.Version,"severity":v.Severity}}}));out.Summary.VulnerabilityLeads++
+   for product,versions:=range byProductVersion{
+    if !containsExact(haystack,product){continue}
+    for version,candidates:=range versions{
+     if !containsExact(haystack,version){continue}
+     for _,v:=range candidates{
+      matched[feedKey(v)]=true
+      out.Findings=append(out.Findings,newFinding("suspected_version_correlation",host.Address,svc.Port,svc.Service,v.CVE,v.Severity,status,"Confirmed fingerprint text matches supplied product/version text; CVE applicability is unverified.",[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"fingerprint":svc.Fingerprint,"port":svc.Port}},{Source:v.Source,Method:"exact_product_version_feed_match",Details:map[string]any{"cve":v.CVE,"product":v.Product,"version":v.Version,"severity":v.Severity}}}))
+      out.Summary.VulnerabilityLeads++
+     }
+    }
    }
   }
   out.Assets=append(out.Assets,asset)
