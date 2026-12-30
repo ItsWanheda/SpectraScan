@@ -18,30 +18,39 @@ function initCommandPalette(){
   const q=normalize(query),items=[];
   for(const command of routes)items.push(add("Command",command.label,command.hint,command.keywords,()=>command.action?command.action():showTab(command.route)));
   if(q){
-  for(const node of nodes){
-   const hay=normalize([node.label,node.identity,node.id,node.kind,node.classification,...Object.values(node.attributes||{})].join(" "));
-   if(!q||hay.includes(q))items.push(add(kindName(node.kind),node.label,node.identity||node.id+" · "+node.classification,hay,()=>{select(node);showTab("details");}));
-  }
-  for(const edge of edges){
-   const source=nodeById.get(edge.source),target=nodeById.get(edge.target);
-   const label=(source?.label||edge.source)+" → "+(target?.label||edge.target);
-   const hay=normalize([label,edge.relationship,edge.classification,edge.id].join(" "));
-   if(!q||hay.includes(q))items.push(add("Relationship",label,edge.relationship+" · "+edge.classification,hay,()=>{select({...edge,type:"edge"});showTab("details");}));
-  }
-  for(const service of services){
-   const label=(service.service||service.name||"Service")+" · "+(service.address||service.target||service.host||"Unknown host")+":"+(service.port??"?");
-   const hay=normalize([label,service.protocol,service.transport,service.state,service.banner,service.fingerprint].join(" "));
-   if(!q||hay.includes(q))items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));
-  }
-  for(const finding of findings){
-   const label=finding.title||finding.id||"Untitled finding";
-   const hay=normalize([label,finding.id,finding.severity,finding.description,finding.classification].join(" "));
-   if(!q||hay.includes(q))items.push(add("Finding",label,String(finding.severity||"Severity unknown")+" · "+String(finding.classification||"unclassified"),hay,()=>{showTab("findings");const card=[...$("findingsPane").querySelectorAll("[data-finding]")].find(el=>el.dataset.finding===finding.id);card?.scrollIntoView({block:"nearest"});card?.focus();}));
-  }
+   let count=0;
+   for(const node of nodes){
+    if(count>=10)break;
+    const attributes=Object.values(node.attributes||{}).map(value=>typeof value==="object"?JSON.stringify(value):value);
+    const hay=normalize([node.label,node.identity,node.id,node.kind,node.classification,...attributes].join(" "));
+    if(hay.includes(q)){items.push(add(kindName(node.kind),node.label,node.identity||node.id+" · "+node.classification,hay,()=>{select(node);showTab("details");}));count++;}
+   }
+   count=0;
+   for(const edge of edges){
+    if(count>=10)break;
+    const source=nodeById.get(edge.source),target=nodeById.get(edge.target);
+    const label=(source?.label||edge.source)+" → "+(target?.label||edge.target);
+    const hay=normalize([label,edge.relationship,edge.classification,edge.id].join(" "));
+    if(hay.includes(q)){items.push(add("Relationship",label,edge.relationship+" · "+edge.classification,hay,()=>{select({...edge,type:"edge"});showTab("details");}));count++;}
+   }
+   count=0;
+   for(const service of services){
+    if(count>=10)break;
+    const label=(service.service||service.name||"Service")+" · "+(service.address||service.target||service.host||"Unknown host")+":"+(service.port??"?");
+    const hay=normalize([label,service.protocol,service.transport,service.state,service.banner,service.fingerprint].join(" "));
+    if(hay.includes(q)){items.push(add("Service",label,String(service.state||"State not supplied")+" · "+String(service.transport||service.protocol||"Protocol not supplied"),hay,()=>{const address=String(service.address||service.target||service.host||"");const node=nodes.find(item=>[item.identity,item.attributes?.address,item.attributes?.ip].some(value=>value&&String(value)===address));if(node){select(node);showTab("details");}else showTab("traffic");}));count++;}
+   }
+   count=0;
+   for(const finding of findings){
+    if(count>=10)break;
+    const label=finding.title||finding.id||"Untitled finding";
+    const hay=normalize([label,finding.id,finding.severity,finding.description,finding.classification].join(" "));
+    if(hay.includes(q)){items.push(add("Finding",label,String(finding.severity||"Severity unknown")+" · "+String(finding.classification||"unclassified"),hay,()=>{showTab("findings");const card=[...$("findingsPane").querySelectorAll("[data-finding]")].find(el=>el.dataset.finding===finding.id);card?.scrollIntoView({block:"nearest"});card?.focus();}));count++;}
+   }
   }
   const commandItems=items.filter(item=>item.kind==="Command");
-  const matched=items.filter(item=>item.kind!=="Command"&&(!q||item.keywords.includes(q)));
-  return q?[...commandItems.filter(item=>item.keywords.includes(q)),...matched].slice(0,40):commandItems;
+  const matched=items.filter(item=>item.kind!=="Command");
+  return q?[...commandItems.filter(item=>item.keywords.includes(q)),...matched].slice(0,47):commandItems;
  }
  function render(){
   results=build(input.value);activeIndex=0;list.replaceChildren();
