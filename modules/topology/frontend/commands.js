@@ -77,5 +77,7 @@ function initCommandPalette(){
  });
  $("commandOpen").addEventListener("click",open);
  $("commandClose").addEventListener("click",()=>dialog.close());
+ lifecycle.listen(dialog,"cancel",event=>{event.preventDefault();dialog.close();});
+ lifecycle.listen(dialog,"keydown",event=>{if(event.key==="Escape"){event.preventDefault();dialog.close();}});
  dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
 }
