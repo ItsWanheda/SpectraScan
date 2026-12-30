@@ -7,6 +7,7 @@ import ipaddress
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 from .phase_j import AuthorizationScope, validate_services, test_segmentation_paths, build_validation_report, export_validation_report
 
