@@ -500,7 +500,7 @@ def _valid_confidence(value: Any) -> bool:
     except OverflowError:
         return False
 
-def _normalize_payload(source: Any) -> dict[str, Any]:
+def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> dict[str, Any]:
     if isinstance(source, NetworkGraph):
         payload: Any = {"topology": source.to_dict()}
     elif hasattr(source, "to_dict") and callable(source.to_dict):
@@ -612,7 +612,7 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
     for item in normalized["history_snapshots"]:
         if not isinstance(item, Mapping) or not isinstance(item.get("topology"), Mapping):
             raise ValueError("each historical snapshot must contain a topology object")
-        snapshot = _normalize_payload({"topology": item["topology"]})["topology"]
+        snapshot = _normalize_payload({"topology": item["topology"]}, include_temporal_twin=False)["topology"]
         if snapshot["snapshot_id"] in snapshot_ids:
             raise ValueError("historical snapshot IDs must be unique")
         snapshot_ids.add(snapshot["snapshot_id"])
@@ -624,7 +624,8 @@ def _normalize_payload(source: Any) -> dict[str, Any]:
     twin_snapshots = list(normalized_snapshots)
     if normalized["topology"]["snapshot_id"] not in snapshot_ids:
         twin_snapshots.append({"topology": normalized["topology"], "diff": normalized["active_snapshot_diff"]})
-    normalized["temporal_twin"] = build_temporal_twin(twin_snapshots)
+    if include_temporal_twin:
+        normalized["temporal_twin"] = build_temporal_twin(twin_snapshots)
     if normalized["active_snapshot_diff"] is not None and not isinstance(normalized["active_snapshot_diff"], Mapping):
         raise ValueError("active_snapshot_diff must be an object")
     for key in ("services", "findings", "network_overlaps", "phase_reports", "traffic_flows"):
