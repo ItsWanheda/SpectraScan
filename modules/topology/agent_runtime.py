@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from .discovery import discover_hosts
+from .phase_j import AuthorizationScope
 from .scan_engine import AgentAuthenticator, AgentRegistration
 
 MAX_FRAME = 1_048_576
@@ -124,12 +125,20 @@ class AgentCoordinator:
 
     async def submit(self, agent_id: str, task_id: str, scope: tuple[str, ...],
                      ports: tuple[int, ...], *, timeout: float = 0.8,
-                     rate_per_second: float = 100.0) -> None:
+                     rate_per_second: float = 100.0,
+                     authorization: Optional[AuthorizationScope] = None) -> None:
         if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
             raise ValueError("task_id must contain 1..128 characters")
         if task_id in self._assignments or task_id in self._results:
             raise ValueError("task_id already exists")
+        if not isinstance(authorization, AuthorizationScope):
+            raise PermissionError("a valid local authorization record is required for every remote task")
         authorized = self.authenticator.authorize_scope(agent_id, scope)
+        for value in authorized:
+            network = ipaddress.ip_network(value)
+            addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
+            for address in addresses:
+                authorization.check(str(address))
         if not isinstance(ports, (tuple, list)) or not ports or len(ports) > 64:
             raise ValueError("task ports must contain 1..64 TCP ports")
         if any(isinstance(p, bool) or not isinstance(p, int) or not 1 <= p <= 65535 for p in ports):
@@ -225,6 +234,9 @@ class AgentWorker:
             raise ValueError("agent secret must contain at least 32 bytes")
         if not isinstance(tls_context, ssl.SSLContext) or tls_context.verify_mode != ssl.CERT_REQUIRED or not tls_context.check_hostname:
             raise ValueError("agent TLS client context must verify the server certificate and hostname")
+        if not isinstance(authorization, AuthorizationScope):
+            raise PermissionError("agent requires a locally provisioned authorization record")
+        self.authorization = authorization
         self.agent_id, self.secret = agent_id, bytes(secret)
         self.host, self.port, self.tls_context = host, port, tls_context
         self.allowed_scopes = tuple(str(ipaddress.ip_network(x, strict=False)) for x in allowed_scopes)
@@ -242,6 +254,9 @@ class AgentWorker:
             network = ipaddress.ip_network(value)
             if not any(network.version == parent.version and network.subnet_of(parent) for parent in allowed):
                 raise PermissionError("coordinator task exceeds the agent's local allowed scope")
+            addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
+            for address in addresses:
+                self.authorization.check(str(address))
         return requested
 
     async def poll_once(self) -> Optional[dict[str, Any]]:
