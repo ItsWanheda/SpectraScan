@@ -326,3 +326,19 @@ A phase is complete only when:
 - No active probing, authentication checks, exploit validation, network mutation, or unsupported Internet reachability claims were added.
 
 **K25 acceptance still requires:** deterministic offline bundle/syntax tests, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K26 — Attack Path Visualization execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; formal acceptance remains dependent on CI.
+
+- Added a bookmarkable `#attack-paths` workspace, top navigation, dashboard and attack-surface shortcuts, and command-palette navigation.
+- Added endpoint selection, bounded simple-path enumeration, configurable maximum hops/results, and an inferred-relationship inclusion toggle.
+- Directed relationships are traversed only source-to-target when direction is explicitly declared. Relationships without explicit direction are traversable both ways.
+- Kept explicitly validated, observed and inferred edges distinct. A validated label requires an explicit validated marker and evidence. Paths are ranked by evidence class before hop count.
+- Each path shows the ordered nodes, traversed relationship, direction, classification, confidence and supplied edge provenance. Linked findings and K25 service-exposure state appear as contextual annotations, not path proof.
+- Added hard bounds of 12 hops maximum, 5 returned paths, 5,000 endpoint selector entities and 30,000 edge expansions. Truncated searches are explicitly disclosed.
+- Added Chromium and frontend architecture coverage for path ranking, inferred-edge exclusion, directionality, evidence context, topology highlighting, mobile/tablet layout and route navigation.
+- No active probing, exploit simulation, firewall/ACL validation, fabricated reachability or network mutation is introduced.
+
+**K26 acceptance still requires:** deterministic offline bundle/syntax tests, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
