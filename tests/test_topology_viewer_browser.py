@@ -113,9 +113,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         self.assertEqual(host_button.count(), 1)
                         host_button.evaluate("(element) => element.click()")
                         page.wait_for_function(
-                            "selected && selected.id === 'host:' + 'a'.repeat(24)")
-                        page.wait_for_function(
-                            "document.querySelector('#detailsPane').textContent.includes('Evidence observation timeline')")
+                            "document.querySelector('#detailsPane').textContent.includes('mobile-lab-host') "
+                            "&& document.querySelector('#detailsPane').textContent.includes('Evidence observation timeline')")
                         self.assertIn("Evidence observation timeline",
                                       page.locator("#detailsPane").text_content())
                         signal = page.locator("#signalToggle")
