@@ -6,6 +6,10 @@ on:
     paths:
       - "modules/topology/scan_engine.py"
       - "modules/topology/device_fingerprints.py"
+      - "modules/topology/discovery.py"
+      - "modules/topology/cli.py"
+      - "tests/test_topology_discovery.py"
+      - "tests/test_topology_cli.py"
       - "tests/test_scan_engine.py"
       - "tests/test_device_os_fingerprints.py"
       - "docs/controlled-discovery-engine.md"
