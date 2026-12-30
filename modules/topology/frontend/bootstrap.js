@@ -15,7 +15,8 @@ const workbenchStore=createWorkbenchStore({selectedEntityId:null,activePanel:pan
 const lifecycle=createLifecycle(window);
 window.SpectraScanWorkbench=Object.freeze({
  getHistorySnapshotCount:()=>historySnapshots.length,
- getState:()=>workbenchStore.getState()
+ getState:()=>workbenchStore.getState(),
+ getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
 lifecycle.defer(()=>panelRouter.dispose());
 function dispatchWorkbench(type,value){return workbenchStore.dispatch({type,value});}
@@ -38,4 +39,5 @@ let nodeById=new Map(),adj=new Map(),hasObservedSignals=false;
 function rebuildIndexes(){nodeById=new Map(nodes.map(n=>[n.id,n]));adj=new Map(nodes.map(n=>[n.id,[]]));for(const e of edges){if(adj.has(e.source))adj.get(e.source).push({edge:e,other:e.target});if(adj.has(e.target))adj.get(e.target).push({edge:e,other:e.source});}hasObservedSignals=edges.some(e=>e.classification==="observed")||trafficFlows.length>0;}
 rebuildIndexes();
 let selected=null,activeTab="details",showLabels=true,showEdges=true,showZones=true,signalsEnabled=true,pathSource=null,pathTarget=null,investigationPath=[],rotationX=-.28,rotationY=.48,zoom=1,panX=0,panY=0,drag=null,hovered=null,points=[],projected=[],lastSize=[0,0];
+let threeEngine=null;
 const canvas=$("scene"),ctx=canvas.getContext("2d",{alpha:true});
