@@ -210,12 +210,21 @@ def _sequence(value: Any, name: str, maximum: int) -> Sequence[Any]:
 
 def _timestamp(value: Any, name: str) -> tuple[str, float]:
     raw = _text(value, name, 80)
+    match = re.fullmatch(
+        r"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})",
+        raw,
+    )
+    if match is None:
+        raise GoEngineProtocolError(f"{name} must be an RFC3339 timestamp with at most nanosecond precision")
+    base, fraction, zone = match.groups()
+    # datetime stores microseconds. Validate all 1–9 RFC3339 fractional digits,
+    # then truncate only the in-memory representation; the original observed_at
+    # string remains attached to its evidence record unchanged.
+    normalized = base + ((fraction or "")[:7]) + zone.replace("Z", "+00:00")
     try:
-        parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        parsed = dt.datetime.fromisoformat(normalized)
     except ValueError as exc:
-        raise GoEngineProtocolError(f"{name} must be an RFC3339 timestamp") from exc
-    if parsed.tzinfo is None:
-        raise GoEngineProtocolError(f"{name} must include a timezone")
+        raise GoEngineProtocolError(f"{name} must be a valid RFC3339 timestamp") from exc
     parsed = parsed.astimezone(dt.timezone.utc)
     return parsed.isoformat().replace("+00:00", "Z"), parsed.timestamp()
 
