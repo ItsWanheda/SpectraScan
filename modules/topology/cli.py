@@ -69,6 +69,13 @@ def build_parser():
     d.add_argument("--workbench",help="Write a live 3D HTML workbench before scanning so it can connect to SSE")
     d.add_argument("-o","--output",default="spectrascan-topology.json")
     d.add_argument("--overwrite",action="store_true")
+    s=sub.add_parser("schedule",help="Run restart-safe recurring discovery and immutable snapshot collection")
+    s.add_argument("--scope",action="append",required=True,help="Explicit authorized IP/CIDR; repeatable")
+    s.add_argument("--authorization",required=True,help="Authorization JSON covering every requested address and expiry")
+    s.add_argument("--profile",choices=("quiet","balanced","fast"),default="balanced")
+    s.add_argument("--interval",type=int,required=True,help="Recurring interval in seconds (minimum 60)")
+    s.add_argument("--history-dir",required=True,help="Immutable snapshot archive directory")
+    s.add_argument("--state-file",required=True,help="Persistent schedule state file")
     t=sub.add_parser("capture",help="Capture scoped network-flow metadata without packet payloads")
     t.add_argument("--interface",required=True,help="Explicit capture interface")
     t.add_argument("--scope",action="append",required=True,help="Authorized source/destination CIDR; repeatable")
@@ -378,6 +385,44 @@ def _discover(args):
         hub.close()
         server.close()
 
+
+async def _run_schedule(args):
+    from .discovery import build_topology, discover_hosts, discover_local, merge_discovery_results, normalize_scope
+    from .history import SnapshotStore
+    from .phase_j import AuthorizationScope
+    from .scan_engine import (PROFILES, PersistentScheduleState,
+                              PersistentRecurringSnapshotCollector, RecurringSchedule)
+    profile = PROFILES[args.profile]
+    authorization = AuthorizationScope.load(args.authorization)
+    scope = normalize_scope(args.scope, max_targets=profile.max_targets)
+    for value in scope:
+        network = ipaddress.ip_network(value)
+        addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
+        for address in addresses:
+            authorization.check(str(address))
+    store = SnapshotStore(args.history_dir)
+    state = PersistentScheduleState(args.state_file)
+    schedule = state.load(args.interval)
+    async def collect():
+        local = discover_local()
+        active = await discover_hosts(scope, ports=profile.ports,
+            timeout=profile.connect_timeout, concurrency=profile.max_concurrency,
+            min_concurrency=profile.min_concurrency, max_targets=profile.max_targets,
+            scan_timeout=profile.scan_timeout, rate_per_second=profile.rate_per_second,
+            adaptive=profile.adaptive)
+        result = merge_discovery_results(local, active)
+        return build_topology(result, snapshot_id=f"scheduled-{int(time.time() * 1000)}")
+    collector = PersistentRecurringSnapshotCollector(store, state, schedule, collect)
+    print(f"Recurring discovery active; interval={args.interval}s; archive={args.history_dir}")
+    paths = await collector.run_forever()
+    for path in paths:
+        print(f"Archived snapshot: {path}")
+    return 0
+
+
+def _schedule(args):
+    return asyncio.run(_run_schedule(args))
+
 def _capture(args):
     from .event_stream import DiscoveryEventHub, DiscoveryEventServer
     from .telemetry import FlowCollector
@@ -426,6 +471,7 @@ def main(argv=None):
         if args.command=="validate": return _validate(args)
         if args.command=="discover": return _discover(args)
         if args.command=="capture": return _capture(args)
+        if args.command=="schedule": return _schedule(args)
         if args.command=="archive": return _archive(args)
         return _workbench(args)
     except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
