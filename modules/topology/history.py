@@ -224,7 +224,6 @@ def build_temporal_twin(snapshots: Iterable[Any], *, max_records: int = MAX_TWIN
             previous["last_seen_snapshot_id"] = snapshot_id
             previous["observations"].append(observation)
 
-    previous_graph: Optional[NetworkGraph] = None
     for index, raw in enumerate(raw_snapshots):
         graph = _graph(raw)
         if graph.snapshot_id in seen_snapshot_ids:
@@ -252,7 +251,6 @@ def build_temporal_twin(snapshots: Iterable[Any], *, max_records: int = MAX_TWIN
             add_track(relationships, edge, index, graph.snapshot_id, observed_at,
                       ("source", "target", "relationship", "classification", "confidence", "attributes"),
                       "relationship")
-        previous_graph = graph
 
     def ordered_tracks(tracks: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         return [tracks[key] for key in sorted(tracks)]
