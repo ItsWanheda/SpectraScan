@@ -8,7 +8,8 @@ import pytest
 from modules.topology.scan_engine import (
     AdaptiveConcurrency, AgentAuthenticator, AgentRegistration, CancellationToken,
     CheckpointStore, IdentityCandidate, PROFILES, RateLimiter, RecurringSchedule,
-    ScanCancelled, ScanProfile, RecurringSnapshotCollector, correlate_identities, run_bounded, validate_scope,
+    ScanCancelled, ScanProfile, RecurringSnapshotCollector, PersistentScheduleState,
+    PersistentRecurringSnapshotCollector, correlate_identities, run_bounded, validate_scope,
 )
 
 
@@ -77,6 +78,53 @@ def test_recurring_schedule_skips_missed_intervals() -> None:
     assert not schedule.due(99.0)
     assert schedule.due(100.0)
     assert schedule.advance(251.0) == 280.0
+
+
+def test_persistent_schedule_state_survives_restart(tmp_path) -> None:
+    state = PersistentScheduleState(tmp_path / "schedule.json")
+    schedule = RecurringSchedule(120, next_run_at=5000.0)
+    state.save(schedule)
+    recovered = state.load(120)
+    assert recovered.interval_seconds == 120
+    assert recovered.next_run_at == 5000.0
+    with pytest.raises(ValueError):
+        state.load(60)
+
+
+def test_persistent_recurring_collector_archives_and_releases_lock(tmp_path) -> None:
+    from modules.topology.history import SnapshotStore
+    from modules.topology.models import NetworkGraph
+    async def scenario() -> None:
+        token = CancellationToken()
+        schedule = RecurringSchedule(60, next_run_at=0.0)
+        state = PersistentScheduleState(tmp_path / "schedule.json")
+        store = SnapshotStore(tmp_path / "history")
+        async def collect():
+            token.cancel("one snapshot is enough for the test")
+            return NetworkGraph("scheduled-fixture")
+        collector = PersistentRecurringSnapshotCollector(store, state, schedule, collect)
+        paths = await collector.run_forever(token)
+        assert len(paths) == 1
+        assert store.list() == ("scheduled-fixture",)
+        assert not state.path.with_suffix(".json.lock").exists()
+        assert state.load(60).next_run_at > 0
+    asyncio.run(scenario())
+
+
+def test_single_address_scope_is_scanned_and_checkpointed(tmp_path) -> None:
+    async def scenario() -> None:
+        profile = ScanProfile("single", (80,), 0.5, 1, 1, 100.0, 1, 1, 5.0, False)
+        store = CheckpointStore(tmp_path / "single.json")
+        seen = []
+        async def probe(address):
+            seen.append(address)
+            return {"address": address}
+        result = await run_bounded(("192.0.2.7/32",), probe,
+                                   profile=profile, checkpoint_store=store)
+        assert result == ({"address": "192.0.2.7"},)
+        assert seen == ["192.0.2.7"]
+        assert store.load().completed_targets == ("192.0.2.7",)
+    asyncio.run(scenario())
 
 
 def test_run_bounded_checkpoints_and_resumes(tmp_path) -> None:
