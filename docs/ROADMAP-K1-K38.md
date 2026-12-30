@@ -267,4 +267,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending. K20 implementation is committed; its phase gate is pending.**
+**K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending. K20 and K21 implementations are committed; both phase gates remain pending.**
