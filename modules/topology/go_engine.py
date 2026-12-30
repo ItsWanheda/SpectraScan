@@ -271,6 +271,12 @@ def _resolve_approval(value: AuthorizationScope | Mapping[str, Any]) -> Authoriz
         approval = value
     else:
         approval = AuthorizationScope.from_mapping(value)
+    if not approval.authorized_by.strip() or not approval.ticket.strip() or not approval.purpose.strip():
+        raise ValueError("authorization must identify owner, ticket and purpose")
+    if len(approval.authorized_by) > 160 or len(approval.ticket) > 160 or len(approval.purpose) > 500:
+        raise ValueError("authorization metadata exceeds the Go engine's field limits")
+    if len(approval.networks) + len(approval.targets) > 256:
+        raise ValueError("authorization exceeds the Go engine's 256-entry source limit")
     if dt.datetime.now(dt.timezone.utc) >= approval.expires_at:
         raise PermissionError("authorization record has expired")
     return approval
@@ -305,6 +311,8 @@ async def _prepare_authorized_scope(
         if not isinstance(raw, str) or not raw.strip():
             raise ValueError("scope entries must be non-empty strings")
         value = raw.strip()
+        if "%" in value:
+            raise ValueError("IPv6 zone identifiers are not accepted by the Go bridge")
         if "/" in value:
             try:
                 network = ipaddress.ip_network(value, strict=False)
@@ -440,6 +448,8 @@ def _parse_report(
     expected_targets: tuple[str, ...],
     authorized_by: str,
     ticket: str,
+    purpose: str,
+    expires_at: dt.datetime,
     approved_networks: tuple[str, ...],
     hostname_map: Mapping[str, tuple[str, ...]],
 ) -> GoEngineResult:
@@ -460,7 +470,12 @@ def _parse_report(
         raise GoEngineProtocolError("Go report authorization owner does not match the submitted authorization")
     if _text(auth.get("ticket"), "authorization.ticket", 160) != ticket:
         raise GoEngineProtocolError("Go report ticket does not match the submitted authorization")
-    _timestamp(auth.get("expires_at"), "authorization.expires_at")
+    report_purpose = _text(auth.get("purpose"), "authorization.purpose", 500)
+    if report_purpose != purpose:
+        raise GoEngineProtocolError("Go report purpose does not match the submitted authorization")
+    _, report_expiry = _timestamp(auth.get("expires_at"), "authorization.expires_at")
+    if abs(report_expiry - expires_at.timestamp()) > 1.0:
+        raise GoEngineProtocolError("Go report expiry does not match the submitted authorization")
     report_networks = _sequence(auth.get("approved_networks"), "authorization.approved_networks", 256)
     if set(report_networks) != set(approved_networks):
         raise GoEngineProtocolError("Go report approved networks do not match the submitted authorization")
@@ -532,6 +547,8 @@ def _parse_report(
             if confirmed:
                 if tcp_states.get(port) != "connected":
                     raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks connected TCP evidence")
+                if not service_evidence or host_status != "responsive":
+                    raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks matching fingerprint evidence or responsive host status")
                 banner = (service_name + " " + fingerprint).strip()[:2048]
                 try:
                     services.append(ServiceObservation(
@@ -605,6 +622,10 @@ def _parse_report(
     errors = tuple(_text(item, "Go warning", 2048) for item in warnings)
     if status == "partial":
         errors += ("Go discovery returned a partial report",)
+    if not isinstance(report.get("events_truncated"), bool):
+        raise GoEngineProtocolError("events_truncated must be boolean")
+    if report["events_truncated"]:
+        errors += ("Go event timeline was truncated by its configured bound",)
 
     raw_events = _sequence(report.get("events", []), "events", MAX_GO_EVENTS)
     events: list[Mapping[str, Any]] = []
@@ -619,6 +640,10 @@ def _parse_report(
         _text(event.get("event_type"), f"events[{index}].event_type", 80)
         if event.get("classification") not in {"observed", "inferred", "unidentified"}:
             raise GoEngineProtocolError(f"events[{index}] has an invalid evidence classification")
+        _timestamp(event.get("observed_at"), f"events[{index}].observed_at")
+        sequence = event.get("sequence")
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise GoEngineProtocolError(f"events[{index}] has an invalid sequence number")
         events.append(event)
 
     discovery = DiscoveryResult(
@@ -871,6 +896,7 @@ class GoEngineAdapter:
             result = _parse_report(
                 report, expected_scopes=scopes, expected_targets=targets,
                 authorized_by=approval.authorized_by, ticket=approval.ticket,
+                purpose=approval.purpose, expires_at=approval.expires_at,
                 approved_networks=approved_networks, hostname_map=hostname_map,
             )
             if return_code not in {0, 130}:
