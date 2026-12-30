@@ -94,7 +94,7 @@ def _workbench(args):
         if not isinstance(evidence,list): evidence=[]
         code=str(item.get("code",item.get("type",source)))[:100]
         title=str(item.get("title",item.get("name",item.get("code",source))))[:300]
-        description=str(item.get("description",item.get("explanation",item.get("rationale",item.get("interpretation","Imported phase evidence."))))[:2000]
+        description=str(item.get("description") or item.get("explanation") or item.get("rationale") or item.get("interpretation") or "Imported phase evidence.")[:2000]
         confidence=item.get("confidence",0.5)
         if isinstance(confidence,bool) or not isinstance(confidence,(int,float)) or not 0<=confidence<=1: confidence=0.5
         findings.append({"id":str(item.get("id",source+":"+str(index))),"code":code,"severity":severity,"title":title,"description":description,"entities":[x for x in entities if isinstance(x,str)],"evidence":evidence,"confidence":confidence,"risk_score":item.get("risk_score",0)})
