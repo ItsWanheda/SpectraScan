@@ -358,10 +358,14 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
                         if entry.netmask:
                             mask_text = entry.netmask.split("/", 1)[-1]
                             try:
-                                prefix = int(mask_text) if mask_text.isdigit() else ipaddress.IPv6Address(mask_text).packed.count(b"\\xff") * 8 + sum(
-                                    bin(byte).count("1") for byte in ipaddress.IPv6Address(mask_text).packed
-                                    if byte not in (0, 255)
-                                )
+                                if mask_text.isdigit():
+                                    prefix = int(mask_text)
+                                else:
+                                    mask_value = int(ipaddress.IPv6Address(mask_text))
+                                    prefix = mask_value.bit_count()
+                                    expected = ((1 << prefix) - 1) << (128 - prefix) if prefix else 0
+                                    if mask_value != expected:
+                                        raise ValueError("non-contiguous IPv6 netmask")
                             except (ValueError, ipaddress.AddressValueError):
                                 prefix = 128
                         else:
