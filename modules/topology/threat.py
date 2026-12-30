@@ -1,6 +1,6 @@
 """Phase G offline threat intelligence and behavioural detection."""
 from __future__ import annotations
-import hashlib, html, ipaddress, json, math, re
+import ipaddress, json, math, re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -121,7 +121,7 @@ class ThreatReport:
     def to_json(self,indent=2):
         data=json.dumps(self.to_dict(),sort_keys=True,indent=indent,ensure_ascii=False,allow_nan=False)
         if len(data.encode())>MAX_REPORT_BYTES: raise ValueError("threat report exceeds output size limit")
-        return data+"\\n"
+        return data+"\n"
     def to_html(self):
         data=json.dumps(self.to_dict(),ensure_ascii=False,separators=(",",":"),allow_nan=False)
         if len(data.encode())>MAX_REPORT_BYTES: raise ValueError("threat report exceeds output size limit")
@@ -210,7 +210,9 @@ def analyze_threats(graph,*,indicators=(),observations=(),baseline=None,previous
     if any(not isinstance(x,CommunicationObservation) for x in rows): raise ValueError("invalid communication observations")
     nodes={n.id:n for n in graph.nodes}; by_ip={}
     for node in graph.nodes:
-        for value in _node_values(node,"ip"): by_ip[value]=node
+        for value in _node_values(node,"ip"):
+            if node.kind not in {"service","port"} or value not in by_ip:
+                by_ip[value]=node
     matches=correlate_indicators(graph,indicators,now=now); findings=[]
     for match in matches:
         node=nodes[match["entity_id"]]; item=match["indicator"]
@@ -306,7 +308,7 @@ def export_threat_workbench(report,path):
     target.parent.mkdir(parents=True,exist_ok=True)
     data=report.to_html()
     if len(data.encode())>MAX_REPORT_BYTES+100_000: raise ValueError("workbench exceeds output size limit")
-    with target.open("x",encoding="utf-8",newline="\\n") as stream: stream.write(data)
+    with target.open("x",encoding="utf-8",newline="\n") as stream: stream.write(data)
     return target
 
 _WORKBENCH=r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
