@@ -374,6 +374,8 @@ class AgentAuthenticator:
             registration.agent_id, scopes, capabilities, bytes(registration.secret), expires_at)
 
     def sign(self, agent_id: str, timestamp: int, nonce: str, payload: Mapping[str, Any]) -> str:
+        if not isinstance(agent_id, str):
+            raise ValueError("agent ID must be a string")
         agent = self._agents.get(agent_id)
         if agent is None:
             raise ValueError("unknown agent")
@@ -384,6 +386,8 @@ class AgentAuthenticator:
 
     def verify(self, agent_id: str, timestamp: int, nonce: str,
                payload: Mapping[str, Any], signature: str) -> bool:
+        if not isinstance(agent_id, str):
+            return False
         agent = self._agents.get(agent_id)
         now = self._clock()
         if agent is None or now > agent.expires_at or not isinstance(nonce, str) or not 16 <= len(nonce) <= 128:
@@ -407,6 +411,8 @@ class AgentAuthenticator:
         return True
 
     def authorize_scope(self, agent_id: str, requested: Iterable[str]) -> tuple[str, ...]:
+        if not isinstance(agent_id, str):
+            raise PermissionError("agent ID must be a string")
         agent = self._agents.get(agent_id)
         if agent is None or self._clock() > agent.expires_at:
             raise PermissionError("agent registration is missing or expired")
