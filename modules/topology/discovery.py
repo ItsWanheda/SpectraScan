@@ -450,6 +450,7 @@ async def discover_hosts(
     max_targets: int = MAX_DISCOVERY_TARGETS,
     scan_timeout: float = 120.0,
     rate_per_second: float = 200.0,
+    adaptive: bool = True,
     event_callback: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
 ) -> DiscoveryResult:
     """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
@@ -476,8 +477,11 @@ async def discover_hosts(
     rate_per_second = float(rate_per_second)
     if not math.isfinite(rate_per_second) or not 0.1 <= rate_per_second <= 100000:
         raise ValueError("rate_per_second must be between 0.1 and 100000")
-    from .scan_engine import RateLimiter
+    if not isinstance(adaptive, bool):
+        raise ValueError("adaptive must be boolean")
+    from .scan_engine import AdaptiveConcurrency, RateLimiter
     rate_limiter = RateLimiter(rate_per_second, max(1, min(4096, concurrency)))
+    controller = AdaptiveConcurrency(min(8, concurrency), concurrency, min(32, concurrency))
     try:
         selected_ports = tuple(sorted(set(ports)))
     except TypeError as exc:
@@ -500,7 +504,6 @@ async def discover_hosts(
         raise ValueError("discovery scope and port selection exceed the 65536-probe budget")
 
     started = time.time()
-    semaphore = asyncio.Semaphore(concurrency)
     completed = 0
     callback_errors: list[str] = []
 
@@ -520,9 +523,8 @@ async def discover_hosts(
     async def probe(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> DiscoveryObservation:
         open_ports: list[int] = []
         attempted = 0
-        async with semaphore:
-            for port in selected_ports:
-                await rate_limiter.acquire()
+        for port in selected_ports:
+            await rate_limiter.acquire()
                 attempted += 1
                 writer: Optional[asyncio.StreamWriter] = None
                 try:
@@ -563,10 +565,22 @@ async def discover_hosts(
             "percent": round(completed * 100 / len(addresses), 1)}})
         return observation
 
-    observations = await asyncio.wait_for(
-        asyncio.gather(*(probe(address) for address in addresses)),
-        timeout=scan_timeout,
-    )
+    async def scan_batches() -> list[DiscoveryObservation]:
+        pending = list(addresses)
+        collected: list[DiscoveryObservation] = []
+        current_concurrency = controller.current
+        while pending:
+            batch = pending[:current_concurrency]
+            del pending[:len(batch)]
+            batch_started = time.monotonic()
+            collected.extend(await asyncio.gather(*(probe(address) for address in batch)))
+            elapsed_per_target = (time.monotonic() - batch_started) / max(1, len(batch))
+            if adaptive:
+                current_concurrency = controller.observe(
+                    latency_seconds=elapsed_per_target, failures=0, completed=len(batch))
+        return collected
+
+    observations = await asyncio.wait_for(scan_batches(), timeout=scan_timeout)
     observations.sort(key=lambda item: (ipaddress.ip_address(item.address).version,
                                         int(ipaddress.ip_address(item.address))))
     completed_at = time.time()
