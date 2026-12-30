@@ -51,7 +51,7 @@ def monitor_topology(baseline:NetworkGraph,current:NetworkGraph,*,expected_relat
     if available_assets is not None:
         if not isinstance(available_assets,Mapping):raise ValueError("available_assets must be a mapping")
         for ident,state in available_assets.items():
-            if state not in (True,False,None):raise ValueError("availability must be true, false or null")
+            if state is not True and state is not False and state is not None:raise ValueError("availability must be true, false or null")
             if ident in new and state is False:emit("asset_unavailable","high","Caller-supplied availability check failed",(ident,),{"source":"availability input"})
     order={"critical":4,"high":3,"medium":2,"low":1,"info":0}
     return MonitoringReport(baseline.snapshot_id,current.snapshot_id,tuple(sorted(events,key=lambda x:(-order[x.severity],x.code,x.id))),d.to_dict())
@@ -82,7 +82,9 @@ def assess_posture(graph:NetworkGraph,*,threat_report=None,policy_report=None,co
     for f in getattr(policy_report,"findings",()) if policy_report else ():
         findings.append(PostureFinding(stable_entity_id("posture",graph.snapshot_id+f.code+str(f.rule_ids)),f.code,f.severity,tuple(f.rule_ids),f.code,f.explanation,({"source":"configuration policy analysis"},),{"critical":90,"high":75,"medium":50,"low":20}.get(f.severity,30)))
     score=round(sum(x["posture_score"] for x in rows)/len(rows),2) if rows else 100.;grade="A" if score>=90 else "B" if score>=80 else "C" if score>=70 else "D" if score>=60 else "F"
-    controls=dict(control_results or {});known=[x for x in controls.values() if x is not None]
+    controls=dict(control_results or {})
+    if any(not isinstance(k,str) or (v is not True and v is not False and v is not None) for k,v in controls.items()):raise ValueError("control results must be boolean or null")
+    known=[x for x in controls.values() if x is not None]
     coverage={"total":len(controls),"verified":sum(x is True for x in known),"failed":sum(x is False for x in known),"unknown":sum(x is None for x in controls.values()),"coverage_percent":round(100*sum(x is True for x in known)/len(controls),2) if controls else None}
     history=[{"snapshot_id":x.snapshot_id,"score":x.score,"grade":x.grade} for x in previous_reports];history.append({"snapshot_id":graph.snapshot_id,"score":score,"grade":grade})
     return PostureReport(graph.snapshot_id,score,grade,tuple(rows),tuple(sorted(findings,key=lambda x:(-x.risk_score,x.id))),coverage,tuple(history))
@@ -103,6 +105,7 @@ class ComplianceReport:
 def evaluate_compliance(graph:NetworkGraph,policies:Iterable[SecurityPolicy],*,benchmark="custom",remediation_status=None):
     ps=tuple(policies)
     if len(ps)>MAX_POLICIES or any(not isinstance(p,SecurityPolicy) for p in ps) or len({p.id for p in ps})!=len(ps):raise ValueError("invalid or duplicate policies")
+    if not isinstance(benchmark,str) or not benchmark.strip():raise ValueError("benchmark must be non-empty text")
     status=dict(remediation_status or {});findings=[];passed=failed=na=0
     for p in ps:
         matched=[n for n in graph.nodes if (not p.selector.get("kind") or n.kind==p.selector["kind"]) and (not p.selector.get("attribute") or p.selector["attribute"] in n.attributes) and (p.selector.get("equals") is None or n.attributes.get(p.selector.get("attribute"))==p.selector["equals"])]
