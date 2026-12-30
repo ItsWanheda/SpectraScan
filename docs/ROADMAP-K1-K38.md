@@ -311,3 +311,18 @@ A phase is complete only when:
 - Existing K16 dashboard metrics, recent evidence activity, priority findings, and route navigation remain intact.
 
 **K24 acceptance still requires:** frontend bundle/syntax validation, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K25 — Attack Surface Visualization execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; formal acceptance remains dependent on CI.
+
+- Added a dedicated bookmarkable `#attack-surface` workspace, top-level navigation, dashboard shortcut and command-palette route.
+- Added a filterable service/port inventory with endpoint, transport, host association, evidence count and related finding count. If a separate service list is absent, typed graph service/port nodes are used when their endpoint attributes and evidence are supplied.
+- Kept generic network reachability, explicit external-facing labels, and externally verified observations distinct. External-vantage verification requires a reachable record plus explicit external-vantage provenance on an evidence-bearing service record; a generic `network-reachable` label is never promoted to Internet exposure.
+- Correlated findings only through host/service stable entity IDs. Findings count as evidence-backed leads only when the finding is linked to that surface and has its own evidence records; unqualified leads remain labelled as such.
+- Integrated the existing advanced filters and local service search. Responsive styling covers desktop, tablet and mobile without crowding the narrow mobile header.
+- Added frontend architecture and Chromium regression coverage for the route, filters, external-vantage semantics, missing vantage evidence, finding evidence qualification and responsive/bookmarkable navigation.
+- No active probing, authentication checks, exploit validation, network mutation, or unsupported Internet reachability claims were added.
+
+**K25 acceptance still requires:** deterministic offline bundle/syntax tests, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
