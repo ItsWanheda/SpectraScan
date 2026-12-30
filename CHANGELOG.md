@@ -22,6 +22,16 @@
 - Add independent IPv4/IPv6 route fixtures, resolver fixtures, validation tests, and topology regression tests.
 - Document provider boundaries and platform limitations.
 
+### Added — Phase C
+- Add an offline intelligence engine that consumes discovery results and optional service observations without initiating additional network traffic.
+- Add explainable device fingerprints using hostnames, caller-supplied vendor hints, MAC OUI hints, and observed port combinations, with conservative unknown defaults and confidence metadata.
+- Add service inventory entities, observed host-to-service relationships, bounded banner-version parsing, and explicit TCP/UDP service-dependency edges.
+- Add bounded inferred shared-subnet peer and shared-default-gateway relationships, IPv4/IPv6 subnet overlap analysis, and evidence-backed findings for potentially risky services, exposed data/management services, and conflicting service fingerprints.
+- Preserve observed versus inferred semantics, stable identifiers, evidence provenance, confidence, and Phase A topology schema compatibility.
+- Reconcile stronger Phase C device fingerprints with weaker Phase B inferred labels instead of retaining contradictory device nodes.
+- Add independent fixtures for mixed device classes, OUI hints, service versions, dependency relationships, gateway correlations, overlapping subnets, conflicting banners, malformed inputs, and JSON serialization.
+- Add an isolated Phase C CI workflow that runs Phase C fixtures and Bandit without using Phase B tests as the Phase C acceptance suite.
+
 ### Not yet implemented
 - Topology inference, historical comparison, 3D scene generation, interactive viewer, and 3D exports.
 
