@@ -19,6 +19,7 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(args.rate,12.0)
         self.assertIsNone(args.ports)
         self.assertIsNone(args.concurrency)
+        self.assertIsNone(args.min_concurrency)
 
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
