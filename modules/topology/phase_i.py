@@ -111,7 +111,7 @@ def evaluate_compliance(graph:NetworkGraph,policies:Iterable[SecurityPolicy],*,b
     if not isinstance(benchmark,str) or not benchmark.strip():raise ValueError("benchmark must be non-empty text")
     status=dict(remediation_status or {});findings=[];passed=failed=na=0
     for p in ps:
-        matched=[n for n in graph.nodes if (not p.selector.get("kind") or n.kind==p.selector["kind"]) and (not p.selector.get("attribute") or p.selector["attribute"] in n.attributes) and (p.selector.get("equals") is None or n.attributes.get(p.selector.get("attribute"))==p.selector["equals"])]
+        matched=[n for n in graph.nodes if (not p.selector.get("kind") or n.kind==p.selector["kind"]) and (p.selector.get("equals") is None or n.attributes.get(p.selector.get("attribute"))==p.selector["equals"])]
         if not matched:na+=1;continue
         for n in matched:
             key=p.selector.get("attribute");actual=n.attributes.get(key) if key else None
