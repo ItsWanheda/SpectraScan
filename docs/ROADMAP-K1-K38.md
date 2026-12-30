@@ -144,6 +144,17 @@ K14 Frontend Architecture is implemented on `feat/network-intelligence-3.0.0`:
 
 K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef`. The default branch was not modified.
 
+## K15 execution record (2026-12-30)
+
+- Reworked the application shell into a bounded three-region desktop workspace with inventory, topology stage and investigation inspector; the stage remains the flexible primary surface and cannot create horizontal overflow.
+- Added an accessible skip-to-workspace link, persistent global header actions, and explicit panel toggle semantics (aria-controls/aria-expanded).
+- Added mutually exclusive mobile/tablet drawers with a shared scrim, Escape dismissal and focus restoration. The inspector uses a bottom-sheet presentation on narrow phones; desktop panels remain in the workspace grid.
+- Added modules/topology/frontend/layout.js as the owner of drawer state and viewport synchronization. It does not own domain selection, route state, or topology data. Reduced-motion and forced-colors behavior are covered.
+- Added Chromium tests for 360, 768, 1024 and 1440 CSS-pixel viewports, drawer exclusivity, scrim dismissal, Escape behavior, accessibility attributes, workspace sizing and browser errors. The deterministic offline bundle now contains 12 modules.
+- Implementation details: docs/main-ui-layout-k15.md.
+
+**K15 implementation is committed; CI validation is pending.**
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:

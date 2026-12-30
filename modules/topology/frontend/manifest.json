@@ -78,6 +78,14 @@
       ]
     },
     {
+      "id": "layout",
+      "path": "layout.js",
+      "depends_on": [
+        "bootstrap",
+        "lifecycle"
+      ]
+    },
+    {
       "id": "interactions",
       "path": "interactions.js",
       "depends_on": [
@@ -87,7 +95,8 @@
         "panels",
         "streams",
         "lifecycle",
-        "router"
+        "router",
+        "layout"
       ]
     }
   ]

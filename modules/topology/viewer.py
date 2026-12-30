@@ -90,17 +90,79 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:0;box-shad
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(forced-colors:active){.pill{border:1px solid CanvasText;color:CanvasText}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid Highlight;outline-offset:2px;box-shadow:none}}
 
+
+/* K15 — workspace shell and responsive panel model. */
+html{min-width:320px;min-height:100%;background:var(--ss-color-canvas)}
+body{min-width:320px;min-height:100dvh;overflow:hidden}
+.app{height:100dvh;min-height:0;grid-template-rows:58px minmax(0,1fr);isolation:isolate}
+.topbar{position:relative;min-width:0;min-height:58px;gap:clamp(8px,1.2vw,16px);padding-inline:clamp(10px,1.4vw,20px)}
+.brand{flex:none}.snapshot{min-width:0;flex:1;max-width:none}
+.top-actions{flex:none;align-items:center;min-width:0}
+.top-actions button{white-space:nowrap;min-height:34px}
+.layout{position:relative;min-width:0;min-height:0;grid-template-columns:minmax(230px,clamp(250px,19vw,300px)) minmax(0,1fr) minmax(290px,clamp(300px,23vw,360px));overflow:hidden}
+.left,.right{min-width:0;min-height:0;max-height:100%;overscroll-behavior:contain}
+.left{z-index:2}.right{z-index:2}
+.stage{z-index:1;min-width:0;min-height:0;contain:layout paint}
+.stage-top{z-index:2}
+#workspace:focus{outline:none}
+.skip-link{position:fixed;z-index:20;top:8px;left:8px;transform:translateY(-160%);padding:9px 12px;border:1px solid var(--ss-color-focus);border-radius:var(--ss-radius-control);background:var(--ss-color-surface-raised);color:var(--ss-color-text);font-weight:700}
+.skip-link:focus{transform:translateY(0);outline:0;box-shadow:var(--ss-focus-ring)}
+.layout-scrim{display:none}
+@media(min-width:821px){
+ .layout{grid-template-columns:minmax(230px,clamp(250px,19vw,300px)) minmax(0,1fr) minmax(290px,clamp(300px,23vw,360px))}
+ .left,.right{position:relative;inset:auto;width:auto;height:auto;box-shadow:none;border-radius:0}
+ .top-actions #inventoryToggle,.top-actions #inspectorToggle{display:none}
+}
+@media(max-width:1100px) and (min-width:821px){
+ .layout{grid-template-columns:minmax(220px,25vw) minmax(0,1fr) minmax(270px,29vw)}
+ .snapshot{max-width:18vw}
+ .top-actions{gap:5px}
+}
+@media(max-width:820px){
+ body{overflow:hidden}
+ .app{grid-template-rows:58px minmax(0,1fr)}
+ .layout{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+ .stage{grid-column:1;grid-row:1}
+ .left,.right{display:flex;position:fixed;top:58px;bottom:0;height:auto;max-height:none;z-index:6;visibility:hidden;pointer-events:none;transition:transform var(--ss-motion-normal) ease,visibility var(--ss-motion-normal) ease;overscroll-behavior:contain}
+ .left{left:0;right:auto;width:min(86vw,350px);transform:translateX(-105%);border-right:1px solid var(--ss-color-border);box-shadow:var(--ss-shadow-panel)}
+ .right{right:0;left:auto;width:min(90vw,410px);transform:translateX(105%);border-left:1px solid var(--ss-color-border);box-shadow:var(--ss-shadow-panel)}
+ .left.mobile-open,.right.mobile-open{visibility:visible;pointer-events:auto;transform:translateX(0)}
+ .layout-scrim:not([hidden]){display:block;position:fixed;z-index:5;inset:58px 0 0;background:rgba(2,7,13,.62);backdrop-filter:blur(2px)}
+ .top-actions #inventoryToggle,.top-actions #inspectorToggle{display:inline-flex;align-items:center;justify-content:center}
+ .top-actions button[aria-expanded="true"]{border-color:var(--ss-color-focus);background:var(--ss-color-surface-raised);color:var(--ss-color-focus)}
+ .snapshot{display:none}
+}
+@media(max-width:560px){
+ .app{grid-template-rows:52px minmax(0,1fr)}
+ .topbar{min-height:52px;padding-inline:8px}
+ .top-actions{gap:4px}
+ .top-actions button{min-height:32px;padding:5px 7px}
+ .left,.right{top:52px}
+ .layout-scrim:not([hidden]){inset:52px 0 0}
+ .right{top:auto;bottom:0;left:0;right:0;width:100%;height:min(76dvh,680px);border:1px solid var(--ss-color-border);border-bottom:0;border-radius:var(--ss-radius-panel) var(--ss-radius-panel) 0 0;transform:translateY(105%)}
+ .right.mobile-open{transform:translateY(0)}
+ .left{width:min(90vw,350px)}
+ .brand{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){.left,.right{transition:none}}
+@media(forced-colors:active){
+ .layout-scrim:not([hidden]){background:Canvas}
+ .left.mobile-open,.right.mobile-open{border:2px solid CanvasText}
+}
+
 </style>
 </head>
 <body>
 <div class="app">
+<a class="skip-link" href="#scene">Skip to topology workspace</a>
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="inventoryToggle">Inventory</button><button id="inspectorToggle">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <div class="layout">
-<aside class="left" id="left">
+<div class="layout-scrim" id="layoutScrim" hidden></div>
+<aside class="left" id="left" aria-label="Network inventory">
   <div class="panel-head"><div class="eyebrow">Explore</div><div class="panel-title">Network inventory</div>
     <input id="search" class="search" type="search" placeholder="Search nodes, addresses, services…" aria-label="Search network inventory">
     <div class="filters"><select id="kindFilter" aria-label="Filter node type"><option value="all">All entity types</option></select><select id="classFilter" aria-label="Filter classification"><option value="all">All evidence</option><option value="observed">Observed</option><option value="inferred">Inferred</option><option value="unidentified">Unidentified</option></select></div>
@@ -111,7 +173,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:0;box-shad
   <div class="scroll inventory" id="inventory" role="list" aria-label="Network entities"></div>
   <div class="foot" id="inventoryCount"></div>
 </aside>
-<main class="stage">
+<main class="stage" id="workspace" aria-label="Topology workspace">
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to rotate, scroll to zoom, click a node for evidence and details." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="layoutMode" aria-label="Topology layout"><option value="layered">Hierarchical layout</option><option value="radial">Radial layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
@@ -119,7 +181,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:0;box-shad
   <div class="legend"><span><i class="dot" style="background:#62d8ef"></i>Host / Network</span><span><i class="dot" style="background:#b99aff"></i>Device</span><span><i class="dot" style="background:#64d6a0"></i>Service</span><span><i class="dot" style="background:#f2bd66"></i>Inferred</span><span><i class="dot" style="background:#64d6a0"></i>Observed signal</span><span><i class="dot" style="background:#ff6e79"></i>High risk</span><span><i class="dot" style="background:#f2bd66"></i>Medium risk</span><span><i class="dot" style="background:#91a9ff"></i>Low risk</span></div>
   <div class="hud" id="hud">Drag to rotate · Wheel to zoom · Click to inspect</div><div class="toast" id="toast" role="status"></div>
 </main>
-<aside class="right" id="right">
+<aside class="right" id="right" aria-label="Investigation inspector">
   <div class="tabs"><button class="active" data-tab="details">Details</button><button data-tab="findings">Security <span id="findingTabCount"></span></button><button data-tab="traffic">Traffic</button><button data-tab="history">History</button><button data-tab="phases">Reports</button><button data-tab="overview">Overview</button></div>
   <div class="right-content tab-pane" id="detailsPane"><div class="empty-state">Select a node or relationship in the 3D topology or inventory to inspect its evidence, attributes and connected entities.</div></div>
   <div class="right-content tab-pane" id="findingsPane" hidden></div>

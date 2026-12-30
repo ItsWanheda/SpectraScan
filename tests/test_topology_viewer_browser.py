@@ -195,6 +195,51 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 browser.close()
 
 
+    def test_k15_responsive_shell_drawer_and_global_interactions(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width, height in ((360, 800), (768, 1024), (1024, 768), (1440, 900)):
+                    with self.subTest(width=width, height=height):
+                        page = browser.new_page(viewport={"width": width, "height": height})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.set_content(_html(), wait_until="domcontentloaded")
+                        page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                        self.assertFalse(errors, errors)
+                        self.assertFalse(page.locator("#layoutScrim").is_visible())
+                        if width <= 820:
+                            inventory = page.locator("#inventoryToggle")
+                            inspector = page.locator("#inspectorToggle")
+                            inventory.click()
+                            self.assertTrue(page.locator("#left").evaluate("(el) => el.classList.contains('mobile-open')"))
+                            self.assertEqual(inventory.get_attribute("aria-expanded"), "true")
+                            self.assertTrue(page.locator("#layoutScrim").is_visible())
+                            inspector.click()
+                            self.assertFalse(page.locator("#left").evaluate("(el) => el.classList.contains('mobile-open')"))
+                            self.assertTrue(page.locator("#right").evaluate("(el) => el.classList.contains('mobile-open')"))
+                            self.assertEqual(inspector.get_attribute("aria-expanded"), "true")
+                            page.keyboard.press("Escape")
+                            self.assertFalse(page.locator("#right").evaluate("(el) => el.classList.contains('mobile-open')"))
+                            self.assertFalse(page.locator("#layoutScrim").is_visible())
+                            inventory.click()
+                            page.locator("#layoutScrim").click(position={"x": 10, "y": 10})
+                            self.assertFalse(page.locator("#left").evaluate("(el) => el.classList.contains('mobile-open')"))
+                        else:
+                            self.assertTrue(page.locator("#left").is_visible())
+                            self.assertTrue(page.locator("#right").is_visible())
+                        dims = page.locator("#workspace").evaluate("(el) => ({w:el.clientWidth,h:el.clientHeight,scroll:el.scrollWidth})")
+                        self.assertGreater(dims["w"], 0)
+                        self.assertGreater(dims["h"], 0)
+                        self.assertLessEqual(dims["scroll"], dims["w"])
+                        self.assertEqual(page.locator(".skip-link").count(), 1)
+                        self.assertFalse(errors, errors)
+                        page.close()
+            finally:
+                browser.close()
+
     def test_frontend_router_state_store_and_lifecycle(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
