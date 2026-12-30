@@ -638,6 +638,23 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
         if identifier not in nodes:
             nodes[identifier] = NetworkNode(identifier, kind, label, classification, confidence,
                                             identity, (evidence,), attributes)
+        else:
+            previous = nodes[identifier]
+            evidence_by_key = {
+                json.dumps(item.to_dict(), sort_keys=True, separators=(",", ":")): item
+                for item in previous.evidence + (evidence,)
+            }
+            merged_attributes = dict(previous.attributes)
+            for key, value in attributes.items():
+                if value not in (None, "", [], {}):
+                    merged_attributes.setdefault(key, value)
+            preferred_label = label if previous.label == identity and label != identity else previous.label
+            merged_classification = "observed" if "observed" in {previous.classification, classification} else previous.classification
+            nodes[identifier] = NetworkNode(
+                identifier, kind, preferred_label, merged_classification,
+                max(previous.confidence or 0.0, confidence), identity,
+                tuple(evidence_by_key.values()), merged_attributes,
+            )
         return identifier
     for interface in result.interfaces:
         evidence = ObservationEvidence("local operating system", "interface enumeration",
