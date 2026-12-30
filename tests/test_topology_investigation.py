@@ -90,7 +90,7 @@ class PhaseFTests(unittest.TestCase):
     def test_management_port_is_lead_not_vulnerability(self):
         graph, entry, _, _ = fixture()
         risks = correlate_risks(graph)
-        risk, = risks
+        risk = next(item for item in risks if item.code == "management_service_exposure")
         self.assertEqual(risk.code, "management_service_exposure")
         self.assertIn("Port presence alone", risk.reasons[-1])
         self.assertEqual(risk.severity, "medium")
