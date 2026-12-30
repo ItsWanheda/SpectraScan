@@ -3,7 +3,8 @@ function renderDashboard(){
  const root=$("dashboardPane");if(!root)return;root.replaceChildren();
  const make=(tag,cls,value)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=String(value);return el;};
  const nav=(label,route)=>{const b=make("button","",label);b.type="button";b.addEventListener("click",()=>showTab(route));return b;};
- const filteredNodes=nodes.filter(item=>advancedMatches("asset",item)),filteredEdges=edges.filter(item=>advancedMatches("relationship",item)),filteredServices=services.filter(item=>advancedMatches("service",item)),filteredFindings=findings.filter(item=>advancedMatches("finding",item));\n const evidence=[...filteredNodes,...filteredEdges].reduce((n,x)=>n+(Array.isArray(x.evidence)?x.evidence.length:0),0);
+ const filteredNodes=nodes.filter(item=>advancedMatches("asset",item)),filteredEdges=edges.filter(item=>advancedMatches("relationship",item)),filteredServices=services.filter(item=>advancedMatches("service",item)),filteredFindings=findings.filter(item=>advancedMatches("finding",item));
+ const evidence=[...filteredNodes,...filteredEdges].reduce((n,x)=>n+(Array.isArray(x.evidence)?x.evidence.length:0),0);
  const critical=filteredFindings.filter(f=>["critical","high"].includes(String(f.severity||"").toLowerCase())).length;
  const openServices=filteredServices.filter(s=>String(s.state||"").toLowerCase()==="open").length;
  const stream=workbenchStore.getState().streamStatus;
