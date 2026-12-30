@@ -29,7 +29,7 @@ def edge(source, target, relationship="connects", classification="observed"):
 def fixture(snapshot="2026-12-29T120000Z", extra=False):
     entry = node("host", "workstation", segment_id="users", open_ports=[22])
     gateway = node("gateway", "edge-router", segment_id="dmz", role="gateway")
-    server = node("server", "sensitive-server", segment_id="core", sensitive=True)
+    server = node("device", "sensitive-server", segment_id="core", sensitive=True)
     nodes = [entry, gateway, server]
     edges = [edge(entry, gateway), edge(gateway, server, classification="inferred")]
     if extra:
@@ -153,7 +153,7 @@ class PhaseFTests(unittest.TestCase):
 
     def test_attack_path_pair_budget_is_enforced(self):
         entries = [node("host", "entry-" + str(i)) for i in range(17)]
-        targets = [node("server", "target-" + str(i)) for i in range(16)]
+        targets = [node("device", "target-" + str(i)) for i in range(16)]
         graph = NetworkGraph("pair-budget", tuple(entries + targets), ())
         with self.assertRaises(ValueError):
             analyze_attack_paths(graph, [x.id for x in entries], [x.id for x in targets])
