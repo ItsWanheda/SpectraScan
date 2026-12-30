@@ -20,7 +20,7 @@ from typing import Any, Mapping, Optional
 
 from .discovery import discover_hosts
 from .phase_j import AuthorizationScope
-from .scan_engine import AgentAuthenticator, AgentRegistration
+from .scan_engine import AgentAuthenticator, AgentRegistration, validate_scope
 
 MAX_FRAME = 1_048_576
 MAX_TASK_TARGETS = 4096
@@ -306,7 +306,7 @@ class AgentWorker:
         self._pending_result: Optional[dict[str, Any]] = None
 
     def _authorize_task(self, scope: list[str]) -> tuple[str, ...]:
-        requested = tuple(str(ipaddress.ip_network(x, strict=False)) for x in scope)
+        requested = validate_scope(scope, max_targets=MAX_TASK_TARGETS)
         allowed = tuple(ipaddress.ip_network(x) for x in self.allowed_scopes)
         for value in requested:
             network = ipaddress.ip_network(value)
