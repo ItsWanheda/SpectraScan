@@ -166,7 +166,7 @@ class ActiveHostDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         server = await asyncio.start_server(handler, "127.0.0.1", 0)
         try:
             port = server.sockets[0].getsockname()[1]
-            result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5)
+            result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5, concurrency=1)
             self.assertEqual(len(result.observations), 1)
             observation = result.observations[0]
             self.assertEqual(observation.status, "responsive")
