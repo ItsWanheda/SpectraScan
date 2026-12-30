@@ -35,24 +35,25 @@ def test_coordinator_requires_mutual_tls_and_tracks_health() -> None:
     assert coordinator.health()[0].completed_tasks == 0
 
 
-@pytest.mark.asyncio
-async def test_coordinator_dispatch_requires_agent_and_authorization_scope() -> None:
-    auth = AgentAuthenticator()
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.verify_mode = ssl.CERT_REQUIRED
-    coordinator = AgentCoordinator(auth, context)
-    coordinator.register(AgentRegistration(
-        "edge-01", ("192.0.2.0/24",), ("tcp-connect",), b"s" * 32,
-        time.time() + 3600,
-    ))
-    await coordinator.submit("edge-01", "task-1", ("192.0.2.0/28",), (22, 443),
-                             authorization=authorization())
-    assert len(coordinator._queues["edge-01"]) == 1
-    with pytest.raises(PermissionError):
-        await coordinator.submit("edge-01", "task-2", ("198.51.100.0/24",), (443,),
+def test_coordinator_dispatch_requires_agent_and_authorization_scope() -> None:
+    async def scenario():
+        auth = AgentAuthenticator()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.verify_mode = ssl.CERT_REQUIRED
+        coordinator = AgentCoordinator(auth, context)
+        coordinator.register(AgentRegistration(
+            "edge-01", ("192.0.2.0/24",), ("tcp-connect",), b"s" * 32,
+            time.time() + 3600,
+        ))
+        await coordinator.submit("edge-01", "task-1", ("192.0.2.0/28",), (22, 443),
                                  authorization=authorization())
-    with pytest.raises(PermissionError):
-        await coordinator.submit("edge-01", "task-3", ("192.0.2.0/28",), (443,))
+        assert len(coordinator._queues["edge-01"]) == 1
+        with pytest.raises(PermissionError):
+            await coordinator.submit("edge-01", "task-2", ("198.51.100.0/24",), (443,),
+                                     authorization=authorization())
+        with pytest.raises(PermissionError):
+            await coordinator.submit("edge-01", "task-3", ("192.0.2.0/28",), (443,))
+    asyncio.run(scenario())
 
 
 def test_worker_requires_verified_tls_and_local_authorization() -> None:
@@ -64,22 +65,23 @@ def test_worker_requires_verified_tls_and_local_authorization() -> None:
         worker._authorize_task(["198.51.100.0/24"])
 
 
-@pytest.mark.asyncio
-async def test_agent_frame_transport_is_length_bounded() -> None:
-    async def handler(reader, writer):
-        request = await _read_frame(reader)
-        await _write_frame(writer, {"received": request["kind"]})
-        writer.close()
-        await writer.wait_closed()
-    server = await asyncio.start_server(handler, "127.0.0.1", 0)
-    try:
-        port = server.sockets[0].getsockname()[1]
-        reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        await _write_frame(writer, {"kind": "poll"})
-        response = await _read_frame(reader)
-        assert response == {"received": "poll"}
-        writer.close()
-        await writer.wait_closed()
-    finally:
-        server.close()
-        await server.wait_closed()
+def test_agent_frame_transport_is_length_bounded() -> None:
+    async def scenario():
+        async def handler(reader, writer):
+            request = await _read_frame(reader)
+            await _write_frame(writer, {"received": request["kind"]})
+            writer.close()
+            await writer.wait_closed()
+        server = await asyncio.start_server(handler, "127.0.0.1", 0)
+        try:
+            port = server.sockets[0].getsockname()[1]
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            await _write_frame(writer, {"kind": "poll"})
+            response = await _read_frame(reader)
+            assert response == {"received": "poll"}
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(scenario())
