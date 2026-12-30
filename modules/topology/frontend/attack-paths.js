@@ -83,7 +83,9 @@ function attackPathContext(){
 }
 function attackPathClassification(path){
  const c=path.counts;
- if(c.inferred&&(c.observed||c.validated))return "Mixed observed and inferred";
+ if(c.inferred&&c.validated&&c.observed)return "Mixed validated, observed and inferred";
+ if(c.inferred&&c.validated)return "Mixed validated and inferred";
+ if(c.inferred&&c.observed)return "Mixed observed and inferred";
  if(c.inferred)return "Inferred path";
  if(c.validated===path.links.length)return "Validated path";
  if(c.validated&&c.observed)return "Mixed validated and observed";
