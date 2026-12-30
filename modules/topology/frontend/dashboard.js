@@ -32,4 +32,35 @@ function renderDashboard(){
  const list=make("div","dashboard-list");if(!records.length)list.append(make("div","dashboard-empty","No timestamped evidence activity is available in this snapshot."));
  for(const item of records.slice(0,8)){const row=make("div","dashboard-row"),main=make("span","dashboard-row-main");main.append(make("strong","",item.title),make("small","",item.kind+" · "+item.source));row.append(main,make("time","",item.raw||"Timestamp not supplied"));list.append(row);}
  activity.append(list);root.append(activity);
+
+ // K24 intelligence panels: summaries are computed only from the active, filtered snapshot.
+ const breakdown=(title,rows,empty)=>{const section=make("section","dashboard-section"),body=make("div","dashboard-breakdown");section.append(make("h2","",title));if(!rows.length)body.append(make("div","dashboard-empty",empty));for(const [label,count,detail] of rows){const row=make("div","dashboard-breakdown-row"),main=make("span","dashboard-row-main");main.append(make("strong","",label),make("small","",detail||""));row.append(main,make("b","dashboard-breakdown-value",Number(count).toLocaleString()));body.append(row);}section.append(body);return section;};
+ const countBy=(items,keyFn)=>{const map=new Map();for(const item of items){const key=String(keyFn(item)||"Unclassified");map.set(key,(map.get(key)||0)+1);}return [...map.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));};
+ const entityTypes=countBy(filteredNodes,n=>n.kind).map(([k,v])=>[kindName(k),v,"Entities in the active filter"]);
+ const evidenceStates=countBy([...filteredNodes,...filteredEdges],x=>x.classification).map(([k,v])=>[k,v,"Entities and relationships"]);
+ const relationshipTypes=countBy(filteredEdges,e=>e.relationship).slice(0,8).map(([k,v])=>[k,v,"Recorded relationships"]);
+ const subnets=countBy(filteredNodes,n=>n.attributes?.subnet||n.attributes?.cidr||n.attributes?.network).filter(([k])=>k!=="Unclassified");
+ const vlans=countBy(filteredNodes,n=>n.attributes?.vlan??n.attributes?.vlan_id).filter(([k])=>k!=="Unclassified");
+ const flowProtocols=countBy(trafficFlows,f=>f.protocol||f.transport).map(([k,v])=>[k.toUpperCase(),v,"Imported or streamed flow records"]);
+ const exposure=filteredServices.filter(s=>String(s.state||"").toLowerCase()==="open");
+ const serviceTypes=countBy(exposure,s=>s.service||s.name||"Unclassified").slice(0,8).map(([k,v])=>[k,v,"Reported open service records"]);
+ const intelligence=make("section","dashboard-intelligence");
+ intelligence.append(make("div","dashboard-intelligence-heading","Network intelligence"));
+ const top=make("div","dashboard-intelligence-grid");
+ top.append(breakdown("Entity composition",entityTypes,"No entities match the active filters."));
+ top.append(breakdown("Evidence classification",evidenceStates,"No classified entities or relationships are available."));
+ top.append(breakdown("Relationship types",relationshipTypes,"No relationships match the active filters."));
+ const lower=make("div","dashboard-intelligence-grid");
+ lower.append(breakdown("Observed subnet labels",subnets.slice(0,8).map(([k,v])=>[k,v,"Supplied subnet/CIDR attributes"]),subnets.length?"No subnet attributes supplied.":"No subnet attributes supplied."));
+ lower.append(breakdown("VLAN labels",vlans.slice(0,8).map(([k,v])=>[k,v,"Supplied VLAN attributes"]),"No VLAN attributes supplied."));
+ lower.append(breakdown("Traffic protocols",flowProtocols,"No traffic flow records supplied."));
+ lower.append(breakdown("Reported open services",serviceTypes,"No matching open service records supplied."));
+ intelligence.append(top,lower);root.append(intelligence);
+ const quality=make("section","dashboard-section dashboard-quality");quality.append(make("h2","","Evidence coverage and data limits"));
+ const missingEvidence=[...filteredNodes,...filteredEdges].filter(x=>!Array.isArray(x.evidence)||!x.evidence.length).length;
+ const missingIdentity=filteredNodes.filter(x=>!x.identity).length;
+ const unknownEntities=filteredNodes.filter(x=>x.classification==="unidentified").length;
+ const qualityGrid=make("div","dashboard-quality-grid");
+ for(const [label,value,detail] of [["Entities/links without evidence",missingEvidence,"No attached evidence record in this snapshot"],["Entities without identity",missingIdentity,"Stable graph ID remains available"],["Unidentified entities",unknownEntities,"Classification is not resolved"],["Open service records",exposure.length,"Reported state only; not a fresh reachability check"]]){const card=make("div","dashboard-health-item");card.append(make("span","",label),make("strong","",Number(value).toLocaleString()),make("small","",detail));qualityGrid.append(card);}
+ quality.append(qualityGrid,make("p","dashboard-subtitle","Subnet, VLAN, service and flow summaries are descriptive counts of supplied records. They do not establish segmentation, reachability, utilization, vulnerability, or current network health."));root.append(quality);
 }
