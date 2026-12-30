@@ -355,14 +355,21 @@ class AgentAuthenticator:
     def register(self, registration: AgentRegistration) -> None:
         if (not isinstance(registration, AgentRegistration) or not isinstance(registration.agent_id, str)
                 or not registration.agent_id.strip() or len(registration.agent_id) > 128
+                or any(ord(char) < 33 or ord(char) == 127 for char in registration.agent_id)
                 or not isinstance(registration.secret, bytes) or len(registration.secret) < 32):
             raise ValueError("agent registration requires a bounded ID and at least 32 secret bytes")
         scopes = validate_scope(registration.scopes, max_targets=65536)
-        if registration.expires_at <= self._clock():
+        if not isinstance(registration.capabilities, (tuple, list)) or not registration.capabilities or len(registration.capabilities) > 32:
+            raise ValueError("agent capabilities must be a non-empty bounded array")
+        capabilities = tuple(sorted(set(registration.capabilities)))
+        if any(not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value)
+               for value in capabilities):
+            raise ValueError("agent capabilities must be lowercase identifiers")
+        expires_at = _finite(registration.expires_at, "expires_at", 0.0, 1e12)
+        if expires_at <= self._clock():
             raise ValueError("agent registration is already expired")
         self._agents[registration.agent_id] = AgentRegistration(
-            registration.agent_id, scopes, tuple(sorted(set(registration.capabilities))),
-            bytes(registration.secret), float(registration.expires_at))
+            registration.agent_id, scopes, capabilities, bytes(registration.secret), expires_at)
 
     def sign(self, agent_id: str, timestamp: int, nonce: str, payload: Mapping[str, Any]) -> str:
         agent = self._agents.get(agent_id)
