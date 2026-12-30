@@ -752,7 +752,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("return_path", page.locator(".attack-path-card").inner_text())
                 page.locator(".attack-path-card button").filter(has_text="Highlight path in topology").first.click()
                 self.assertEqual(page.evaluate("document.documentElement.dataset.activePanel"), "details")
-                self.assertFalse(errors, errors)
+                self.assertGreater(page.locator("#inventory .item.path-active").count(), 0)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
