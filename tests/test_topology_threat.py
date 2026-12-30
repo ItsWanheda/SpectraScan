@@ -90,6 +90,6 @@ class PhaseGTests(unittest.TestCase):
                                observations=[flow("8.8.8.8",8443)],baseline=baseline)
         finding=next(x for x in report.findings if x.code=="potentially_compromised_infrastructure")
         self.assertEqual(finding.classification,"heuristic_lead")
-        self.assertTrue(any("does not confirm compromise" in x for x in finding.reasons))
+        self.assertTrue(any("not a compromise verdict" in x for x in finding.reasons))
 
 if __name__=="__main__": unittest.main()
