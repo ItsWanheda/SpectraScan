@@ -656,6 +656,24 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                 tuple(evidence_by_key.values()), merged_attributes,
             )
         return identifier
+    def add_edge(edge: NetworkEdge) -> None:
+        previous = edges.get(edge.id)
+        if previous is None:
+            edges[edge.id] = edge
+            return
+        evidence_by_key = {
+            json.dumps(item.to_dict(), sort_keys=True, separators=(",", ":")): item
+            for item in previous.evidence + edge.evidence
+        }
+        merged_attributes = dict(previous.attributes)
+        for key, value in edge.attributes.items():
+            merged_attributes.setdefault(key, value)
+        classification = "observed" if "observed" in {previous.classification, edge.classification} else "inferred"
+        edges[edge.id] = NetworkEdge(
+            edge.id, edge.source, edge.target, edge.relationship, classification,
+            max(previous.confidence or 0.0, edge.confidence or 0.0),
+            tuple(evidence_by_key.values()), merged_attributes,
+        )
     for interface in result.interfaces:
         evidence = ObservationEvidence("local operating system", "interface enumeration",
                                        details={"interface": interface.name})
@@ -670,11 +688,11 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                                   {"ip_version": net.version, "interface": interface.name,
                                    "prefix_length": address.prefix_length}, 1.0)
             edge_id = stable_entity_id("connected", f"{interface_id}:{network_id}")
-            edges[edge_id] = NetworkEdge(edge_id, interface_id, network_id, "attached_to",
-                                         evidence=(evidence,))
+            add_edge(NetworkEdge(edge_id, interface_id, network_id, "attached_to",
+                                         evidence=(evidence,)))
             edge_id = stable_entity_id("address", f"{interface_id}:{address_id}")
-            edges[edge_id] = NetworkEdge(edge_id, interface_id, address_id, "has_address",
-                                         evidence=(evidence,))
+            add_edge(NetworkEdge(edge_id, interface_id, address_id, "has_address",
+                                         evidence=(evidence,)))
     for gateway in result.gateways:
         evidence = ObservationEvidence("local operating system routing table", "default route",
                                        details={"interface": gateway.interface, "metric": gateway.metric})
@@ -685,8 +703,8 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
             if gateway.interface and interface.name == gateway.interface:
                 interface_id = stable_entity_id("interface", interface.name)
                 edge_id = stable_entity_id("route", f"{interface_id}:{gateway_id}")
-                edges[edge_id] = NetworkEdge(edge_id, interface_id, gateway_id, "default_gateway",
-                                             evidence=(evidence,))
+                add_edge(NetworkEdge(edge_id, interface_id, gateway_id, "default_gateway",
+                                             evidence=(evidence,)))
     for observation in result.observations:
         if observation.status != "responsive":
             continue
@@ -705,8 +723,8 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                                  {"device_type": classification, "classification_confidence": score}, score,
                                  classification="inferred")
             edge_id = stable_entity_id("deviceof", f"{host_id}:{device_id}")
-            edges[edge_id] = NetworkEdge(edge_id, host_id, device_id, "classified_as",
-                                         classification="inferred", confidence=score)
+            add_edge(NetworkEdge(edge_id, host_id, device_id, "classified_as",
+                                         classification="inferred", confidence=score))
         address = _ip(observation.address)
         for network_value in result.networks:
             network = None
@@ -722,11 +740,11 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                                  {"ip_version": network.version, "prefix_length": network.prefixlen},
                                  0.99, classification="inferred")
             edge_id = stable_entity_id("member", f"{host_id}:{subnet_id}")
-            edges[edge_id] = NetworkEdge(
+            add_edge(NetworkEdge(
                 edge_id, host_id, subnet_id, "member_of",
                 classification="inferred", confidence=0.99,
                 evidence=(membership_evidence,),
-            )
+            ))
     return NetworkGraph(snapshot_id, tuple(nodes.values()), tuple(edges.values()),
                         {"discovery_errors": list(result.errors), "network_count": len(result.networks),
                          "discovery_started_at": result.started_at,
