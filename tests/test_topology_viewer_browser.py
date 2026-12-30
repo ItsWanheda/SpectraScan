@@ -147,3 +147,48 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         self.assertFalse(errors, errors)
                     finally:
                         browser.close()
+
+
+
+    def test_design_tokens_and_evidence_states_render_with_distinct_semantics(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.set_content(_html(), wait_until="domcontentloaded")
+                result = page.evaluate("""
+                    () => {
+                        const root = getComputedStyle(document.documentElement);
+                        const host = document.createElement("div");
+                        host.innerHTML = ["observed","validated","inferred","historical","unidentified"]
+                            .map(state => '<span class="pill ' + state + '">' + state + '</span>').join("");
+                        document.body.append(host);
+                        const states = [...host.querySelectorAll(".pill")].map(element => {
+                            const style = getComputedStyle(element);
+                            return {state: element.textContent, borderStyle: style.borderTopStyle,
+                                    markerDisplay: getComputedStyle(element, "::before").display};
+                        });
+                        return {canvas:root.getPropertyValue("--ss-color-canvas").trim(),
+                            surface:root.getPropertyValue("--ss-color-surface").trim(),
+                            font:root.getPropertyValue("--ss-font-sans").trim(),
+                            spacing:root.getPropertyValue("--ss-space-6").trim(),
+                            radius:root.getPropertyValue("--ss-radius-card").trim(),
+                            colorScheme:root.colorScheme,states};
+                    }
+                """)
+                self.assertEqual(result["canvas"], "#090d14")
+                self.assertEqual(result["surface"], "#101722")
+                self.assertIn("Inter", result["font"])
+                self.assertEqual(result["spacing"], "16px")
+                self.assertEqual(result["radius"], "8px")
+                self.assertEqual(result["colorScheme"], "dark")
+                self.assertEqual([s["state"] for s in result["states"]],
+                                 ["observed","validated","inferred","historical","unidentified"])
+                self.assertEqual([s["borderStyle"] for s in result["states"]],
+                                 ["solid","double","dashed","dotted","dotted"])
+                self.assertTrue(all(s["markerDisplay"] == "inline-block" for s in result["states"]))
+            finally:
+                browser.close()
+
