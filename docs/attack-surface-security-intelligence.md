@@ -23,7 +23,10 @@ visible as unverified intelligence with zero exposure risk.
 
 ## Input formats
 
-Each optional feed is a JSON object with the named array.
+Each optional feed is a JSON object with the named array. For vulnerability input,
+the command also accepts the existing SpectraScan/NVD report shape using a findings
+or cves array. Its detected_version, id and ports fields are retained and correlated
+against exact open service observations.
 
 vulnerabilities.json:
 
