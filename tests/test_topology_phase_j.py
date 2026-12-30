@@ -65,6 +65,19 @@ class PhaseJTests(unittest.TestCase):
         self.assertEqual(len(findings),1)
         self.assertEqual(findings[0]["confidence"],"suspected")
 
+    def test_nvd_report_detected_version_and_ports_are_correlated_exactly(self):
+        service = ProbeResult("127.0.0.1", "127.0.0.1", 22, "open", "ssh",
+                              "openssh 9.2", "SSH-2.0-OpenSSH_9.2", 1)
+        wrong_port = ProbeResult("127.0.0.1", "127.0.0.1", 2222, "open", "ssh",
+                                 "openssh 9.2", "SSH-2.0-OpenSSH_9.2", 1)
+        feed = [{"product": "openssh", "detected_version": "9.2",
+                 "id": "CVE-2099-0002", "severity": "HIGH",
+                 "cvss_score": 8.1, "ports": [22]}]
+        findings = correlate_vulnerability_intelligence([service, wrong_port], feed)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["cve"], "CVE-2099-0002")
+        self.assertEqual(findings[0]["cvss_score"], 8.1)
+
     def test_report_and_audit(self):
         auth=scope()
         report=build_validation_report(auth,[])
