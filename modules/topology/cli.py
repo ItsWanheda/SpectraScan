@@ -486,7 +486,9 @@ async def _agent_server(args):
             payload = {"schema":"spectrascan-agent-results/1.0",
                        "updated_at":time.time(),
                        "health":[item.to_dict() for item in coordinator.health()],
-                       "results":coordinator.results()}
+                       "results":coordinator.results(),
+                       "topology":coordinator.aggregated_topology(
+                           f"remote-aggregate-{int(time.time())}").to_dict()}
             destination.parent.mkdir(parents=True, exist_ok=True)
             temporary = destination.with_name(destination.name + ".tmp")
             temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2,
