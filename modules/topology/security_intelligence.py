@@ -330,6 +330,36 @@ def analyze_security_surface(
         matched = correlate_vulnerability_intelligence(probes, feed)
         report_vulnerabilities.extend(matched)
 
+    # Communication records are first-class observed relationships. Missing
+    # endpoint nodes are represented as observed addresses, not inferred devices.
+    known_asset_ids = {item["id"] for item in assets}
+    for row in communications:
+        endpoint_ids = []
+        for address in (row.source, row.destination):
+            candidates = [node for node in address_nodes.get(address, [])
+                          if node.kind in {"host", "device", "gateway"}]
+            ident = candidates[0].id if candidates else stable_entity_id("host", address)
+            endpoint_ids.append(ident)
+            if ident not in known_asset_ids:
+                assets.append({"id": ident, "label": address, "kind": "host",
+                               "classification": "observed", "confidence": .6,
+                               "addresses": [address], "criticality": .3,
+                               "criticality_reasons": ["Endpoint address observed in communication telemetry; device role is unknown."],
+                               "verified_reachable_ports": [], "externally_addressed": ipaddress.ip_address(address).is_global,
+                               "relationship_degree": 0})
+                known_asset_ids.add(ident)
+        source_id, target_id = endpoint_ids
+        relationships.append({"id": stable_entity_id("observed_flow", f"{row.source}:{row.destination}:{row.protocol}:{row.destination_port}:{row.timestamp}"),
+                              "source": source_id, "target": target_id,
+                              "relationship": "observed_communication",
+                              "classification": "observed", "confidence": .85,
+                              "reachability": "observed_flow_not_active_validation",
+                              "evidence": [{"source": "communication telemetry",
+                                            "method": "flow observation", "timestamp": row.timestamp,
+                                            "source_address": row.source, "destination_address": row.destination,
+                                            "protocol": row.protocol, "destination_port": row.destination_port,
+                                            "bytes_sent": row.bytes_sent}]})
+
     vulnerabilities = []
     # Vulnerability reports are accepted only when their exact endpoint/port was
     # independently observed open by the supplied active-validation report.
@@ -386,6 +416,11 @@ def analyze_security_surface(
                                             f"Vulnerability source severity: {severity}.",
                                             "Version/banner correlation is not proof of vulnerable patch state or exploitability."],
                                 "evidence": [evidence]})
+    unique_vulnerabilities = {}
+    for item in vulnerabilities:
+        unique_vulnerabilities.setdefault(item["id"], item)
+    vulnerabilities = list(unique_vulnerabilities.values())
+
     for item in feed:
         # External feeds without a matching active-validation vulnerability row
         # are retained as unverified intelligence, never promoted to exposure.
@@ -463,7 +498,8 @@ def analyze_security_surface(
         drift, tuple(vulnerabilities), suspicious, threat_report.to_dict(),
         {"formula": "0.40*vulnerability_severity + 0.30*verified_reachability + "
                     "0.20*asset_criticality + 0.10*correlation_confidence",
-         "scale": "0-100", "threat_findings": "existing threat engine scores retained with their own reasons",
+         "scale": "0-100", "threat_score_formula": "0.35*confidence + 0.25*anomaly + 0.20*exposure + 0.20*asset_importance",
+         "threat_findings": "existing threat engine scores retained with their own reasons",
          "unknown_reachability": "never promoted to verified exposure",
          "criticality": "explicit asset metadata, role baseline and relationship centrality"},
         {"analysis_mode": "offline_correlation", "topology_snapshot_id": graph.snapshot_id,
