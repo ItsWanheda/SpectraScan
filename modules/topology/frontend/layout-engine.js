@@ -9,7 +9,48 @@ function calculateTopologyLayout({nodes,edges,mode="layered",networkGroup,hash})
  const groups=new Map();
  for(const node of ordered){const key=String(networkGroup(node)||"Unassigned network");if(!groups.has(key))groups.set(key,[]);groups.get(key).push(node);}
  const groupEntries=[...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
- if(mode==="force"){
+
+ // Hierarchical layout uses only explicitly directed edges. Cycles are bounded
+ // by the node count and remain stable rather than triggering unbounded passes.
+ if(mode==="hierarchical"){
+  const directed=[];
+  for(const edge of edges){
+   const a=edge.attributes||{},direction=a.directed===true||String(a.directionality||a.direction||"").toLowerCase()==="directed";
+   if(!direction)continue;
+   const source=byId.get(edge.source),target=byId.get(edge.target);
+   if(source!==undefined&&target!==undefined&&source!==target)directed.push([source,target]);
+  }
+  const rank=ordered.map(()=>0),limit=Math.max(1,ordered.length);
+  directed.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  for(let pass=0;pass<limit;pass++){
+   let changed=false;
+   for(const [source,target] of directed){
+    const next=Math.min(limit-1,rank[source]+1);
+    if(next>rank[target]){rank[target]=next;changed=true;}
+   }
+   if(!changed)break;
+  }
+  const levels=new Map();
+  ordered.forEach((node,index)=>{const level=rank[index];if(!levels.has(level))levels.set(level,[]);levels.get(level).push(node);});
+  [...levels.entries()].sort((a,b)=>a[0]-b[0]).forEach(([level,items])=>{
+   const sorted=[...items].sort((a,b)=>String(a.label).localeCompare(String(b.label))||String(a.id).localeCompare(String(b.id)));
+   const width=Math.max(1,sorted.length);
+   sorted.forEach((node,index)=>place(node,(index-(width-1)/2)*3.2,0,level*4.2));
+  });
+ }else if(mode==="concentric"){
+  const degree=new Map(ordered.map(node=>[node.id,0]));
+  for(const edge of edges){if(degree.has(edge.source)&&degree.has(edge.target)){degree.set(edge.source,degree.get(edge.source)+1);degree.set(edge.target,degree.get(edge.target)+1);}}
+  const buckets=new Map();
+  for(const node of ordered){const level=degree.get(node.id);if(!buckets.has(level))buckets.set(level,[]);buckets.get(level).push(node);}
+  [...buckets.entries()].sort((a,b)=>b[0]-a[0]).forEach(([level,items],ring)=>{
+   const radius=items.length===1?0:Math.max(2.5,2.2+ring*3.1);
+   [...items].sort((a,b)=>String(a.id).localeCompare(String(b.id))).forEach((node,index)=>{
+    const angle=2*Math.PI*index/Math.max(1,items.length);
+    place(node,Math.cos(angle)*radius,((tier[node.kind]??2)-2)*.45,Math.sin(angle)*radius);
+   });
+  });
+ }else if(mode==="force"){
+
   const count=ordered.length,positions=ordered.map((node,index)=>{const angle=(hash(String(node.id))%628)/100,r=2+Math.sqrt(index+1)*.32;return{x:Math.cos(angle)*r,y:((tier[node.kind]??2)-2)*.9,z:Math.sin(angle)*r};});
   const adjacency=Array.from({length:count},()=>[]);for(const [a,b] of links){adjacency[a].push(b);adjacency[b].push(a);}
   const cellSize=4.5;
