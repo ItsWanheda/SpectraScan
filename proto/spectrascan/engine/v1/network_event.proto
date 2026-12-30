@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package spectrascan.engine.v1;
+option go_package = "github.com/itswanheda/spectrascan/engine/go/gen/spectrascan/engine/v1;enginev1";
+
+// Evidence-backed collector event. Packet metrics are absent unless a future
+// capture adapter can supply measured values and provenance.
+message NetworkEvent {
+ string event_id = 1;
+ uint64 sequence = 2;
+ string snapshot_id = 3;
+ string event_type = 4;
+ string observed_at = 5;
+ string target = 6;
+ string classification = 7;
+ string source = 8;
+ string method = 9;
+ optional double confidence = 10;
+ string details_json = 11;
+ repeated EventEvidence evidence = 12;
+}
+message EventEvidence {
+ string source = 1;
+ string method = 2;
+ string observed_at = 3;
+ string details_json = 4;
+}

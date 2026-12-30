@@ -66,6 +66,13 @@ func TestScannerProducesEvidenceBackedResultsAndCanonicalTopology(t *testing.T){
 	if len(cacheOnly.Evidence)==0||cacheOnly.Evidence[0].Source!="operating_system_neighbor_table"{t.Fatalf("neighbor evidence missing: %+v",cacheOnly.Evidence)}
 	if cacheOnly.Vendor!="Example Vendor"{t.Fatalf("vendor=%s",cacheOnly.Vendor)}
 	if report.Topology.TopologySchema.Version!="1.0.0"{t.Fatalf("schema=%s",report.Topology.TopologySchema.Version)}
+ if len(report.Events)==0{t.Fatal("evidence-backed timeline is empty")}
+ for i,event:=range report.Events{
+  if event.EventID==""||event.SnapshotID!=report.SnapshotID||event.Target==""||len(event.Evidence)==0{t.Fatalf("invalid event: %#v",event)}
+  if event.Classification!=contracts.Observed&&event.Classification!=contracts.Inferred{t.Fatalf("invalid event classification: %s",event.Classification)}
+  if event.Sequence!=uint64(i+1){t.Fatalf("event sequence=%d at index %d",event.Sequence,i)}
+  if i>0&&report.Events[i-1].ObservedAt.After(event.ObservedAt){t.Fatal("events are not chronologically ordered")}
+ }
 	if report.Interfaces[0].Name!="lab0"{t.Fatalf("scope interface filter failed: %+v",report.Interfaces)}
 	if statuses["192.0.2.4"]!="neighbor_cache_only"{t.Fatalf("second cache status=%s",statuses["192.0.2.4"])}
 }

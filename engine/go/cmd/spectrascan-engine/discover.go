@@ -46,6 +46,7 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	noDNS:=flags.Bool("no-reverse-dns",false,"disable reverse DNS lookups")
  noService:=flags.Bool("no-service-identification",false,"disable bounded service fingerprint and TLS inspection after confirmed TCP connections")
  servicePolicyPath:=flags.String("service-policy","","optional exact-host/port JSON allowlist for unexpected exposure classification")
+ eventsOutputPath:=flags.String("events-output","","optional JSONL path for evidence-backed discovery events")
 	ouiPath:=flags.String("oui-db","","optional local IEEE OUI CSV database")
 	if err:=flags.Parse(args);err!=nil { if errors.Is(err,flag.ErrHelp) { return 0 }; return 2 }
 	if flags.NArg()!=0 { fmt.Fprintln(stderr,"unexpected positional arguments");return 2 }
@@ -90,7 +91,13 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	data,marshalErr:=json.MarshalIndent(report,"","  ")
 	if marshalErr!=nil { fmt.Fprintf(stderr,"encode discovery report: %v\n",marshalErr);return 1 }
 	data=append(data,'\n')
-	if *outputPath=="-" {
+	if *eventsOutputPath!="" {
+  if *eventsOutputPath==*outputPath { fmt.Fprintln(stderr,"events output must differ from report output");return 2 }
+  eventData,eventErr:=encodeEventsJSONL(report.Events)
+  if eventErr!=nil { fmt.Fprintf(stderr,"encode event timeline: %v\n",eventErr);return 1 }
+  if eventErr=writeReport(*eventsOutputPath,eventData,*overwrite);eventErr!=nil { fmt.Fprintf(stderr,"write event timeline: %v\n",eventErr);return 1 }
+ }
+ if *outputPath=="-" {
 		if _,err:=stdout.Write(data);err!=nil { fmt.Fprintf(stderr,"write discovery report: %v\n",err);return 1 }
 	} else if err:=writeReport(*outputPath,data,*overwrite);err!=nil {
 		fmt.Fprintf(stderr,"write discovery report: %v\n",err);return 1
@@ -103,7 +110,7 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	for _,target:=range report.Targets {
 		switch target.Status { case "responsive":responsive++;case "neighbor_cache_only":cacheOnly++ };for _,service:=range target.Services{if service.Confirmed{services++};if service.TLS!=nil{tlsServices++}}
 	}
-	fmt.Fprintf(stderr,"Discovery complete: targets=%d responsive=%d neighbor-cache-only=%d confirmed-services=%d tls-endpoints=%d topology-nodes=%d\n",len(report.Targets),responsive,cacheOnly,services,tlsServices,len(report.Topology.Nodes))
+	fmt.Fprintf(stderr,"Discovery complete: targets=%d responsive=%d neighbor-cache-only=%d confirmed-services=%d tls-endpoints=%d events=%d topology-nodes=%d\n",len(report.Targets),responsive,cacheOnly,services,tlsServices,len(report.Events),len(report.Topology.Nodes))
 	for _,warning:=range report.Warnings { fmt.Fprintf(stderr,"warning: %s\n",warning) }
 	return 0
 }

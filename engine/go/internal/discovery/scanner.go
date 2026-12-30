@@ -76,6 +76,8 @@ type Report struct {
 	Interfaces []InterfaceInfo `json:"interfaces"`
 	Warnings []string `json:"warnings"`
 	Topology Topology `json:"topology"`
+	Events []NetworkEvent `json:"events"`
+	EventsTruncated bool `json:"events_truncated"`
 }
 type Options struct {
 	MaxTargets int
@@ -179,7 +181,14 @@ dis:
 		}
 	}
 	if err:=scanCtx.Err();err!=nil{report.Status="partial"}
-	report.CompletedAt=s.clock().UTC();for i:=range report.Targets{report.Targets[i].DeviceProfile=BuildDeviceProfile(report.Targets[i])};report.Topology=buildTopology(report)
+	report.CompletedAt=s.clock().UTC()
+ for i:=range report.Targets {
+  report.Targets[i].DeviceProfile=BuildDeviceProfile(report.Targets[i])
+  for j:=range report.Targets[i].DeviceProfile.Evidence { report.Targets[i].DeviceProfile.Evidence[j].ObservedAt=s.clock().UTC().Format(time.RFC3339Nano) }
+ }
+ report.Events,report.EventsTruncated=buildEvents(report,MaxReportEvents)
+ if report.EventsTruncated { report.Warnings=append(report.Warnings,"event timeline reached its configured safety cap; events_truncated is true") }
+ report.Topology=buildTopology(report)
 	if err:=scanCtx.Err();err!=nil{return report,err}
 	return report,nil
 }

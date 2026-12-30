@@ -16,7 +16,7 @@ go run ./cmd/spectrascan-engine --check-config
 
 K1 provides validated configuration, component lifecycle management, bounded work admission, health aggregation, structured logging, and evidence-contract validation.
 
-K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic:
+K2 adds authorized, bounded network discovery. K3 adds active service fingerprinting and TLS evidence. K4 adds offline, evidence-backed device and coarse OS-family hints without additional network traffic. K5 normalizes actual collector evidence into a bounded event timeline and optional JSONL output:
 
 ```sh
 go run ./cmd/spectrascan-engine discover \
@@ -27,7 +27,7 @@ go run ./cmd/spectrascan-engine discover \
   --output ./reports/active-validation.json
 ```
 
-Read `docs/go-engine-k2.md` and `docs/go-engine-k3.md` before running discovery. Every run requires an explicit authorization file and a requested scope contained in that record. The collector caps expansion at 4,096 targets, applies global rate limits, and retains partial results. A timeout is never proof that a host is offline. K3 identifies a service only after a confirmed TCP connection and protocol response or TLS handshake. An optional exact-IP/port baseline is required to classify unexpected exposure; without one, exposure is `not_evaluated`.
+Read `docs/go-engine-k2.md`, `docs/go-engine-k3.md`, and `docs/go-engine-k5.md` before running discovery. Add `--events-output ./reports/events.jsonl` to write an evidence-backed timeline for downstream Python ingestion. K5 does not perform packet capture or invent traffic metrics. Every run requires an explicit authorization file and a requested scope contained in that record. The collector caps expansion at 4,096 targets, applies global rate limits, and retains partial results. A timeout is never proof that a host is offline. K3 identifies a service only after a confirmed TCP connection and protocol response or TLS handshake. An optional exact-IP/port baseline is required to classify unexpected exposure; without one, exposure is `not_evaluated`.
 
 ## K1 configuration
 
