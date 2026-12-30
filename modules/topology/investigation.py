@@ -502,7 +502,9 @@ def compare_investigations(baseline: NetworkGraph, current: NetworkGraph,
     return {"snapshot_diff": diff.to_dict(),
             "new_attack_paths": [p.to_dict() for k, p in sorted(new_paths.items()) if k not in old_paths],
             "removed_attack_paths": [p.to_dict() for k, p in sorted(old_paths.items()) if k not in new_paths],
-            "new_risks": sorted(new_risks - old_risks), "no_longer_correlated_risks": sorted(old_risks - new_risks),
+            "new_risks": sorted(new_risks - old_risks),
+            "recurring_risks": sorted(new_risks & old_risks),
+            "no_longer_correlated_risks": sorted(old_risks - new_risks),
             "interpretation": "A removed path or risk means it is absent from the current supplied evidence; it does not prove a control was fixed or an asset was decommissioned."}
 
 
