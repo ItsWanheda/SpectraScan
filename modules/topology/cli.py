@@ -58,6 +58,13 @@ def build_parser():
     d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
     d.add_argument("-o","--output",default="spectrascan-topology.json")
     d.add_argument("--overwrite",action="store_true")
+    t=sub.add_parser("capture",help="Capture scoped network-flow metadata without packet payloads")
+    t.add_argument("--interface",required=True,help="Explicit capture interface")
+    t.add_argument("--scope",action="append",required=True,help="Authorized source/destination CIDR; repeatable")
+    t.add_argument("--duration",type=float,default=30.0,help="Capture duration in seconds (1–300)")
+    t.add_argument("--max-packets",type=int,default=100000)
+    t.add_argument("-o","--output",default="spectrascan-traffic.json")
+    t.add_argument("--overwrite",action="store_true")
     w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional reports")
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
     w.add_argument("--reports",action="append",default=[],help="Additional Phase C–J JSON report; repeatable")
@@ -229,11 +236,31 @@ def _discover(args):
         hub.close()
         server.close()
 
+def _capture(args):
+    from .telemetry import FlowCollector
+    collector = FlowCollector(interface=args.interface, scope=args.scope,
+                              duration=args.duration, max_packets=args.max_packets)
+    flows = collector.collect()
+    destination = Path(args.output)
+    if destination.exists() and not args.overwrite:
+        raise FileExistsError(f"refusing to overwrite existing output: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    temporary.write_text(json.dumps({"schema":"spectrascan-traffic-flows/1.0",
+                                     "interface":args.interface,"scope":args.scope,
+                                     "flows":flows},ensure_ascii=False,indent=2,
+                                    allow_nan=False)+"\\n",encoding="utf-8")
+    temporary.replace(destination)
+    print(f"Traffic metadata report written: {destination}")
+    print(f"Flows: {len(flows)} | packets: {sum(item['packets'] for item in flows)} | bytes: {sum(item['bytes'] for item in flows)}")
+    return 0
+
 def main(argv=None):
     args=build_parser().parse_args(argv)
     try:
         if args.command=="validate": return _validate(args)
         if args.command=="discover": return _discover(args)
+        if args.command=="capture": return _capture(args)
         return _workbench(args)
     except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
         print(f"error: {exc}",file=sys.stderr)
