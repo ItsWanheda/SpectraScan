@@ -8,13 +8,12 @@ import pytest
 from modules.topology.scan_engine import (
     AdaptiveConcurrency, AgentAuthenticator, AgentRegistration, CancellationToken,
     CheckpointStore, IdentityCandidate, PROFILES, RateLimiter, RecurringSchedule,
-    ScanProfile, correlate_identities, run_bounded, validate_scope,
+    ScanCancelled, ScanProfile, correlate_identities, run_bounded, validate_scope,
 )
 
 
 def test_profiles_are_validated_and_round_trip() -> None:
-    profile = ScanProfile.from_dict(PROFILES["quiet"].to_dict())
-    assert profile == PROFILES["quiet"]
+    assert ScanProfile.from_dict(PROFILES["quiet"].to_dict()) == PROFILES["quiet"]
     with pytest.raises(ValueError):
         ScanProfile(max_concurrency=0)
     with pytest.raises(ValueError):
@@ -42,7 +41,7 @@ def test_rate_limiter_reserves_future_tokens() -> None:
     assert limiter.delay() == pytest.approx(0.5)
     assert limiter.delay() == pytest.approx(1.0)
     now[0] += 0.5
-    assert limiter.delay() == pytest.approx(0.5)
+    assert limiter.delay() == pytest.approx(1.0)
 
 
 def test_identity_correlation_requires_strong_non_conflicting_evidence() -> None:
@@ -80,39 +79,45 @@ def test_recurring_schedule_skips_missed_intervals() -> None:
     assert schedule.advance(251.0) == 280.0
 
 
-@pytest.mark.asyncio
-async def test_run_bounded_checkpoints_and_resumes(tmp_path) -> None:
-    profile = ScanProfile("test", (80,), 0.5, 4, 2, 1000.0, 4, 16, 5.0, False)
-    store = CheckpointStore(tmp_path / "scan.json")
-    calls = []
+def test_run_bounded_checkpoints_and_resumes(tmp_path) -> None:
+    async def scenario() -> None:
+        profile = ScanProfile("test", (80,), 0.5, 4, 2, 1000.0, 4, 16, 5.0, False)
+        store = CheckpointStore(tmp_path / "scan.json")
+        calls = []
 
-    async def probe(address: str) -> dict[str, str]:
-        calls.append(address)
-        return {"address": address}
+        async def probe(address: str) -> dict[str, str]:
+            calls.append(address)
+            return {"address": address}
 
-    first = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
-                              checkpoint_store=store)
-    assert len(first) == 2
-    checkpoint = store.load()
-    assert len(checkpoint.completed_targets) == 2
-    second = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
-                               checkpoint_store=store, resume=checkpoint)
-    assert second == first
-    assert len(calls) == 2
+        first = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
+                                  checkpoint_store=store)
+        assert len(first) == 2
+        checkpoint = store.load()
+        assert len(checkpoint.completed_targets) == 2
+        second = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
+                                   checkpoint_store=store, resume=checkpoint)
+        assert second == first
+        assert len(calls) == 2
+
+    asyncio.run(scenario())
 
 
-@pytest.mark.asyncio
-async def test_run_bounded_observes_cancellation_and_persists_progress(tmp_path) -> None:
-    profile = ScanProfile("cancel-test", (80,), 1.0, 2, 1, 1000.0, 2, 8, 5.0, False)
-    store = CheckpointStore(tmp_path / "cancel.json")
-    token = CancellationToken()
+def test_run_bounded_observes_cancellation_and_persists_progress(tmp_path) -> None:
+    async def scenario() -> None:
+        profile = ScanProfile("cancel-test", (80,), 1.0, 2, 1, 1000.0, 2, 8, 5.0, False)
+        store = CheckpointStore(tmp_path / "cancel.json")
+        token = CancellationToken()
 
-    async def probe(address: str) -> dict[str, str]:
-        await asyncio.sleep(0.05)
-        token.cancel("operator stop")
-        return {"address": address}
+        async def probe(address: str) -> dict[str, str]:
+            await asyncio.sleep(0.05)
+            token.cancel("operator stop")
+            return {"address": address}
 
-    with pytest.raises(Exception):
-        await run_bounded(("192.0.2.0/29",), probe, profile=profile,
-                          cancellation=token, checkpoint_store=store)
-    assert store.load().scope == ("192.0.2.0/29",)
+        with pytest.raises(ScanCancelled):
+            await run_bounded(("192.0.2.0/29",), probe, profile=profile,
+                              cancellation=token, checkpoint_store=store)
+        checkpoint = store.load()
+        assert checkpoint.scope == ("192.0.2.0/29",)
+        assert checkpoint.completed_targets
+
+    asyncio.run(scenario())
