@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/itswanheda/spectrascan/engine/go/internal/secureio
+	"github.com/itswanheda/spectrascan/engine/go/internal/secureio"
 )
 
 const maxOUIDatabaseBytes = 16 << 20
