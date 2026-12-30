@@ -44,7 +44,11 @@ def _apply_posix_resource(
     if not hard_unlimited:
         candidates.append(hard)
     effective = min(candidates)
-    hard_for_set = infinity if hard_unlimited else hard
+    # Preserve the exact hard-limit sentinel returned by the OS. Darwin may
+    # expose an unlimited hard limit as -1 while Python's RLIM_INFINITY uses
+    # a different integer representation; rewriting it can itself make
+    # setrlimit fail even though the hard limit is not being changed.
+    hard_for_set = hard
     resource_module.setrlimit(resource_id, (effective, hard_for_set))
     applied_soft, applied_hard = resource_module.getrlimit(resource_id)
     return {
