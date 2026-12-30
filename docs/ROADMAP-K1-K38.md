@@ -1,0 +1,86 @@
+# SpectraScan K1–K38 Master Roadmap
+
+**Canonical sequence:** K1 through K38, implemented in order. This document preserves the agreed phase names and scope. A feature implemented early as supporting infrastructure does not rename, replace, or automatically close its canonical phase.
+
+## Engineering principles
+
+- Preserve the existing Python application, public CLI behavior, report schemas, evidence contracts, and 3D workbench compatibility.
+- The Go engine must integrate into the Python platform; it must not become a disconnected product. K10 is the explicit integration phase, and no runtime bridge is considered complete before it is implemented and tested.
+- Keep observed, validated, inferred, and historical relationships distinct. Never promote an inference into a confirmed fact.
+- Active discovery and validation require explicit authorization and bounded target scope. Public targets must be explicitly authorized.
+- Public address classification is not proof of Internet reachability. Reachability evidence is tied to its scanner vantage and observation time.
+- Security findings require reproducible evidence. CVE text correlation alone is a lead, not vulnerability confirmation.
+- Keep Linux and Windows CI as release gates. macOS CI is not a blocker for this roadmap.
+- Complete and validate each phase before moving to the next. Do not silently skip a phase.
+
+## Go engine track
+
+| Phase | Canonical scope | Planned outcome |
+|---|---|---|
+| K1 | Go Core Architecture | Stable Go module boundaries, lifecycle, configuration, limits, logging, health, contracts and test foundation. |
+| K2 | Concurrent Discovery | Authorized, bounded IPv4/IPv6 host discovery with concurrency, cancellation, rate controls and evidence provenance. |
+| K3 | Service Validation | TCP reachability validation, service identification, version evidence and TLS handshake observations. |
+| K4 | Protocol Intelligence | Expand protocol-aware parsing and validation, structured protocol metadata, confidence, and evidence-backed protocol classification. |
+| K5 | Traffic Intelligence | Real traffic/flow/event collection and normalized telemetry. Keep observed measurements distinct from inferred or replayed data. |
+| K6 | TLS Intelligence | Certificate, protocol, cipher, trust, expiry, hostname and TLS posture analysis with evidence-backed findings. |
+| K7 | Network Graph Engine | Canonical graph model, typed nodes and relationships, provenance, graph validation, deterministic queries and bounded path primitives. |
+| K8 | Segmentation Intelligence | IPv4/IPv6 prefix, subnet, VLAN and gateway intelligence where supported by evidence; identify boundaries and policy evidence without guessing isolation. |
+| K9 | Go Performance | Profile and optimize scanning, parsing, memory, scheduling and graph workloads; benchmark representative small/large networks. |
+| K10 | Go/Python Integration | Versioned typed Go/Python bridge; preserve Python orchestration, persistence, correlation, reporting, CLI compatibility and event pipeline. |
+| K11 | Go Security | Harden parsers, scope enforcement, filesystem handling, concurrency, secrets, dependency posture and adversarial input behavior. |
+| K12 | Go Packaging | Reproducible cross-platform builds, installable artifacts, versioning, checksums, packaging and operational documentation. |
+
+## UI/UX and investigation workbench track
+
+| Phase | Canonical scope | Planned outcome |
+|---|---|---|
+| K13 | UI Design Foundation | Design tokens, typography, palette, spacing, component rules and evidence-state visual language. |
+| K14 | Frontend Architecture | Modular frontend structure, state/data contracts, routing, rendering lifecycle and test architecture. |
+| K15 | Main UI Layout | Main application shell, navigation, responsive panels, workspace layout and global interaction model. |
+| K16 | Dashboard | Data-driven operational dashboard, asset/scan summaries, health, findings and recent activity. |
+| K17 | Search & Command Palette | Global host/service/finding search and keyboard-driven, permission-aware command palette. |
+| K18 | Three.js Engine | Production 3D scene, renderer lifecycle, camera, lighting, resource management and rendering performance foundation. |
+| K19 | 3D Device Visualization | Evidence-backed device models, visual states, labels, selection and LOD. |
+| K20 | Relationship Visualization | Typed observed, validated, inferred and historical relationship rendering with provenance. |
+| K21 | Camera & Interaction | Navigation, selection, focus, picking, context actions, accessibility and interaction controls. |
+| K22 | Layout Engine | Deterministic force, hierarchical, radial, subnet and other data-grounded layouts. |
+| K23 | Device Inspector | Device identity, interfaces, ports, services, TLS, findings, relationships, evidence and history. |
+| K24 | Live Traffic Visualization | Render actual traffic and flow telemetry; never fabricate packets or throughput. |
+| K25 | Attack Surface Visualization | Visualize confirmed exposed ports/services, external-vantage evidence and qualified vulnerability leads. |
+| K26 | Attack Path Visualization | Evidence-backed reachability and security paths with explicit inferred/validated distinctions. |
+| K27 | Historical Timeline | Event timeline, snapshot comparison, changes and investigation replay controls. |
+| K28 | Network Digital Twin | Time-aware network model combining current and historical evidence with provenance. |
+| K29 | Security Relationship Graph | Correlate assets, services, vulnerabilities, identities and threat intelligence without unsupported edges. |
+| K30 | Investigation Workspace | Case/session management, notes, evidence, pivots, snapshots and reproducible investigations. |
+| K31 | Investigation Assistant | Evidence-grounded assistance with citations to collected data and explicit uncertainty. |
+| K32 | Remediation Workspace | Proposed remediation, approvals, impact, audit history and explicit authorization before actions. |
+| K33 | Collaboration | Shared investigations, roles, comments, presence and auditable collaboration. |
+| K34 | UI Advanced Features | Advanced filters, saved views, keyboard workflows, accessibility and configurable workspaces. |
+| K35 | Performance Optimization | Large-network rendering, virtualization, worker offload, memory/resource controls and performance budgets. |
+| K36 | Security & Regression | Full security review, authorization tests, compatibility, cross-platform and end-to-end regression gates. |
+| K37 | Release Preparation | Release candidate, changelog, migration/compatibility review, packaging, documentation and release checks. |
+| K38 | Final Release | Final acceptance, signed/versioned artifacts where supported, release publication and post-release verification. |
+
+## Current implementation reconciliation
+
+Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
+
+- Existing device-profile inference is supporting evidence for K4; it does not complete Protocol Intelligence.
+- K5 currently has a deterministic collector-evidence event timeline and JSONL export. It does not yet provide full packet capture, flow telemetry or a live traffic feed.
+- The current K6 exposure analyzer is an early attack-surface capability. It does not replace the canonical TLS Intelligence phase.
+- The current K7 reachability projection is an early graph capability. It does not replace the full Network Graph Engine phase.
+- K8 currently derives evidence-qualified IP-prefix groups and host membership. It does not claim VLAN, gateway, ACL or isolation discovery without the corresponding observations.
+
+These distinctions are intentional. Existing code should be extended and integrated, not discarded or relabeled to make a phase appear complete.
+
+## Phase gates
+
+A phase is complete only when:
+1. Its documented acceptance criteria are implemented.
+2. Unit, integration, malformed-input and regression tests cover the behavior.
+3. Linux and Windows CI pass.
+4. Existing Python/report/CLI compatibility is checked where affected.
+5. Documentation states actual capabilities and limitations.
+6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
+
+**Next phase after K8 is K9 — Go Performance. K10 — Go/Python Integration follows K9.**
