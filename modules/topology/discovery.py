@@ -222,7 +222,7 @@ def parse_linux_ipv4_routes(text: str) -> tuple[GatewayRoute, ...]:
             if len(raw) != 4:
                 continue
             address = str(ipaddress.IPv4Address(raw[::-1]))
-            if address != "0.0.0.0":
+            if address != "0.0.0.0":  # nosec B104 - route-table address check, not a bind operation
                 routes.append(GatewayRoute(address, socket.AF_INET, iface, metric=int(metric)))
     return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
 
@@ -423,7 +423,7 @@ def collect_gateways(*, system: Optional[str] = None,
                     continue
                 network, mask, gateway, interface = row[:4]
                 with contextlib.suppress(ValueError, TypeError):
-                    if int(network) == 0 and int(mask) == 0 and gateway and gateway != "0.0.0.0":
+                    if int(network) == 0 and int(mask) == 0 and gateway and gateway != "0.0.0.0":  # nosec B104 - route-table address check, not a bind operation
                         metric = int(row[5]) if len(row) > 5 else None
                         routes.append(GatewayRoute(str(gateway), socket.AF_INET,
                                                    str(interface), metric=metric))
