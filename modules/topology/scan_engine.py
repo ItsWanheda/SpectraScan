@@ -508,6 +508,13 @@ async def run_bounded(
                     else:
                         exhausted.append(address)
                     continue
+                if checkpoint_store is not None and not isinstance(outcome, Mapping):
+                    converter = getattr(outcome, "to_dict", None)
+                    if not callable(converter):
+                        raise ValueError("checkpointed probe results must be mappings or expose to_dict()")
+                    outcome = converter()
+                    if not isinstance(outcome, Mapping):
+                        raise ValueError("checkpointed probe to_dict() must return a mapping")
                 results.append(outcome)
                 completed.add(address)
             failures += batch_failures
