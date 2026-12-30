@@ -111,12 +111,27 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         host_button = page.locator(
                             '#inventory button[aria-label="mobile-lab-host Host observed"]')
                         self.assertEqual(host_button.count(), 1)
-                        host_button.evaluate("(element) => element.click()")
-                        page.wait_for_function(
-                            "document.querySelector('#detailsPane').textContent.includes('mobile-lab-host') "
-                            "&& document.querySelector('#detailsPane').textContent.includes('Evidence observation timeline')")
-                        self.assertIn("Evidence observation timeline",
-                                      page.locator("#detailsPane").text_content())
+                        page.evaluate("""
+                            () => {
+                                window.__inventoryClickCount = 0;
+                                document.querySelector("#inventory").addEventListener(
+                                    "click", () => { window.__inventoryClickCount += 1; }, true
+                                );
+                            }
+                        """)
+                        host_button.click(force=True)
+                        page.wait_for_timeout(100)
+                        details_text = page.locator("#detailsPane").text_content()
+                        click_count = page.evaluate("window.__inventoryClickCount")
+                        active_count = page.locator("#inventory .item.active").count()
+                        self.assertIn(
+                            "Evidence observation timeline",
+                            details_text,
+                            "Inventory selection did not render details; "
+                            f"click_count={click_count}, active_count={active_count}, "
+                            f"page_errors={errors!r}, details={details_text!r}",
+                        )
+                        self.assertIn("mobile-lab-host", details_text)
                         signal = page.locator("#signalToggle")
                         before = signal.get_attribute("aria-pressed")
                         signal.click()
