@@ -267,6 +267,9 @@ class AgentCoordinator:
                         evidence_rows = observation.get("evidence", [])
                         if not isinstance(evidence_rows, list):
                             raise ValueError("agent observation evidence must be an array")
+                        for array_field in ("open_ports", "service_banners", "os_evidence"):
+                            if not isinstance(observation.get(array_field, []), list):
+                                raise ValueError(f"agent observation {array_field} must be an array")
                         validated_observations.append(DiscoveryObservation(
                             observation["address"], observation.get("status"),
                             observation.get("method"), observation.get("confidence"),
