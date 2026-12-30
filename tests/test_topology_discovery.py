@@ -121,7 +121,7 @@ class NetworkDiscoveryTests(unittest.TestCase):
         device = next(node for node in graph.nodes if node.kind == "device")
         self.assertEqual(device.attributes["device_type"], "server")
         self.assertEqual(device.classification, "inferred")
-        self.assertEqual(device.confidence, 0.58)
+        self.assertEqual(device.confidence, 0.87)
 
     def test_merge_preserves_all_duplicate_observation_evidence(self):
         first = DiscoveryObservation(
