@@ -300,7 +300,7 @@ def write_topology_html(source: Any, destination: os.PathLike[str] | str, *,
                 raise
             except OSError:
                 descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
                     handle.write(content)
                     handle.flush()
                     os.fsync(handle.fileno())
