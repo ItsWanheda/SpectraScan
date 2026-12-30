@@ -449,6 +449,7 @@ async def discover_hosts(
     concurrency: int = 128,
     max_targets: int = MAX_DISCOVERY_TARGETS,
     scan_timeout: float = 120.0,
+    rate_per_second: float = 200.0,
     event_callback: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
 ) -> DiscoveryResult:
     """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
@@ -470,6 +471,13 @@ async def discover_hosts(
     scan_timeout = float(scan_timeout)
     if not math.isfinite(scan_timeout) or not 1.0 <= scan_timeout <= 3600.0:
         raise ValueError("scan_timeout must be between 1 and 3600 seconds")
+    if isinstance(rate_per_second, bool) or not isinstance(rate_per_second, (int, float)):
+        raise ValueError("rate_per_second must be between 0.1 and 100000")
+    rate_per_second = float(rate_per_second)
+    if not math.isfinite(rate_per_second) or not 0.1 <= rate_per_second <= 100000:
+        raise ValueError("rate_per_second must be between 0.1 and 100000")
+    from .scan_engine import RateLimiter
+    rate_limiter = RateLimiter(rate_per_second, max(1, min(4096, concurrency)))
     try:
         selected_ports = tuple(sorted(set(ports)))
     except TypeError as exc:
@@ -514,6 +522,7 @@ async def discover_hosts(
         attempted = 0
         async with semaphore:
             for port in selected_ports:
+                await rate_limiter.acquire()
                 attempted += 1
                 writer: Optional[asyncio.StreamWriter] = None
                 try:
