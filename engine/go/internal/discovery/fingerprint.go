@@ -56,20 +56,27 @@ func inspectTLS(ctx context.Context,address string,port uint16,timeout time.Dura
 	client:=tls.Client(connection,&tls.Config{ServerName:address,MinVersion:tls.VersionTLS10,InsecureSkipVerify:true})
 	if err:=client.HandshakeContext(ctx);err!=nil{return nil}
 	state:=client.ConnectionState()
-	result:=&TLSObservation{Version:tlsVersionName(state.Version),CipherSuite:tls.CipherSuiteName(state.CipherSuite),ServerName:state.ServerName}
-	if len(state.PeerCertificates)==0 {result.VerificationError="peer did not provide a certificate";return result}
+	result:=&TLSObservation{Version:tlsVersionName(state.Version),CipherSuite:tls.CipherSuiteName(state.CipherSuite),ServerName:state.ServerName,Findings:[]string{}}
+	if state.Version==tls.VersionTLS10||state.Version==tls.VersionTLS11 {result.Findings=append(result.Findings,"legacy_tls_version")}
+	cipher:=strings.ToUpper(result.CipherSuite)
+	for _,weak:=range []string{"RC4","3DES","DES-CBC","NULL","EXPORT","MD5"} {if strings.Contains(cipher,weak){result.Findings=append(result.Findings,"weak_cipher_suite");break}}
+	if len(state.PeerCertificates)==0 {result.VerificationError="peer did not provide a certificate";result.Findings=append(result.Findings,"certificate_missing");return result}
 	leaf:=state.PeerCertificates[0]
 	result.CertificateSubject=leaf.Subject.String()
 	result.CertificateIssuer=leaf.Issuer.String()
 	result.NotBefore=leaf.NotBefore.UTC()
 	result.NotAfter=leaf.NotAfter.UTC()
 	result.SANCount=len(leaf.DNSNames)+len(leaf.IPAddresses)+len(leaf.EmailAddresses)+len(leaf.URIs)
+	now:=time.Now()
+	if now.Before(leaf.NotBefore){result.Findings=append(result.Findings,"certificate_not_yet_valid")}
+	if now.After(leaf.NotAfter){result.Findings=append(result.Findings,"certificate_expired")}
+	if result.SANCount==0{result.Findings=append(result.Findings,"certificate_missing_san")}
 	roots,rootErr:=x509.SystemCertPool()
 	if rootErr!=nil||roots==nil {roots=x509.NewCertPool()}
 	intermediates:=x509.NewCertPool()
 	for _,certificate:=range state.PeerCertificates[1:] {intermediates.AddCert(certificate)}
-	_,verifyErr:=leaf.Verify(x509.VerifyOptions{Roots:roots,Intermediates:intermediates,DNSName:address,CurrentTime:time.Now()})
-	if verifyErr!=nil {result.VerificationError=verifyErr.Error()} else {result.ChainVerified=true}
+	_,verifyErr:=leaf.Verify(x509.VerifyOptions{Roots:roots,Intermediates:intermediates,DNSName:address,CurrentTime:now})
+	if verifyErr!=nil {result.VerificationError=verifyErr.Error();result.Findings=append(result.Findings,"certificate_chain_untrusted")} else {result.ChainVerified=true}
 	return result
 }
 

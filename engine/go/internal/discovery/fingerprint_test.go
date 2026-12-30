@@ -61,6 +61,9 @@ func TestSystemServiceIdentifierSeparatesTLSHandshakeFromCertificateTrust(t *tes
 	if tlsInfo.Version==""||tlsInfo.CipherSuite==""||tlsInfo.CertificateSubject==""{t.Fatalf("TLS metadata missing: %+v",tlsInfo)}
 	if tlsInfo.ChainVerified{t.Fatal("self-signed test certificate unexpectedly trusted")}
 	if tlsInfo.VerificationError==""{t.Fatal("untrusted certificate must carry a verification reason")}
+ foundUntrusted:=false
+ for _,finding:=range tlsInfo.Findings{if finding=="certificate_chain_untrusted"{foundUntrusted=true}}
+ if !foundUntrusted{t.Fatalf("certificate validation finding missing: %+v",tlsInfo.Findings)}
 	if tlsServiceName(443)!="https"{t.Fatal("HTTPS service mapping failed")}
 }
 

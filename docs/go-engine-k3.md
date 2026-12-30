@@ -22,7 +22,7 @@ A service is `confirmed` only when a protocol response or TLS handshake supports
 
 TLS observations include negotiated version and cipher suite; peer certificate subject and issuer; validity timestamps and SAN count; whether the presented leaf certificate chain verifies against system trust roots for the target IP; and a verification error when validation fails.
 
-The TLS handshake is intentionally separated from certificate trust. A successful handshake with an expired, self-signed, mismatched, or otherwise untrusted certificate remains a confirmed TLS endpoint with `chain_verified=false`. K3 does not silently treat an untrusted certificate as secure.
+The TLS handshake is intentionally separated from certificate trust. A successful handshake with an expired, self-signed, mismatched, or otherwise untrusted certificate remains a confirmed TLS endpoint with `chain_verified=false`. K3 records machine-readable findings for legacy TLS versions, weak cipher suites, expired or not-yet-valid certificates, missing SANs, and untrusted certificate chains. These are configuration observations, not proof of exploitability. K3 does not silently treat an untrusted certificate as secure.
 
 ## Unexpected service exposure policy
 

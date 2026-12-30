@@ -23,7 +23,7 @@ func (SystemResolver) LookupAddr(ctx context.Context,address string)([]string,er
 
 type TCPResponse struct { Port uint16 `json:"port"`; State string `json:"state"` }
 type ServiceObservation struct { Port uint16 `json:"port"`; Transport string `json:"transport"`; Service string `json:"service,omitempty"`; Fingerprint string `json:"fingerprint,omitempty"`; Confidence string `json:"confidence"`; Confirmed bool `json:"confirmed"`; TLS *TLSObservation `json:"tls,omitempty"`; ExposureStatus string `json:"exposure_status"` }
-type TLSObservation struct { Version string `json:"version"`; CipherSuite string `json:"cipher_suite"`; ServerName string `json:"server_name,omitempty"`; CertificateSubject string `json:"certificate_subject,omitempty"`; CertificateIssuer string `json:"certificate_issuer,omitempty"`; NotBefore time.Time `json:"not_before,omitempty"`; NotAfter time.Time `json:"not_after,omitempty"`; SANCount int `json:"san_count"`; ChainVerified bool `json:"chain_verified"`; VerificationError string `json:"verification_error,omitempty"` }
+type TLSObservation struct { Version string `json:"version"`; CipherSuite string `json:"cipher_suite"`; ServerName string `json:"server_name,omitempty"`; CertificateSubject string `json:"certificate_subject,omitempty"`; CertificateIssuer string `json:"certificate_issuer,omitempty"`; NotBefore time.Time `json:"not_before,omitempty"`; NotAfter time.Time `json:"not_after,omitempty"`; SANCount int `json:"san_count"`; ChainVerified bool `json:"chain_verified"`; VerificationError string `json:"verification_error,omitempty"`; Findings []string `json:"findings"` }
 type ServiceIdentifier interface { Identify(context.Context,string,uint16,time.Duration) ServiceObservation }
 type SystemServiceIdentifier struct{}
 type HostResult struct {
@@ -203,7 +203,7 @@ func(s *Scanner)probeHost(ctx context.Context,address,arpInterface string,bucket
  if observation.Confirmed { observation.ExposureStatus=s.servicePolicy.Evaluate(address,response.Port) } else { observation.ExposureStatus="not_evaluated" }
 			result.Services=append(result.Services,observation)
 			if observation.Confirmed { addEvidence("service_fingerprint",map[string]any{"port":response.Port,"service":observation.Service,"fingerprint":observation.Fingerprint,"confidence":observation.Confidence,"confirmed":true}) }
-			if observation.TLS!=nil { addEvidence("tls_handshake",map[string]any{"port":response.Port,"version":observation.TLS.Version,"cipher_suite":observation.TLS.CipherSuite,"certificate_chain_verified":observation.TLS.ChainVerified,"verification_error":observation.TLS.VerificationError}) }
+			if observation.TLS!=nil { addEvidence("tls_handshake",map[string]any{"port":response.Port,"version":observation.TLS.Version,"cipher_suite":observation.TLS.CipherSuite,"certificate_chain_verified":observation.TLS.ChainVerified,"verification_error":observation.TLS.VerificationError,"findings":observation.TLS.Findings}) }
 		}
 	}
 	return result
