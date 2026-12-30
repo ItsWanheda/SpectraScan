@@ -512,6 +512,16 @@ SpectraScan/
 └── requirements.txt
 ```
 
+## 🧭 3D network investigation workbench
+
+Generate an offline, interactive 3D topology viewer from a Phase A topology JSON file or Phase C intelligence report:
+
+```bash
+python -m modules.topology.viewer topology-report.json --output network-workbench.html
+```
+
+Open the generated HTML file in a modern browser. It includes searchable inventory, observed/inferred relationship styling, node and edge evidence inspection, findings and overview panels, camera rotation/zoom/pan, and JSON/PNG export. The viewer does not make network requests or initiate scans. See [Phase D documentation](docs/network-visualization-phase-d.md) for the API, controls, input limits, and security boundaries.
+
 ## 🧪 Testing
 
 Install the resolver-locked development environment and run the regression suite from the repository root:
