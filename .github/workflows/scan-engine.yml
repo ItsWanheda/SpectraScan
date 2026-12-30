@@ -1,0 +1,57 @@
+name: Controlled Discovery Engine
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "modules/topology/scan_engine.py"
+      - "modules/topology/device_fingerprints.py"
+      - "tests/test_scan_engine.py"
+      - "tests/test_device_os_fingerprints.py"
+      - "docs/controlled-discovery-engine.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/scan-engine.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "modules/topology/scan_engine.py"
+      - "modules/topology/device_fingerprints.py"
+      - "tests/test_scan_engine.py"
+      - "tests/test_device_os_fingerprints.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/scan-engine.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan-engine:
+    name: Scan engine (Python ${{ matrix.python-version }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - name: Verify locked dependencies
+        run: uv sync --locked --group dev
+      - name: Compile changed modules and tests
+        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/device_fingerprints.py tests/test_scan_engine.py tests/test_device_os_fingerprints.py
+      - name: Run scan engine and fingerprint tests
+        run: uv run pytest -q tests/test_scan_engine.py tests/test_device_os_fingerprints.py
