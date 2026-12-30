@@ -56,6 +56,7 @@ def build_parser():
     d.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
     d.add_argument("--events-port",type=int,default=8765)
     d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
+    d.add_argument("--workbench",help="Write a live 3D HTML workbench before scanning so it can connect to SSE")
     d.add_argument("-o","--output",default="spectrascan-topology.json")
     d.add_argument("--overwrite",action="store_true")
     t=sub.add_parser("capture",help="Capture scoped network-flow metadata without packet payloads")
@@ -209,6 +210,14 @@ def _discover(args):
     server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
     stream_url = server.start()
     print(f"Live discovery event stream: {stream_url}")
+    if args.workbench:
+        from .models import NetworkGraph
+        from .viewer import write_topology_html
+        initial = {"topology": NetworkGraph("live-discovery-pending").to_dict(),
+                   "discovery_status": {"status":"starting","stream_url":stream_url,
+                                        "progress":{"percent":0}}}
+        workbench_path = write_topology_html(initial, args.workbench, overwrite=args.overwrite)
+        print(f"Open this workbench while discovery runs: {workbench_path}")
     async def run():
         local = discover_local()
         active = await discover_hosts(args.scope, ports=ports, timeout=args.timeout,
@@ -219,7 +228,7 @@ def _discover(args):
         result = asyncio.run(run())
         graph = build_topology(result, snapshot_id=f"discovery-{int(result.completed_at)}")
         payload = graph.to_dict()
-        payload["discovery_status"] = {"status":"completed","stream_url":stream_url,
+        payload["discovery_status"] = {"status":"completed",
                                        "progress":{"percent":100},"started_at":result.started_at,
                                        "completed_at":result.completed_at}
         destination = Path(args.output)
@@ -230,6 +239,10 @@ def _discover(args):
         temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\\n",encoding="utf-8")
         temporary.replace(destination)
         print(f"Topology snapshot written: {destination}")
+        if args.workbench:
+            from .viewer import write_topology_html
+            write_topology_html(payload, args.workbench, overwrite=True)
+            print(f"Final 3D workbench updated: {args.workbench}")
         print(f"Interfaces: {len(result.interfaces)} | Networks: {len(result.networks)} | Hosts: {len(result.observations)}")
         return 0
     finally:
