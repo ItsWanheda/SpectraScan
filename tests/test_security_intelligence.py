@@ -131,6 +131,7 @@ class SecurityIntelligenceTests(unittest.TestCase):
         suppressed, = report.suppressed_findings
         self.assertEqual(suppressed["status"], "suppressed")
         self.assertEqual(suppressed["suppression"]["ticket"], "CHANGE-10")
+        self.assertEqual(report.vulnerability_exposures[0]["status"], "suppressed")
 
     def test_expired_suppression_does_not_hide_finding(self):
         graph, _, _ = topology()
