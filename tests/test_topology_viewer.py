@@ -41,6 +41,10 @@ class TopologyViewerTests(unittest.TestCase):
         self.assertIn('function makePositions', html)
         self.assertIn('classification==="observed"', html)
         self.assertIn('function animateSignals', html)
+        self.assertIn("Evidence records", html)
+        self.assertIn("Observed links", html)
+        self.assertIn("parentLabel", html)
+        self.assertIn("not live packet capture", html)
 
     def test_renders_self_contained_offline_html(self):
         html = render_topology_html(self.graph())
