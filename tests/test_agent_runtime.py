@@ -69,11 +69,12 @@ def test_task_lease_recovery_and_remote_topology_aggregation() -> None:
         await coordinator.submit("edge-01", "task-lease", ("192.0.2.0/28",), (443,),
                                  authorization=authorization())
     asyncio.run(dispatch())
+    coordinator._queues["edge-01"].popleft()  # worker accepted the first lease
     assignment = coordinator._assignments["task-lease"]
     assignment["leased_at"] = time.time() - 60
     assignment["attempts"] = 1
     coordinator.health()
-    assert len(coordinator._queues["edge-01"]) == 2  # initial task plus one retry
+    assert len(coordinator._queues["edge-01"]) == 1  # one bounded retry
     from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
     observation = DiscoveryObservation("192.0.2.9", "responsive", "remote-agent", 0.99)
     coordinator._results["completed-task"] = {
