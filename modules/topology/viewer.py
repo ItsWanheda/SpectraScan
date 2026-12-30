@@ -18,6 +18,7 @@ from typing import Any, Mapping
 
 from .models import NetworkGraph, TOPOLOGY_SCHEMA_NAME, TOPOLOGY_SCHEMA_VERSION
 from .history import build_temporal_twin
+from .security_relationships import build_security_relationship_graph
 from .frontend.build import build_frontend_bundle
 
 MAX_VIEWER_INPUT_BYTES = 32 * 1024 * 1024
@@ -605,6 +606,8 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
         "discovery_status": payload.get("discovery_status", {}),
         "history_snapshots": payload.get("history_snapshots", []),
         "active_snapshot_diff": payload.get("active_snapshot_diff"),
+        "security_intelligence": payload.get("security_intelligence", payload.get("security_intelligence_report", payload.get("security_report"))),
+        "identity_records": payload.get("identity_records", []),
     }
     if not isinstance(normalized["history_snapshots"], list) or len(normalized["history_snapshots"]) > 50:
         raise ValueError("history_snapshots must be an array of at most 50 snapshots")
@@ -622,6 +625,13 @@ def _normalize_payload(source: Any, *, include_temporal_twin: bool = True) -> di
             raise ValueError("historical snapshot diff must be an object")
         normalized_snapshots.append({"topology": snapshot, **({"diff": dict(diff)} if diff is not None else {})})
     normalized["history_snapshots"] = normalized_snapshots
+    if normalized["security_intelligence"] is not None and not isinstance(normalized["security_intelligence"], Mapping) and not hasattr(normalized["security_intelligence"], "to_dict"):
+        raise ValueError("security_intelligence must be a report or object")
+    if not isinstance(normalized["identity_records"], list) or len(normalized["identity_records"]) > 50000 or any(not isinstance(item, Mapping) for item in normalized["identity_records"]):
+        raise ValueError("identity_records must be an array of at most 50000 objects")
+    normalized["security_relationship_graph"] = build_security_relationship_graph(
+        normalized["topology"], security_intelligence=normalized["security_intelligence"],
+        identity_records=normalized["identity_records"])
     input_encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(input_encoded.encode("utf-8")) > MAX_VIEWER_INPUT_BYTES:
         raise ValueError("topology payload exceeds the 32 MiB viewer input limit")
