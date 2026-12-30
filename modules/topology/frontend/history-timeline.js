@@ -200,7 +200,7 @@ function renderHistoricalTimeline(){
  const built=historyBuildEvents(),events=built.events;
  const dated=events.filter(event=>event.time!==null).length,undated=events.length-dated;
  eventSection.append(historyElement("p","muted",events.length+" events · "+dated+" timestamped · "+undated+" without timestamps"+(built.truncated?" · event collection capped at "+HISTORY_EVENT_LIMIT:"")));
- const list=historyElement("ol","history-event-list");
+ const list=historyElement("ol","history-event-list");list.id="history-event-list";
  if(!events.length)list.append(historyElement("li","muted","No snapshot or evidence events were supplied."));
  for(const event of events.slice(0,HISTORY_RENDER_LIMIT)){
   const row=historyElement("li","history-event "+event.kind),meta=historyElement("div","history-event-meta");
