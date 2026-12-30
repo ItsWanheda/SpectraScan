@@ -60,6 +60,8 @@ def build_parser():
     d.add_argument("--max-targets",type=int,help="Maximum scoped addresses; defaults to the selected profile")
     d.add_argument("--rate",type=float,help="Global probe start rate per second; defaults to the selected profile")
     d.add_argument("--scan-timeout",type=float,help="Whole scan deadline; defaults to the selected profile")
+    d.add_argument("--checkpoint",help="Atomic checkpoint file for interruption recovery")
+    d.add_argument("--resume",action="store_true",help="Resume from the checkpoint file; requires --checkpoint")
     d.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
     d.add_argument("--events-port",type=int,default=8765)
     d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
@@ -261,11 +263,13 @@ def _archive(args):
     return 0
 
 def _discover(args):
-    from .discovery import build_topology, discover_hosts, discover_local, merge_discovery_results
+    from .discovery import (DiscoveryObservation, DiscoveryResult, build_topology, discover_hosts,
+                            discover_local, merge_discovery_results)
     from .event_stream import DiscoveryEventHub, DiscoveryEventServer
     from .phase_j import AuthorizationScope
     from .discovery import normalize_scope
-    from .scan_engine import PROFILES
+    from .scan_engine import (PROFILES, ScanProfile, CancellationToken, CheckpointStore,
+                              RateLimiter, run_bounded)
     profile = PROFILES[getattr(args, "profile", "balanced")]
     authorization = AuthorizationScope.load(args.authorization)
     normalized_scope = normalize_scope(args.scope, max_targets=profile.max_targets)
@@ -299,14 +303,54 @@ def _discover(args):
                                         "progress":{"percent":0}}}
         workbench_path = write_topology_html(initial, args.workbench, overwrite=args.overwrite)
         print(f"Open this workbench while discovery runs: {workbench_path}")
+    if getattr(args, "resume", False) and not getattr(args, "checkpoint", None):
+        raise ValueError("--resume requires --checkpoint")
+    if getattr(args, "resume", False) and not Path(args.checkpoint).is_file():
+        raise FileNotFoundError("resume checkpoint does not exist")
+    selected_profile = ScanProfile(
+        profile.name, tuple(ports), timeout, concurrency, min_concurrency,
+        rate_per_second, profile.burst, max_targets, scan_timeout, profile.adaptive)
+    checkpoint_store = CheckpointStore(args.checkpoint) if getattr(args, "checkpoint", None) else None
+    resume_checkpoint = checkpoint_store.load() if getattr(args, "resume", False) else None
+    cancellation = CancellationToken()
+    shared_limiter = RateLimiter(rate_per_second, profile.burst)
     async def run():
         local = discover_local()
-        active = await discover_hosts(normalized_scope, ports=ports, timeout=timeout,
-                                      concurrency=concurrency, min_concurrency=min_concurrency,
-                                      max_targets=max_targets, scan_timeout=scan_timeout,
-                                      rate_per_second=rate_per_second,
-                                      adaptive=profile.adaptive,
-                                      event_callback=hub.publish)
+        async def probe_one(address):
+            result = await discover_hosts(
+                [address], ports=ports, timeout=timeout, concurrency=1, min_concurrency=1,
+                max_targets=1, scan_timeout=scan_timeout, rate_per_second=rate_per_second,
+                adaptive=False, shared_rate_limiter=shared_limiter)
+            observation = result.observations[0]
+            return {
+                "address": observation.address, "status": observation.status,
+                "method": observation.method, "confidence": observation.confidence,
+                "hostname": observation.hostname, "open_ports": list(observation.open_ports),
+                "service_banners": list(observation.service_banners),
+                "os_family": observation.os_family, "os_confidence": observation.os_confidence,
+                "os_evidence": list(observation.os_evidence),
+                "mac_address": observation.mac_address, "machine_id": observation.machine_id,
+                "certificate_fingerprint": observation.certificate_fingerprint,
+                "agent_id": observation.agent_id,
+                "evidence": [item.to_dict() for item in observation.evidence],
+            }
+        def progress(done, total):
+            hub.publish("progress", {"status":"running","progress":{
+                "completed":done,"total":total,"percent":round(done*100/max(1,total),1)}})
+        values = await run_bounded(
+            normalized_scope, probe_one, profile=selected_profile,
+            cancellation=cancellation, checkpoint_store=checkpoint_store,
+            resume=resume_checkpoint, progress=progress)
+        from .models import ObservationEvidence
+        observations = tuple(DiscoveryObservation(
+            item["address"], item["status"], item["method"], item["confidence"],
+            item.get("hostname"), tuple(ObservationEvidence(**e) for e in item.get("evidence", [])),
+            tuple(item.get("open_ports", [])), tuple(item.get("service_banners", [])),
+            item.get("os_family", "unknown"), item.get("os_confidence", 0.0),
+            tuple(item.get("os_evidence", [])), item.get("mac_address"),
+            item.get("machine_id"), item.get("certificate_fingerprint"), item.get("agent_id"))
+            for item in values)
+        active = DiscoveryResult(observations=observations, started_at=time.time(), completed_at=time.time())
         return merge_discovery_results(local, active)
     try:
         result = asyncio.run(run())
