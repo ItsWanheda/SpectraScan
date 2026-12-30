@@ -1,6 +1,15 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** Phase A topology foundation, Phase B discovery primitives, Phase C network intelligence, and Phase D interactive 3D workbench are implemented on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. Phase C, Phase D, and Phase E have separate validation workflows; the latest Phase E validation is pending.
+> **Status:** Phase A topology foundation, Phase B discovery primitives, Phase C network intelligence, and Phase D interactive 3D workbench are implemented on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. Phase C, Phase D, Phase E, and Phase F have separate validation workflows; Phase E and Phase F validation results must be confirmed from GitHub Actions before release.
+
+### Added — Phase F
+- Add offline attack-path analysis between caller-designated entry points and sensitive assets, with observed/inferred separation, confidence, evidence, impact, priority, and explicit trust-boundary crossings.
+- Add segmentation intelligence using explicit segment metadata, gateway identification, and cross-segment relationship inventory without treating missing edges as proof of isolation.
+- Add degree and Brandes betweenness centrality, connected components, articulation points, bridges, and explainable critical-node selection; large graphs use deterministic source sampling.
+- Add risk correlation for observed management-service leads and management-to-sensitive-asset paths, with evidence and reasons; open ports alone are not vulnerability verdicts.
+- Extend Phase E historical comparison with new/removed attack-path and risk tracking while retaining conservative absence semantics.
+- Add standalone offline HTML investigation workbench and JSON export, with topology, critical nodes, segmentation, paths, risk reasoning, and historical data.
+- Add independent Phase F tests, documentation, and a Python 3.10–3.12 Ubuntu/Windows CI gate with Bandit.
 
 ### Added — Phase A
 - Add a separately versioned network-topology schema, `spectrascan-network-topology` 1.0.0.
