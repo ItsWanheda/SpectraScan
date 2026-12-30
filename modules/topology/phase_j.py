@@ -1,0 +1,352 @@
+"""Phase J: bounded, explicitly authorized active network validation.
+
+All probes are TCP connect/TLS/banner checks. No exploit, credential, UDP,
+raw-packet, or state-changing operation is performed.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import hashlib
+import ipaddress
+import json
+import socket
+import ssl
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Optional
+from urllib.parse import urlsplit
+
+MAX_TARGETS = 256
+MAX_PORTS = 256
+MAX_TESTS = 4096
+MAX_CONCURRENCY = 32
+MAX_TIMEOUT = 15.0
+MAX_REPORT_BYTES = 16 * 1024 * 1024
+_TLS_VERSIONS = {
+    "TLSv1": getattr(ssl.TLSVersion, "TLSv1", None),
+    "TLSv1.1": getattr(ssl.TLSVersion, "TLSv1_1", None),
+    "TLSv1.2": getattr(ssl.TLSVersion, "TLSv1_2", None),
+    "TLSv1.3": getattr(ssl.TLSVersion, "TLSv1_3", None),
+}
+_PORT_SERVICES = {21:"ftp",22:"ssh",25:"smtp",53:"dns",80:"http",110:"pop3",143:"imap",443:"https",445:"smb",465:"smtps",587:"smtp",636:"ldaps",993:"imaps",995:"pop3s",1433:"mssql",1521:"oracle",2049:"nfs",3306:"mysql",3389:"rdp",5432:"postgresql",5900:"vnc",6379:"redis",8080:"http",8443:"https",9200:"elasticsearch",27017:"mongodb"}
+
+def _utc(value: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("authorization expires_at must be an ISO-8601 timestamp")
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("authorization expires_at must be an ISO-8601 timestamp") from exc
+    if result.tzinfo is None:
+        raise ValueError("authorization expires_at must include a timezone")
+    return result.astimezone(timezone.utc)
+
+def _host(value: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > 253:
+        raise ValueError("target host must be non-empty and bounded")
+    value = value.strip()
+    if any(ord(c) < 33 or ord(c) == 127 for c in value):
+        raise ValueError("target host contains whitespace or control characters")
+    if "://" in value:
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("only HTTP(S) target URLs are accepted")
+        value = parsed.hostname
+    if value.startswith("[") and value.endswith("]"):
+        value = value[1:-1]
+    try:
+        return str(ipaddress.ip_address(value.split("%", 1)[0]))
+    except ValueError:
+        pass
+    name = value.rstrip(".").encode("idna").decode("ascii").lower()
+    labels = name.split(".")
+    if not name or len(name) > 253 or any(not x or len(x) > 63 or not x[0].isalnum() or not x[-1].isalnum() or any(not (c.isalnum() or c == "-") for c in x) for x in labels):
+        raise ValueError("invalid target hostname")
+    return name
+
+@dataclass(frozen=True)
+class AuthorizationScope:
+    authorized_by: str
+    ticket: str
+    expires_at: datetime
+    targets: tuple[str, ...] = ()
+    networks: tuple[str, ...] = ()
+    purpose: str = "authorized security validation"
+
+    @classmethod
+    def from_mapping(cls, raw: Mapping[str, Any]) -> "AuthorizationScope":
+        if not isinstance(raw, Mapping) or raw.get("authorized") is not True:
+            raise ValueError("an explicit authorization record with authorized=true is required")
+        owner, ticket = raw.get("authorized_by"), raw.get("ticket")
+        if not isinstance(owner, str) or not owner.strip() or not isinstance(ticket, str) or not ticket.strip():
+            raise ValueError("authorization must identify authorized_by and ticket")
+        targets, networks = raw.get("targets", []), raw.get("networks", [])
+        if not isinstance(targets, list) or not isinstance(networks, list) or len(targets) + len(networks) > MAX_TARGETS:
+            raise ValueError("authorization targets/networks must be bounded arrays")
+        normalized_targets = tuple(sorted({_host(x) for x in targets}))
+        normalized_networks = tuple(sorted({str(ipaddress.ip_network(x, strict=False)) for x in networks}))
+        if not normalized_targets and not normalized_networks:
+            raise ValueError("authorization must include exact targets or CIDR networks")
+        return cls(owner.strip(), ticket.strip(), _utc(raw.get("expires_at")), normalized_targets, normalized_networks, str(raw.get("purpose", "authorized security validation"))[:300])
+
+    @classmethod
+    def load(cls, path: str | Path) -> "AuthorizationScope":
+        p = Path(path)
+        if p.is_symlink() or not p.is_file() or p.stat().st_size > 65536:
+            raise ValueError("authorization file must be a regular file no larger than 64 KiB")
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"), parse_constant=lambda x: (_ for _ in ()).throw(ValueError("non-finite JSON")))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError("cannot read authorization JSON") from exc
+        return cls.from_mapping(raw)
+
+    def check(self, target: str, resolved: Iterable[str] = ()) -> tuple[str, ...]:
+        if datetime.now(timezone.utc) >= self.expires_at:
+            raise PermissionError("authorization record has expired")
+        host = _host(target)
+        if host not in self.targets and not any(host == n for n in self.targets):
+            try:
+                ipaddress.ip_address(host)
+                exact = False
+            except ValueError:
+                exact = host in self.targets
+            if not exact and not self.networks:
+                raise PermissionError(f"target {host} is outside the authorized scope")
+        allowed_networks = tuple(ipaddress.ip_network(x) for x in self.networks)
+        addresses = tuple(sorted({str(ipaddress.ip_address(x.split("%",1)[0])) for x in resolved}))
+        if not addresses:
+            if _is_ip(host):
+                addresses = (host,)
+            else:
+                try:
+                    addresses = tuple(sorted({x[4][0] for x in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}))
+                except OSError as exc:
+                    raise ValueError(f"DNS resolution failed for {host}") from exc
+        for address in addresses:
+            ip = ipaddress.ip_address(address)
+            if host in self.targets:
+                continue
+            if not any(ip.version == net.version and ip in net for net in allowed_networks):
+                raise PermissionError(f"resolved address {address} is outside the authorized CIDR scope")
+        return addresses
+
+def _is_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value); return True
+    except ValueError:
+        return False
+
+@dataclass(frozen=True)
+class ProbeResult:
+    target: str
+    address: str
+    port: int
+    state: str
+    service: str
+    fingerprint: str
+    banner: str
+    latency_ms: Optional[float]
+    tls: Mapping[str, Any] = field(default_factory=dict)
+    error: Optional[str] = None
+    evidence: tuple[Mapping[str, Any], ...] = ()
+    def to_dict(self):
+        return {"target":self.target,"address":self.address,"port":self.port,"state":self.state,"service":self.service,"fingerprint":self.fingerprint,"banner":self.banner,"latency_ms":self.latency_ms,"tls":dict(self.tls),"error":self.error,"evidence":[dict(x) for x in self.evidence]}
+
+@dataclass(frozen=True)
+class SegmentationResult:
+    source: str
+    destination: str
+    port: int
+    expected: str
+    observed: str
+    violation: bool
+    evidence: Mapping[str, Any]
+    def to_dict(self): return {**self.__dict__,"evidence":dict(self.evidence)}
+
+@dataclass(frozen=True)
+class ValidationReport:
+    schema: str
+    started_at: str
+    completed_at: str
+    authorization: Mapping[str, Any]
+    services: tuple[ProbeResult, ...]
+    segmentation: tuple[SegmentationResult, ...]
+    firewall: tuple[Mapping[str, Any], ...]
+    vulnerabilities: tuple[Mapping[str, Any], ...]
+    audit: tuple[Mapping[str, Any], ...]
+    def to_dict(self):
+        return {"schema":self.schema,"started_at":self.started_at,"completed_at":self.completed_at,"authorization":dict(self.authorization),"services":[x.to_dict() for x in self.services],"segmentation":[x.to_dict() for x in self.segmentation],"firewall":[dict(x) for x in self.firewall],"vulnerabilities":[dict(x) for x in self.vulnerabilities],"audit":[dict(x) for x in self.audit]}
+    def to_json(self):
+        data=json.dumps(self.to_dict(),sort_keys=True,indent=2,ensure_ascii=False,allow_nan=False)
+        if len(data.encode("utf-8")) > MAX_REPORT_BYTES: raise ValueError("validation report exceeds size limit")
+        return data+"\n"
+    def to_html(self):
+        payload=json.dumps(self.to_dict(),ensure_ascii=False,separators=(",",":"),allow_nan=False).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+        return _HTML.replace("__DATA__",payload)
+
+def _tls_check(address: str, host: str, port: int, timeout: float) -> dict[str, Any]:
+    result={"attempted":True,"versions":{},"certificate":None,"verified":False,"cipher":None}
+    for name,version in _TLS_VERSIONS.items():
+        if version is None:
+            result["versions"][name]="unsupported_by_runtime"; continue
+        try:
+            context=ssl.create_default_context()
+            context.minimum_version=version; context.maximum_version=version
+            with socket.create_connection((address,port),timeout=timeout) as raw:
+                with context.wrap_socket(raw,server_hostname=None if _is_ip(host) else host) as stream:
+                    result["versions"][name]="accepted"
+                    result["verified"]=True
+                    result["cipher"]=stream.cipher()
+                    cert=stream.getpeercert()
+                    result["certificate"]={"subject":cert.get("subject"),"issuer":cert.get("issuer"),"not_before":cert.get("notBefore"),"not_after":cert.get("notAfter"),"subject_alt_name":cert.get("subjectAltName",())}
+        except ssl.SSLCertVerificationError as exc:
+            result["versions"][name]="certificate_verification_failed"
+            result["certificate"]={"verification_error":type(exc).__name__}
+        except (ssl.SSLError, OSError, ValueError) as exc:
+            result["versions"][name]="not_negotiated"
+    result["legacy_protocols_enabled"]=any(result["versions"].get(v)=="accepted" for v in ("TLSv1","TLSv1.1"))
+    result["modern_protocol_available"]=any(result["versions"].get(v)=="accepted" for v in ("TLSv1.2","TLSv1.3"))
+    return result
+
+def _probe_one(host: str, address: str, port: int, timeout: float, tls: bool, cancel: threading.Event) -> ProbeResult:
+    if cancel.is_set(): raise InterruptedError("validation cancelled")
+    service=_PORT_SERVICES.get(port,"unknown")
+    started=time.monotonic()
+    try:
+        with socket.create_connection((address,port),timeout=timeout) as stream:
+            latency=round((time.monotonic()-started)*1000,2)
+            stream.settimeout(min(timeout,0.6))
+            banner=""
+            tls_info={}
+            if tls or port in {443,465,636,853,993,995,8443,9443,10443}:
+                tls_info=_tls_check(address,host,port,timeout)
+                if tls_info.get("verified"):
+                    fingerprint=f"{service}/TLS {tls_info['cipher'][0] if tls_info.get('cipher') else 'negotiated'}"
+                else:
+                    fingerprint=f"{service}/TLS handshake or certificate not verified"
+            else:
+                if port in {80,8080,8000,8888}:
+                    try:
+                        stream.sendall(f"HEAD / HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii","ignore"))
+                    except OSError: pass
+                try: banner=stream.recv(2048).decode("utf-8","replace").strip()[:1024]
+                except (OSError,TimeoutError): pass
+                first=banner.splitlines()[0][:200] if banner else ""
+                fingerprint=f"{service}: {first}" if first else service
+            evidence=({"method":"tcp_connect","address":address,"port":port,"latency_ms":latency,"observed_at":datetime.now(timezone.utc).isoformat()},)
+            if banner: evidence += ({"method":"service_banner","value":banner[:512]},)
+            if tls_info: evidence += ({"method":"tls_negotiation","result":tls_info},)
+            return ProbeResult(host,address,port,"open",service,fingerprint,banner,latency,tls_info,None,evidence)
+    except (OSError,TimeoutError) as exc:
+        state="timeout" if isinstance(exc,TimeoutError) or isinstance(exc,socket.timeout) else "closed_or_filtered"
+        return ProbeResult(host,address,port,state,service,"","",None,{},type(exc).__name__,({"method":"tcp_connect","result":state,"address":address,"port":port},))
+
+def validate_services(targets: Iterable[str], ports: Iterable[int], authorization: AuthorizationScope, *, timeout: float=2.0, concurrency: int=8, rate: float=4.0, tls: bool=True, cancel_event: Optional[threading.Event]=None, expected_services: Iterable[Mapping[str,Any]]=()) -> tuple[ProbeResult,...]:
+    hosts=tuple(dict.fromkeys(_host(x) for x in targets)); port_list=tuple(sorted(set(ports)))
+    if not hosts or len(hosts)>MAX_TARGETS: raise ValueError("target count must be between 1 and 256")
+    if not port_list or len(port_list)>MAX_PORTS or any(isinstance(p,bool) or not isinstance(p,int) or not 1<=p<=65535 for p in port_list): raise ValueError("ports must contain 1-256 valid TCP ports")
+    if len(hosts)*len(port_list)>MAX_TESTS: raise ValueError("service test budget exceeds 4096 probes")
+    if isinstance(timeout,bool) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if isinstance(concurrency,bool) or not 1<=concurrency<=MAX_CONCURRENCY: raise ValueError("concurrency must be between 1 and 32")
+    if isinstance(rate,bool) or not 0.1<=float(rate)<=100: raise ValueError("rate must be between 0.1 and 100 probes per second")
+    cancel=cancel_event or threading.Event(); expected={(str(x.get("target")),int(x.get("port",-1))) for x in expected_services}
+    jobs=[]
+    for host in hosts:
+        addresses=authorization.check(host)
+        for address in addresses:
+            for port in port_list: jobs.append((host,address,port))
+    if len(jobs)>MAX_TESTS: raise ValueError("resolved probe budget exceeds 4096")
+    results=[]; next_allowed=0.0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency,thread_name_prefix="spectrascan-j") as pool:
+        futures={}
+        for host,address,port in jobs:
+            if cancel.is_set(): break
+            wait=max(0.0,next_allowed-time.monotonic())
+            if wait: cancel.wait(wait)
+            if cancel.is_set(): break
+            next_allowed=time.monotonic()+1.0/float(rate)
+            future=pool.submit(_probe_one,host,address,port,float(timeout),tls,cancel)
+            futures[future]=(host,address,port)
+        for future in concurrent.futures.as_completed(futures):
+            if cancel.is_set():
+                for pending in futures: pending.cancel()
+                break
+            result=future.result()
+            results.append(result)
+    return tuple(sorted(results,key=lambda x:(x.target,x.port,x.address)))
+
+def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: AuthorizationScope, *, timeout: float=2.0, cancel_event: Optional[threading.Event]=None) -> tuple[SegmentationResult,...]:
+    rows=tuple(paths)
+    if len(rows)>MAX_TESTS: raise ValueError("segmentation test count exceeds limit")
+    cancel=cancel_event or threading.Event(); out=[]
+    for row in rows:
+        if cancel.is_set(): raise InterruptedError("validation cancelled")
+        source=_host(row.get("source")); destination=_host(row.get("destination")); port=row.get("port")
+        if isinstance(port,bool) or not isinstance(port,int) or not 1<=port<=65535: raise ValueError("segmentation path port must be 1-65535")
+        expected=row.get("expected","blocked")
+        if expected not in {"allowed","blocked"}: raise ValueError("segmentation expected must be allowed or blocked")
+        # Both endpoints must be explicitly in the authorization record.
+        authorization.check(source); addresses=authorization.check(destination)
+        observed="blocked"
+        started=time.monotonic()
+        for address in addresses:
+            if cancel.is_set(): raise InterruptedError("validation cancelled")
+            try:
+                with socket.create_connection((address,port),timeout=min(float(timeout),MAX_TIMEOUT)):
+                    observed="allowed"; break
+            except OSError: continue
+        violation=observed!=expected
+        out.append(SegmentationResult(source,destination,port,expected,observed,violation,{"method":"tcp_connect","destination_addresses":list(addresses),"duration_ms":round((time.monotonic()-started)*1000,2),"interpretation":"A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."}))
+    return tuple(out)
+
+def evaluate_firewall_expectations(paths: Iterable[Mapping[str,Any]], segmentation: Iterable[SegmentationResult]) -> tuple[Mapping[str,Any],...]:
+    results=tuple(segmentation); out=[]
+    for path,result in zip(paths,results):
+        policy=path.get("policy","allow" if path.get("expected")=="allowed" else "deny")
+        if policy not in {"allow","deny"}: raise ValueError("firewall policy must be allow or deny")
+        out.append({"source":result.source,"destination":result.destination,"port":result.port,"configured_policy":policy,"observed_connectivity":result.observed,"finding":"ineffective_restriction" if policy=="deny" and result.observed=="allowed" else "unexpected_block" if policy=="allow" and result.observed=="blocked" else "consistent_or_unconfirmed","confirmed":result.observed=="allowed" if policy=="deny" else False,"evidence":dict(result.evidence)})
+    return tuple(out)
+
+def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intelligence: Iterable[Mapping[str,Any]], *, asset_criticality: Optional[Mapping[str,float]]=None) -> tuple[Mapping[str,Any],...]:
+    feed=tuple(intelligence)
+    if len(feed)>10000: raise ValueError("vulnerability intelligence feed exceeds 10000 records")
+    criticality=asset_criticality or {}; out=[]
+    for service in services:
+        if service.state!="open": continue
+        for item in feed:
+            product=str(item.get("product","")).casefold(); version=str(item.get("version","")).strip()
+            if not product or not version or product not in service.fingerprint.casefold(): continue
+            # Exact version text is required; port-only matches are never vulnerabilities.
+            if version not in service.banner and version not in service.fingerprint: continue
+            severity=str(item.get("severity","unknown")).lower()
+            if severity not in {"critical","high","medium","low","unknown"}: severity="unknown"
+            score=criticality.get(service.target,0.5)
+            if isinstance(score,bool) or not isinstance(score,(int,float)) or not 0<=score<=1: score=0.5
+            out.append({"target":service.target,"address":service.address,"port":service.port,"product":product,"detected_version":version,"cve":str(item.get("cve","unreferenced")),"severity":severity,"asset_criticality":float(score),"confidence":"suspected","reachable":True,"evidence":{"service_fingerprint":service.fingerprint,"banner":service.banner[:512],"source":str(item.get("source","user-supplied intelligence"))[:200]},"limitations":"Exact banner/version string correlation is a lead, not proof of vulnerable build, patch state, or exploitability."})
+    return tuple(sorted(out,key=lambda x:({"critical":0,"high":1,"medium":2,"low":3,"unknown":4}[x["severity"]],-x["asset_criticality"],x["target"],x["port"])))
+
+def build_validation_report(authorization: AuthorizationScope, services: Iterable[ProbeResult], *, segmentation_paths=(), vulnerability_intelligence=(), asset_criticality=None, started_at=None) -> ValidationReport:
+    start=started_at or datetime.now(timezone.utc).isoformat()
+    seg=tuple(segmentation_paths)
+    firewall=evaluate_firewall_expectations((x[0] for x in seg), (x[1] for x in seg)) if seg else ()
+    audit=({"event":"authorization_validated","authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"expires_at":authorization.expires_at.isoformat(),"scope_targets":list(authorization.targets),"scope_networks":list(authorization.networks)},{"event":"validation_completed","service_probes":len(tuple(services)),"segmentation_tests":len(seg)})
+    service_rows=tuple(services)
+    return ValidationReport("spectrascan-active-validation/1.0",start,datetime.now(timezone.utc).isoformat(),{"authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"purpose":authorization.purpose,"expires_at":authorization.expires_at.isoformat()},service_rows,tuple(x[1] for x in seg),tuple(firewall),correlate_vulnerability_intelligence(service_rows,vulnerability_intelligence,asset_criticality=asset_criticality),audit)
+
+def export_validation_report(report: ValidationReport, destination: str | Path, *, format: str="html", overwrite: bool=False) -> Path:
+    target=Path(destination)
+    if format not in {"html","json"}: raise ValueError("format must be html or json")
+    if target.is_symlink(): raise ValueError("report destination must not be a symlink")
+    if target.exists() and not overwrite: raise FileExistsError(str(target))
+    target.parent.mkdir(parents=True,exist_ok=True)
+    data=report.to_html() if format=="html" else report.to_json()
+    mode="w" if overwrite else "x"
+    with target.open(mode,encoding="utf-8",newline="\n") as stream: stream.write(data)
+    return target
+
+_HTML="""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpectraScan Active Validation</title><style>body{font:15px/1.5 system-ui;background:#0d1520;color:#e7edf5;margin:2rem}main{max-width:1200px;margin:auto}section{background:#172536;border:1px solid #30445b;border-radius:10px;padding:1rem;margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:.6rem 1rem;background:#31516d;color:white;border:0;border-radius:6px;cursor:pointer}.metric{display:inline-block;margin:.4rem;padding:.7rem 1rem;background:#20354a;border-radius:8px}</style><main><h1>SpectraScan · Active Validation</h1><p>Authorized, bounded TCP/TLS validation. No exploitation or configuration changes.</p><div id="metrics"></div><section><h2>Service reachability &amp; fingerprints</h2><pre id="services"></pre></section><section><h2>Segmentation</h2><pre id="segmentation"></pre></section><section><h2>Firewall expectations</h2><pre id="firewall"></pre></section><section><h2>Vulnerability exposure leads</h2><pre id="vulnerabilities"></pre></section><section><h2>Authorization audit</h2><pre id="audit"></pre></section><button id="export">Export JSON</button></main><script type="application/json" id="data">__DATA__</script><script>const d=JSON.parse(document.getElementById('data').textContent),e=id=>document.getElementById(id);e('metrics').innerHTML=[['TCP probes',d.services.length],['Open',d.services.filter(x=>x.state==='open').length],['Segmentation violations',d.segmentation.filter(x=>x.violation).length],['Vulnerability leads',d.vulnerabilities.length]].map(x=>'<span class="metric">'+x[0]+': <b>'+x[1]+'</b></span>').join('');for(const id of ['services','segmentation','firewall','vulnerabilities','audit'])e(id).textContent=JSON.stringify(d[id],null,2);e('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='spectrascan-active-validation.json';a.click();URL.revokeObjectURL(u)};</script></main></html>"""
+
+__all__=["AuthorizationScope","ProbeResult","SegmentationResult","ValidationReport","validate_services","test_segmentation_paths","evaluate_firewall_expectations","correlate_vulnerability_intelligence","build_validation_report","export_validation_report"]
