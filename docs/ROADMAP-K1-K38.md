@@ -88,7 +88,7 @@ K11 security hardening is implemented on `feat/network-intelligence-3.0.0`:
 - Hardened OUI CSV handling with byte/record caps and exact six-hex-digit prefix parsing; arbitrary text is no longer stripped into a plausible OUI.
 - Bounded protocol banner/header parsing and tightened SSH/HTTP/SMTP/FTP/POP3/IMAP response recognition. Invalid protocol strings are not promoted to confirmed services.
 - Added direct probe argument validation, validated ARP interface names, synchronized bounded subprocess output and cancellation re-checks in the token bucket.
-- Kept the Go module free of third-party dependencies and added CI checks for module integrity and the resolved module graph. Linux CI runs the race detector.
+- Kept the Go module free of third-party dependencies and added CI checks for module integrity and the resolved module graph. Linux CI runs the race detector. The Go config surface contains operational controls only, with no credential fields; K11 documents that no Go-native secret store or global log-redaction layer exists.
 
 **K11 phase gate passed:** Go Engine workflow [`52808622890`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52808622890) passed on Ubuntu and Windows. Ubuntu unit tests, `go vet`, diagnostic benchmarks, command/config checks and `go test -race ./...` passed. Windows unit tests, `go vet`, command and configuration checks passed. The Go macOS job was cancelled and is non-blocking under this roadmap's platform policy. The Controlled Discovery/Go-Python Bridge workflow [`52808623007`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52808623007) passed all four Python 3.10/3.12 Ubuntu/Windows jobs, confirming that K11 did not break the existing bridge.
 

@@ -99,6 +99,6 @@ The real process integration test runs only when `SPECTRASCAN_GO_ENGINE` points 
 
 ## Go security — K11
 
-K11 hardens file and JSON input handling, OUI parsing, network protocol banners/headers, direct probe arguments and subprocess output concurrency. A shared bounded reader rejects symlink/non-regular inputs; JSON pre-validation rejects duplicate keys and malformed/trailing input. The Go Engine CI also verifies module integrity and runs the Linux race detector.
+K11 hardens file and JSON input handling, OUI parsing, network protocol banners/headers, direct probe arguments and subprocess output concurrency. The current Go configuration exposes operational limits only and carries no credential fields; the Go module has no native secret store. A shared bounded reader rejects symlink/non-regular inputs; JSON pre-validation rejects duplicate keys and malformed/trailing input. The Go Engine CI also verifies module integrity and runs the Linux race detector.
 
 See [`docs/go-security-k11.md`](../../docs/go-security-k11.md) for control details, regression coverage and residual limitations. Authorization records remain operator-supplied JSON rather than cryptographically signed approvals; the Go engine remains subject to the explicit 4,096-target and eight-TCP-port ceilings.

@@ -30,6 +30,12 @@ The report schema remains `spectrascan-discovery/1.0`. The Go engine remains an 
 - The token-bucket wait path re-checks cancellation after consuming a token so an already-cancelled scan does not start another probe when both select cases are ready.
 - Existing target, worker, queue, rate, burst, timeout and port ceilings remain unchanged.
 
+### Credential and secret posture
+
+The Go engine's current environment-backed configuration contains operational limits, shutdown timeout and log level only; it has no password, API-key, session-token or credential fields. The `--check-config` command serializes only that configuration struct. Authorization records are approval/audit metadata, not a credential transport, and file-read/decode errors do not print raw input contents.
+
+There is no Go-native secret store or global structured-log redaction layer. Do not place credentials in authorization ticket/purpose metadata or attach secrets to arbitrary log attributes. Any future credential-bearing integration must use the host application's established secret provider and must define explicit redaction before it is introduced.
+
 ### Dependency posture
 
 The Go module currently declares no third-party module dependencies. CI now verifies module integrity with `go mod verify`, prints the resolved module graph with `go list -m all`, and runs unit tests, `go vet`, and the Linux race detector. This is an inventory/verification gate, not a claim that vulnerability scanning of the Go toolchain or host OS has been performed.
