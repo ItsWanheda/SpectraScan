@@ -894,3 +894,73 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.close()
             finally:
                 browser.close()
+
+    def test_k28_digital_twin_tracks_state_changes_and_evidence_provenance(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#digitalTwinToggle").click()
+                self.assertEqual(page.evaluate("location.hash"), "#digital-twin")
+                self.assertTrue(page.locator("#digitalTwinPane").is_visible())
+                summary = page.evaluate("window.SpectraScanWorkbench.getTemporalTwinSummary()")
+                self.assertEqual(summary["snapshot_count"], 2)
+                self.assertEqual(summary["entity_track_count"], 3)
+                self.assertEqual(summary["relationship_track_count"], 2)
+                self.assertIn("First observed", page.locator("#digitalTwinPane").inner_text())
+                self.assertIn("Timeline host", page.locator("#digitalTwinPane").inner_text().lower())
+                page.locator(".digital-twin-record").filter(has_text="timeline-host").click()
+                detail = page.locator("#digitalTwinSelection").inner_text()
+                self.assertIn("baseline observation", detail)
+                self.assertIn("later observation", detail)
+                self.assertIn("2026-12-29T10:00:00Z", detail)
+                self.assertIn("2026-12-29T10:05:00Z", detail)
+                page.locator("#digitalTwinSnapshotSelect").select_option("0")
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                 "k27-baseline")
+                self.assertTrue(page.locator("#digitalTwinPane").is_visible())
+                self.assertIn("Not yet observed", page.locator("#digitalTwinPane").inner_text())
+                self.assertIn("Timestamp not supplied", page.locator("#digitalTwinSelection").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k28_digital_twin_is_responsive_and_bookmarkable(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768, 1440):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    if width <= 820:
+                        page.locator("#dashboardToggle").click()
+                        page.locator("#dashboardPane .dashboard-actions button").filter(
+                            has_text="Digital twin").click()
+                    else:
+                        page.locator("#digitalTwinToggle").click()
+                    self.assertEqual(page.evaluate("location.hash"), "#digital-twin")
+                    self.assertTrue(page.locator("#digitalTwinPane").is_visible())
+                    dimensions = page.locator("#digitalTwinPane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertGreater(dimensions["width"], 0)
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    page.locator("#digitalTwinTimeSlider").fill("0")
+                    page.locator("#digitalTwinTimeSlider").dispatch_event("change")
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                     "k27-baseline")
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
+
