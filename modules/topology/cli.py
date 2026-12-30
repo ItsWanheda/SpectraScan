@@ -309,7 +309,7 @@ def _discover(args):
             raise FileExistsError(f"refusing to overwrite existing output: {destination}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_name(destination.name + ".tmp")
-        temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\\n",encoding="utf-8")
+        temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
         temporary.replace(destination)
         print(f"Topology snapshot written: {destination}")
         if args.workbench:
@@ -355,7 +355,7 @@ def _capture(args):
         temporary.write_text(json.dumps({"schema":"spectrascan-traffic-flows/1.0",
                                          "interface":args.interface,"scope":args.scope,
                                          "flows":flows},ensure_ascii=False,indent=2,
-                                        allow_nan=False)+"\\n",encoding="utf-8")
+                                        allow_nan=False)+"\n",encoding="utf-8")
         temporary.replace(destination)
         print(f"Traffic metadata report written: {destination}")
         print(f"Flows: {len(flows)} | packets: {sum(item['packets'] for item in flows)} | bytes: {sum(item['bytes'] for item in flows)}")
