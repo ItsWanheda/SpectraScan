@@ -76,7 +76,7 @@ result, intelligence = asyncio.run(run_authorized_discovery())
 
 `GoEngineConfig` is intentionally aligned to the current Go CLI contract: at most eight TCP reachability ports, 4,096 targets, 256 workers, a rate of at most 1,000 probe starts per second, and a burst of at most 100. A broader Python scan profile does not silently bypass these Go engine bounds.
 
-`GoEngineResult.discovery` is a Python `DiscoveryResult`. `GoEngineResult.services` contains confirmed service observations converted into the existing Python `ServiceObservation` model. `GoEngineResult.analyze()` calls `modules.topology.intelligence.analyze_network`; it does not introduce a Go-owned graph model. The caller can pass the resulting `IntelligenceReport` to the application's existing persistence, history and reporting layers.
+`GoEngineResult.discovery` is a Python `DiscoveryResult`. `GoEngineResult.services` contains confirmed service observations converted into the existing Python `ServiceObservation` model. `GoEngineResult.analyze()` calls `modules.topology.intelligence.analyze_network`; it does not introduce a Go-owned graph model. The caller can pass the resulting `IntelligenceReport` to the application's existing persistence, history and reporting layers. The discovery CLI also accepts `--history-dir` to archive the canonical Python graph with the existing immutable `SnapshotStore`.
 
 ## Authorization and DNS pinning
 
@@ -140,7 +140,7 @@ The bridge schema is a wrapper over existing Python domain models; it does not c
 - The current Go discovery path uses TCP connect plus configured ICMP/ARP/neighbor-cache/PTR enrichment. It does not yet implement full UDP scan-state semantics or raw SYN scanning.
 - Hostname resolution is performed and pinned by Python for the bridge; the Go authorization-file format itself remains IP/CIDR-only.
 - Go currently produces a completed/partial report, not a live per-probe stream.
-- Go does not write to Python persistence, history, suppression, reporting or workbench stores.
+- The Go process never writes Python persistence, history, suppression, reporting or workbench stores directly. When requested with `--history-dir`, the Python CLI archives the canonical graph through the existing `SnapshotStore`; other application persistence remains owned by Python callers.
 - The bridge does not claim Nmap parity, global Internet reachability, authoritative OS/device identification or confirmed CVE applicability.
 
 These limitations are explicit integration boundaries and do not change existing Python capabilities or behavior.
