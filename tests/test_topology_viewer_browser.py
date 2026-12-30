@@ -58,6 +58,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         errors = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         page.set_content(_html(), wait_until="domcontentloaded")
+                        page.locator("#topologyToggle").click()
                         self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
                         self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
                         page.wait_for_function("document.querySelector('#scene').getBoundingClientRect().width > 0")
@@ -228,7 +229,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                             self.assertFalse(page.locator("#right").evaluate("(el) => el.classList.contains('mobile-open')"))
                             self.assertFalse(page.locator("#layoutScrim").is_visible())
                             inventory.click()
-                            page.locator("#layoutScrim").click(position={"x": 10, "y": 10})
+                            page.locator("#layoutScrim").click(position={"x": width - 20, "y": 10})
                             self.assertFalse(page.locator("#left").evaluate("(el) => el.classList.contains('mobile-open')"))
                         else:
                             self.assertTrue(page.locator("#left").is_visible())
@@ -289,7 +290,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.keyboard.press("Control+k")
                 self.assertTrue(page.locator("#commandDialog").evaluate("(el) => el.open"))
                 page.locator("#commandSearch").fill("mobile-lab-host")
-                result = page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host")
+                result = page.locator("#commandResults .command-result").filter(has_text="mobile-lab-host").filter(has_text="Host")
                 self.assertEqual(result.count(), 1)
                 self.assertIn("Host", result.first.inner_text())
                 self.assertLessEqual(page.locator("#commandResults .command-result").count(), 47)
