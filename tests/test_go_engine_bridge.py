@@ -33,8 +33,8 @@ def authorization(*, networks=None, targets=None):
         "ticket": "TEST-K10-01",
         "purpose": "Loopback-only bridge integration fixture",
         "expires_at": "2035-01-01T00:00:00Z",
-        "networks": list(networks or ["192.0.2.1/32"]),
-        "targets": list(targets or []),
+        "networks": list(["192.0.2.1/32"] if networks is None else networks),
+        "targets": list([] if targets is None else targets),
     }
 
 
