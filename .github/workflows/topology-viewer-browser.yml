@@ -25,9 +25,9 @@ jobs:
         run: |
           python -m pip install --upgrade uv
           uv sync --locked
-      - name: Install Chromium browser
+      - name: Install Playwright into the project environment
         run: |
-          python -m pip install playwright
-          python -m playwright install --with-deps chromium
+          uv pip install --python .venv/bin/python playwright
+          uv run --no-sync python -m playwright install --with-deps chromium
       - name: Validate responsive workbench interactions
         run: uv run --no-sync pytest -q tests/test_topology_viewer_browser.py
