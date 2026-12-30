@@ -40,6 +40,9 @@ def _payload(value: Any) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("security_intelligence must be a report or mapping")
     result = dict(value)
+    schema = result.get("schema")
+    if schema is not None and schema != "spectrascan-security-intelligence/1.0":
+        raise ValueError("security_intelligence schema is not supported")
     if len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 16 * 1024 * 1024:
         raise ValueError("security intelligence input exceeds 16 MiB")
     return result
@@ -253,7 +256,7 @@ def build_security_relationship_graph(
         if not isinstance(source, str) or not isinstance(target, str) or source not in nodes or target not in nodes:
             unresolved["relationships"] += 1
             continue
-        rel = str(row.get("relationship") or "security_relationship")[:80]
+        rel = str(row.get("relationship") or "security_relationship").strip()[:80] or "security_relationship"
         evidence = _evidence(row.get("evidence"), fallback_source="security intelligence report",
                              fallback_method="explicit relationship endpoint references",
                              fallback_details={"source": source, "target": target, "relationship": rel})
@@ -274,6 +277,10 @@ def build_security_relationship_graph(
                 fallback_method="explicit identity reference attribute",
                 fallback_details={"asset_id": asset.id, "attribute": field, "identity_reference": value.strip(), "snapshot_id": graph.snapshot_id},
             )
+            evidence.append(ObservationEvidence(
+                "topology snapshot", "explicit identity reference attribute", None,
+                {"asset_id": asset.id, "attribute": field, "identity_reference": value.strip(), "snapshot_id": graph.snapshot_id}
+            ).to_dict())
             classification = asset.classification if asset.classification in {"observed", "inferred"} else "inferred"
             add_node(_new_node(identity_id, "identity", str(asset.attributes.get(field.replace("_id", "_name")) or value.strip()),
                                classification=classification, confidence=asset.confidence,
@@ -315,9 +322,13 @@ def build_security_relationship_graph(
             continue
         for asset_id in asset_ids[:MAX_SECURITY_GRAPH_ITEMS]:
             if isinstance(asset_id, str) and asset_id in nodes and nodes[asset_id]["record_type"] in {"asset", "service"}:
+                link_evidence = evidence + [ObservationEvidence(
+                    "identity record", "explicit asset_ids identity correlation", None,
+                    {"identity_record_id": external_id.strip(), "asset_id": asset_id}
+                ).to_dict()]
                 add_edge(asset_id, identifier, "associated_with_identity",
                          classification=_classification(row.get("classification"), len(row.get("evidence", [])) if isinstance(row.get("evidence"), list) else 0),
-                         confidence=row.get("confidence"), evidence=evidence,
+                         confidence=row.get("confidence"), evidence=link_evidence,
                          attributes={"origin": "explicit_identity_asset_ids"})
             else:
                 unresolved["identity_references"] += 1
@@ -347,8 +358,12 @@ def build_security_relationship_graph(
         classification = _classification(row.get("classification"), len(row.get("evidence", [])) if isinstance(row.get("evidence"), list) else 0)
         for ref in refs[:MAX_SECURITY_GRAPH_ITEMS]:
             if isinstance(ref, str) and ref in nodes and nodes[ref]["record_type"] in {"asset", "service"}:
+                link_evidence = evidence + [ObservationEvidence(
+                    "security intelligence report", f"explicit {reference_key} relationship", None,
+                    {"source_record_id": row.get("id"), "target_asset_id": ref, "reference_field": reference_key}
+                ).to_dict()]
                 add_edge(ref, record_id, relationship, classification=classification,
-                         confidence=row.get("confidence"), evidence=evidence,
+                         confidence=row.get("confidence"), evidence=link_evidence,
                          attributes={"origin": "explicit_record_reference", "reference_field": reference_key})
             else:
                 unresolved[reference_key] += 1
@@ -378,7 +393,6 @@ def build_security_relationship_graph(
             attach_explicit_refs(identifier, row.get("entities", []), "has_threat_finding", row, "entities")
 
     indicator_matches = _rows(threat, "indicator_matches")
-    indicator_nodes: dict[str, str] = {}
     for row in indicator_matches:
         indicator = row.get("indicator")
         entity_id = row.get("entity_id")
@@ -401,7 +415,6 @@ def build_security_relationship_graph(
                                attributes={"indicator_type": kind, "value": value, "source": indicator.get("source"),
                                            "freshness": row.get("freshness"), "match_type": row.get("match_type")},
                                evidence=evidence, source_record_id=f"{kind}:{value}"))
-        indicator_nodes[indicator_id] = indicator_id
         if isinstance(entity_id, str) and entity_id in nodes and nodes[entity_id]["record_type"] in {"asset", "service"}:
             freshness = str(row.get("freshness") or "unknown")
             status = row.get("classification")
