@@ -3,7 +3,7 @@ import socket
 import unittest
 
 from modules.topology.discovery import DiscoveryObservation, DiscoveryResult, GatewayRoute
-from modules.topology.intelligence import ServiceObservation, analyze_network
+from modules.topology.intelligence import ServiceDependencyObservation, ServiceObservation, analyze_network
 from modules.topology.models import ObservationEvidence
 
 
@@ -68,6 +68,27 @@ class NetworkIntelligenceTests(unittest.TestCase):
                                  services=(ServiceObservation("2001:db8::5", 443),))
         self.assertTrue(any(node.kind == "host" for node in report.graph.nodes))
         self.assertTrue(any(edge.relationship == "provides_service" for edge in report.graph.edges))
+
+    def test_service_dependency_is_an_explicit_graph_relationship(self):
+        services = (
+            ServiceObservation("192.0.2.40", 443),
+            ServiceObservation("192.0.2.41", 5432),
+        )
+        dependency = ServiceDependencyObservation(
+            "192.0.2.40", 443, "192.0.2.41", 5432,
+            confidence=0.73, classification="inferred",
+            evidence=(self.evidence("dependency-fixture"),),
+        )
+        report = analyze_network(DiscoveryResult(), snapshot_id="dependency",
+                                 services=services, dependencies=(dependency,))
+        edge = next(edge for edge in report.graph.edges if edge.relationship == "depends_on_service")
+        self.assertEqual(edge.classification, "inferred")
+        self.assertEqual(edge.confidence, 0.73)
+
+    def test_dependency_requires_known_service_endpoints(self):
+        dependency = ServiceDependencyObservation("192.0.2.1", 443, "192.0.2.2", 5432)
+        with self.assertRaises(ValueError):
+            analyze_network(DiscoveryResult(), snapshot_id="missing-dependency", dependencies=(dependency,))
 
     def test_overlapping_subnets_are_reported_with_evidence(self):
         result = DiscoveryResult(networks=("192.0.2.0/24", "192.0.2.128/25", "2001:db8::/64"))
