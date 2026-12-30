@@ -82,11 +82,13 @@ Do not expose an agent listener to untrusted networks.
 ## Current integration boundary
 
 These APIs are independently testable engine primitives. The `topology discover` CLI now exposes `--profile quiet|balanced|fast`
-and a global `--rate` override. The selected profile supplies default ports,
-connection timeout, concurrency ceiling, rate and total deadline; explicit
-CLI values override those defaults. The adaptive/checkpoint runner remains a
-separate provider-driven API and is not yet the execution backend for this
-legacy discovery command. The agent authentication layer is not a deployed
+and global `--rate`, `--concurrency` and `--min-concurrency` overrides. The
+selected profile supplies default ports, connection timeout, adaptive
+concurrency bounds, rate and total deadline; explicit CLI values override
+those defaults. Host discovery now executes bounded batches and adjusts
+concurrency from observed per-host latency. The checkpoint/resume runner
+remains a separate provider-driven API and is not yet the execution backend
+for this discovery command. The agent authentication layer is not a deployed
 remote transport. Likewise, OS fingerprint hints do not silently claim that
 an unprobed service or operating system has been confirmed.
 
