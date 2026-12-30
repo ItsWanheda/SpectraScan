@@ -1,0 +1,443 @@
+"""Evidence-backed, bounded local network discovery primitives.
+
+The discovery layer is deliberately provider-driven: operating-system facts are
+collected when available, while parsers and normalization remain deterministic
+and independently testable. It never silently expands a user-supplied scope.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import math
+import platform
+import re
+import socket
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+
+from .models import (
+    NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id,
+)
+
+MAX_DISCOVERY_TARGETS = 4096
+MAX_ADDRESSES_PER_INTERFACE = 128
+_DEVICE_RULES = (
+    ("router", re.compile(r"\b(router|gateway|firewall|switch)\b", re.I)),
+    ("server", re.compile(r"\b(server|domain controller|hypervisor)\b", re.I)),
+    ("printer", re.compile(r"\b(printer|print server)\b", re.I)),
+    ("workstation", re.compile(r"\b(workstation|desktop|laptop|pc)\b", re.I)),
+    ("mobile", re.compile(r"\b(iphone|ipad|android|mobile)\b", re.I)),
+    ("iot", re.compile(r"\b(camera|sensor|iot|smart[- ]?(tv|device))\b", re.I)),
+)
+
+
+def _text(value: Any, field_name: str, limit: int = 256) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty string")
+    value = value.strip()
+    if len(value) > limit or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError(f"{field_name} is invalid")
+    return value
+
+
+def _ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    try:
+        return ipaddress.ip_address(value.split("%", 1)[0])
+    except ValueError as exc:
+        raise ValueError(f"invalid IP address: {value}") from exc
+
+
+@dataclass(frozen=True)
+class InterfaceAddress:
+    address: str
+    prefix_length: int
+    family: int
+    scope: str = "global"
+
+    def __post_init__(self) -> None:
+        parsed = _ip(self.address)
+        maximum = 32 if parsed.version == 4 else 128
+        if isinstance(self.prefix_length, bool) or not isinstance(self.prefix_length, int):
+            raise ValueError("prefix_length must be an integer")
+        if not 0 <= self.prefix_length <= maximum:
+            raise ValueError("prefix_length is outside the address family range")
+        expected = socket.AF_INET if parsed.version == 4 else socket.AF_INET6
+        if self.family != expected:
+            raise ValueError("address family does not match address")
+        if self.scope not in {"global", "private", "link_local", "loopback", "unspecified", "multicast"}:
+            raise ValueError("unsupported address scope")
+
+    @property
+    def network(self) -> str:
+        return str(ipaddress.ip_interface(f"{self.address}/{self.prefix_length}").network)
+
+
+@dataclass(frozen=True)
+class NetworkInterface:
+    name: str
+    index: Optional[int] = None
+    mac_address: Optional[str] = None
+    is_up: Optional[bool] = None
+    mtu: Optional[int] = None
+    addresses: tuple[InterfaceAddress, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "name", _text(self.name, "interface name", 128))
+        if self.index is not None and (isinstance(self.index, bool) or not isinstance(self.index, int) or self.index < 0):
+            raise ValueError("interface index must be a non-negative integer")
+        if self.mac_address is not None and not re.fullmatch(r"(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}", self.mac_address):
+            raise ValueError("invalid MAC address")
+        if self.is_up is not None and not isinstance(self.is_up, bool):
+            raise ValueError("is_up must be boolean or None")
+        if self.mtu is not None and (isinstance(self.mtu, bool) or not isinstance(self.mtu, int) or not 576 <= self.mtu <= 1_000_000):
+            raise ValueError("invalid MTU")
+        if len(self.addresses) > MAX_ADDRESSES_PER_INTERFACE:
+            raise ValueError("too many addresses on interface")
+        if any(not isinstance(item, InterfaceAddress) for item in self.addresses):
+            raise ValueError("addresses must contain InterfaceAddress values")
+
+
+@dataclass(frozen=True)
+class GatewayRoute:
+    gateway: str
+    family: int
+    interface: Optional[str] = None
+    destination: str = "default"
+    metric: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        parsed = _ip(self.gateway)
+        if self.family != (socket.AF_INET if parsed.version == 4 else socket.AF_INET6):
+            raise ValueError("gateway family mismatch")
+        if self.metric is not None and (isinstance(self.metric, bool) or not isinstance(self.metric, int) or self.metric < 0):
+            raise ValueError("route metric must be a non-negative integer")
+        if self.interface is not None:
+            _text(self.interface, "route interface", 128)
+
+
+@dataclass(frozen=True)
+class DiscoveryObservation:
+    address: str
+    status: str
+    method: str
+    confidence: float
+    hostname: Optional[str] = None
+    evidence: tuple[ObservationEvidence, ...] = ()
+
+    def __post_init__(self) -> None:
+        _ip(self.address)
+        if self.status not in {"responsive", "unresponsive", "unresolved", "unknown"}:
+            raise ValueError("unsupported discovery status")
+        _text(self.method, "discovery method", 120)
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)):
+            raise ValueError("confidence must be numeric")
+        if not math.isfinite(float(self.confidence)) or not 0 <= self.confidence <= 1:
+            raise ValueError("confidence must be finite and between 0 and 1")
+        if self.hostname is not None:
+            _text(self.hostname, "hostname", 253)
+        if any(not isinstance(item, ObservationEvidence) for item in self.evidence):
+            raise ValueError("evidence must contain ObservationEvidence values")
+
+
+@dataclass(frozen=True)
+class DiscoveryResult:
+    interfaces: tuple[NetworkInterface, ...] = ()
+    gateways: tuple[GatewayRoute, ...] = ()
+    networks: tuple[str, ...] = ()
+    observations: tuple[DiscoveryObservation, ...] = ()
+    errors: tuple[str, ...] = ()
+    started_at: float = 0.0
+    completed_at: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "interfaces": [
+                {"name": item.name, "index": item.index, "mac_address": item.mac_address,
+                 "is_up": item.is_up, "mtu": item.mtu,
+                 "addresses": [{"address": a.address, "prefix_length": a.prefix_length,
+                                "family": a.family, "scope": a.scope, "network": a.network}
+                               for a in item.addresses]}
+                for item in self.interfaces
+            ],
+            "gateways": [{"gateway": g.gateway, "family": g.family, "interface": g.interface,
+                          "destination": g.destination, "metric": g.metric} for g in self.gateways],
+            "networks": list(self.networks),
+            "observations": [{"address": o.address, "status": o.status, "method": o.method,
+                              "confidence": o.confidence, "hostname": o.hostname,
+                              "evidence": [e.to_dict() for e in o.evidence]} for o in self.observations],
+            "errors": list(self.errors), "started_at": self.started_at, "completed_at": self.completed_at,
+        }
+
+
+def classify_device(*, hostname: Optional[str] = None, vendor: Optional[str] = None,
+                    open_ports: Iterable[int] = ()) -> tuple[str, float, str]:
+    """Conservative explainable classification; unknown is preferred to guessing."""
+    text = " ".join(x for x in (hostname, vendor) if isinstance(x, str))
+    for label, pattern in _DEVICE_RULES:
+        if pattern.search(text):
+            return label, 0.82 if hostname else 0.68, "hostname_or_vendor_rule"
+    ports = set(open_ports)
+    if 22 in ports and ({80, 443, 8080} & ports):
+        return "server", 0.58, "service_port_heuristic"
+    if 9100 in ports or 631 in ports:
+        return "printer", 0.76, "printing_service_ports"
+    if 554 in ports and ({80, 443, 8000} & ports):
+        return "iot", 0.62, "camera_service_port_heuristic"
+    return "unknown", 0.0, "insufficient_evidence"
+
+
+def parse_linux_ipv4_routes(text: str) -> tuple[GatewayRoute, ...]:
+    """Parse /proc/net/route without assuming host byte order."""
+    routes: list[GatewayRoute] = []
+    lines = text.splitlines()
+    for line in lines[1:]:
+        fields = line.split()
+        if len(fields) < 8:
+            continue
+        iface, destination, gateway, flags, _ref, _use, metric, _mask = fields[:8]
+        try:
+            if int(flags, 16) & 0x1 == 0 or int(destination, 16) != 0:
+                continue
+            raw = bytes.fromhex(gateway)
+            if len(raw) != 4:
+                continue
+            address = str(ipaddress.IPv4Address(raw[::-1]))
+            if address == "0.0.0.0":
+                continue
+            routes.append(GatewayRoute(address, socket.AF_INET, iface, metric=int(metric)))
+        except (ValueError, OverflowError):
+            continue
+    return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
+
+
+def parse_linux_ipv6_routes(text: str) -> tuple[GatewayRoute, ...]:
+    """Parse /proc/net/ipv6_route default routes (prefix length 00)."""
+    routes: list[GatewayRoute] = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 10:
+            continue
+        destination, prefix, source, _source_prefix, next_hop, metric, refcnt, use, flags, iface = fields[:10]
+        try:
+            if prefix.lower() != "00" or int(flags, 16) & 0x1 == 0:
+                continue
+            gateway = str(ipaddress.IPv6Address(bytes.fromhex(next_hop)))
+            if gateway == "::":
+                continue
+            routes.append(GatewayRoute(gateway, socket.AF_INET6, iface, metric=int(metric, 16)))
+        except (ValueError, OverflowError):
+            continue
+    return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
+
+
+def derive_networks(interfaces: Iterable[NetworkInterface], *, include_link_local: bool = False) -> tuple[str, ...]:
+    networks: set[str] = set()
+    for interface in interfaces:
+        for address in interface.addresses:
+            parsed = _ip(address.address)
+            if parsed.is_unspecified or parsed.is_loopback or parsed.is_multicast:
+                continue
+            if parsed.is_link_local and not include_link_local:
+                continue
+            networks.add(address.network)
+    return tuple(sorted(networks, key=lambda value: (ipaddress.ip_network(value).version,
+                                                      int(ipaddress.ip_network(value).network_address),
+                                                      ipaddress.ip_network(value).prefixlen)))
+
+
+def normalize_scope(targets: Iterable[str], *, max_targets: int = MAX_DISCOVERY_TARGETS) -> tuple[str, ...]:
+    """Validate and bound explicit CIDR/IP scope; never widen the requested scope."""
+    if isinstance(max_targets, bool) or not isinstance(max_targets, int) or not 1 <= max_targets <= 65536:
+        raise ValueError("max_targets must be between 1 and 65536")
+    normalized: set[str] = set()
+    count = 0
+    for raw in targets:
+        value = _text(raw, "target", 128)
+        try:
+            network = ipaddress.ip_network(value, strict=False)
+        except ValueError as exc:
+            raise ValueError(f"invalid discovery target: {value}") from exc
+        count += network.num_addresses
+        if count > max_targets:
+            raise ValueError(f"discovery scope exceeds the {max_targets}-address safety limit")
+        normalized.add(str(network))
+    if not normalized:
+        raise ValueError("at least one explicit discovery target is required")
+    return tuple(sorted(normalized, key=lambda value: (ipaddress.ip_network(value).version,
+                                                        int(ipaddress.ip_network(value).network_address),
+                                                        ipaddress.ip_network(value).prefixlen)))
+
+
+def resolve_host_addresses(hostname: str, *, resolver: Callable[..., Sequence[Any]] = socket.getaddrinfo) -> tuple[str, ...]:
+    """Resolve A and AAAA records, retaining deterministic unique results."""
+    name = _text(hostname, "hostname", 253)
+    try:
+        literal = ipaddress.ip_address(name)
+        return (str(literal),)
+    except ValueError:
+        pass
+    results = resolver(name, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    addresses = set()
+    for item in results:
+        try:
+            address = str(_ip(item[4][0]))
+            addresses.add(address)
+        except (ValueError, IndexError, TypeError):
+            continue
+    return tuple(sorted(addresses, key=lambda value: (ipaddress.ip_address(value).version,
+                                                       int(ipaddress.ip_address(value)))))
+
+
+def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any]]]] = None) -> tuple[NetworkInterface, ...]:
+    """Collect interfaces through an injected provider or optional psutil adapter."""
+    if provider is None:
+        try:
+            import psutil  # type: ignore[import-not-found]
+        except ImportError:
+            names = socket.if_nameindex()
+            return tuple(NetworkInterface(name=name, index=index) for index, name in names)
+        def provider() -> Iterable[Mapping[str, Any]]:
+            records = []
+            stats = psutil.net_if_stats()
+            for name, entries in psutil.net_if_addrs().items():
+                stat = stats.get(name)
+                addresses = []
+                mac = None
+                for entry in entries:
+                    if entry.family == socket.AF_INET:
+                        parsed = _ip(entry.address)
+                        prefix = sum(bin(int(octet)).count("1") for octet in entry.netmask.split(".")) if entry.netmask else 32
+                        addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET,
+                                                          "loopback" if parsed.is_loopback else "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"))
+                    elif entry.family == socket.AF_INET6:
+                        parsed = _ip(entry.address)
+                        prefix = int(entry.netmask.split("/", 1)[-1]) if entry.netmask and "/" in entry.netmask else 128
+                        addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET6,
+                                                          "loopback" if parsed.is_loopback else "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"))
+                    elif getattr(psutil, "AF_LINK", object()) == entry.family:
+                        mac = entry.address or None
+                records.append({"name": name, "mac_address": mac,
+                                "is_up": stat.isup if stat else None,
+                                "mtu": stat.mtu if stat and stat.mtu else None,
+                                "addresses": addresses})
+            return records
+    result = []
+    for raw in provider():
+        name = _text(str(raw.get("name", "")), "interface name", 128)
+        addresses = tuple(raw.get("addresses", ()))
+        if any(not isinstance(item, InterfaceAddress) for item in addresses):
+            raise ValueError("provider addresses must be InterfaceAddress values")
+        result.append(NetworkInterface(name=name, index=raw.get("index"),
+                                       mac_address=raw.get("mac_address"), is_up=raw.get("is_up"),
+                                       mtu=raw.get("mtu"), addresses=addresses))
+    return tuple(sorted(result, key=lambda item: (item.index is None, item.index or 0, item.name.casefold())))
+
+
+def collect_gateways(*, system: Optional[str] = None,
+                     read_text: Callable[[str], str] = lambda path: open(path, encoding="ascii").read()) -> tuple[GatewayRoute, ...]:
+    """Collect default gateways on Linux; other platforms return no guessed route."""
+    os_name = (system or platform.system()).lower()
+    if os_name != "linux":
+        return ()
+    routes: list[GatewayRoute] = []
+    for path, parser in (("/proc/net/route", parse_linux_ipv4_routes),
+                         ("/proc/net/ipv6_route", parse_linux_ipv6_routes)):
+        try:
+            routes.extend(parser(read_text(path)))
+        except (OSError, UnicodeError):
+            continue
+    unique = {(r.gateway, r.family, r.interface): r for r in routes}
+    return tuple(sorted(unique.values(), key=lambda r: (r.family, r.metric or 0, r.gateway)))
+
+
+def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph:
+    """Convert discovery facts into canonical evidence-backed topology entities."""
+    nodes: dict[str, NetworkNode] = {}
+    edges: dict[str, NetworkEdge] = {}
+    def add_node(kind: str, identity: str, label: str, evidence: ObservationEvidence,
+                 attributes: Mapping[str, Any], confidence: float = 1.0) -> str:
+        identifier = stable_entity_id(kind, identity)
+        if identifier not in nodes:
+            nodes[identifier] = NetworkNode(identifier, kind, label, "observed", confidence,
+                                            identity, (evidence,), attributes)
+        return identifier
+    for interface in result.interfaces:
+        evidence = ObservationEvidence("local operating system", "interface enumeration",
+                                       details={"interface": interface.name})
+        interface_id = add_node("interface", interface.name, interface.name, evidence,
+                                {"index": interface.index, "mac_address": interface.mac_address,
+                                 "is_up": interface.is_up, "mtu": interface.mtu})
+        for address in interface.addresses:
+            net = ipaddress.ip_interface(f"{address.address}/{address.prefix_length}").network
+            network_id = add_node("subnet", str(net), str(net), evidence,
+                                  {"ip_version": net.version, "prefix_length": net.prefixlen})
+            address_id = add_node("host", address.address, address.address, evidence,
+                                  {"ip_version": net.version, "interface": interface.name,
+                                   "prefix_length": address.prefix_length}, 1.0)
+            edge_id = stable_entity_id("connected", f"{interface_id}:{network_id}")
+            edges[edge_id] = NetworkEdge(edge_id, interface_id, network_id, "attached_to",
+                                         evidence=(evidence,))
+            edge_id = stable_entity_id("address", f"{interface_id}:{address_id}")
+            edges[edge_id] = NetworkEdge(edge_id, interface_id, address_id, "has_address",
+                                         evidence=(evidence,))
+    for gateway in result.gateways:
+        evidence = ObservationEvidence("local operating system routing table", "default route",
+                                       details={"interface": gateway.interface, "metric": gateway.metric})
+        gateway_id = add_node("gateway", gateway.gateway, gateway.gateway, evidence,
+                              {"ip_version": _ip(gateway.gateway).version, "interface": gateway.interface,
+                               "metric": gateway.metric})
+        for interface in result.interfaces:
+            if gateway.interface and interface.name == gateway.interface:
+                interface_id = stable_entity_id("interface", interface.name)
+                edge_id = stable_entity_id("route", f"{interface_id}:{gateway_id}")
+                edges[edge_id] = NetworkEdge(edge_id, interface_id, gateway_id, "default_gateway",
+                                             evidence=(evidence,))
+    for observation in result.observations:
+        if observation.status != "responsive":
+            continue
+        evidence = observation.evidence or (ObservationEvidence("active discovery", observation.method,
+                                                                 details={"status": observation.status}),)
+        classification, score, reason = classify_device(hostname=observation.hostname)
+        host_id = add_node("host", observation.address, observation.hostname or observation.address,
+                           evidence[0], {"hostname": observation.hostname, "classification": classification,
+                                         "classification_reason": reason, "discovery_method": observation.method},
+                           observation.confidence)
+        if classification != "unknown":
+            device_id = add_node("device", f"{observation.address}:{classification}",
+                                 observation.hostname or classification, evidence[0],
+                                 {"device_type": classification, "classification_confidence": score}, score)
+            edge_id = stable_entity_id("deviceof", f"{host_id}:{device_id}")
+            edges[edge_id] = NetworkEdge(edge_id, host_id, device_id, "classified_as",
+                                         classification="inferred", confidence=score)
+    return NetworkGraph(snapshot_id, tuple(nodes.values()), tuple(edges.values()),
+                        {"discovery_errors": list(result.errors), "network_count": len(result.networks),
+                         "discovery_started_at": result.started_at,
+                         "discovery_completed_at": result.completed_at})
+
+
+def discover_local(*, interface_provider: Optional[Callable[[], Iterable[Mapping[str, Any]]]] = None,
+                   gateway_reader: Callable[[str], str] = lambda path: open(path, encoding="ascii").read()) -> DiscoveryResult:
+    """Collect local interface, subnet and gateway facts without probing hosts."""
+    started = time.time()
+    errors: list[str] = []
+    try:
+        interfaces = collect_interfaces(interface_provider)
+    except (OSError, ValueError, RuntimeError) as exc:
+        interfaces = ()
+        errors.append(f"interface_enumeration: {type(exc).__name__}: {exc}")
+    try:
+        gateways = collect_gateways(read_text=gateway_reader)
+    except (OSError, ValueError, RuntimeError) as exc:
+        gateways = ()
+        errors.append(f"gateway_enumeration: {type(exc).__name__}: {exc}")
+    networks = derive_networks(interfaces)
+    return DiscoveryResult(interfaces, gateways, networks, (), tuple(errors), started, time.time())
+
+
+__all__ = [
+    "MAX_DISCOVERY_TARGETS", "InterfaceAddress", "NetworkInterface", "GatewayRoute",
+    "DiscoveryObservation", "DiscoveryResult", "classify_device", "parse_linux_ipv4_routes",
+    "parse_linux_ipv6_routes", "derive_networks", "normalize_scope", "resolve_host_addresses",
+    "collect_interfaces", "collect_gateways", "build_topology", "discover_local",
+]
