@@ -54,7 +54,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  function clearRelationshipBatches(){for(const batch of relationshipBatches.values()){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}}relationshipBatches.clear();}\n function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();}
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
-  const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,inferDeviceType:unused}=input;
+  const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,hovered,hoveredEdge,relationshipFilter,inferDeviceType:unused}=input;
   const items=[],positions=new Map(),byId=new Map(nodes.map(node=>[node.id,node])),modelCounts={},modelEvidence={explicit:0,heuristic:0,unidentified:0};let devices=0,high=0,medium=0,low=0;
   for(let i=0;i<nodes.length;i++){
    const node=nodes[i];if(!visibleNode(node))continue;const point=points[i]||{x:0,y:0,z:0};positions.set(node.id,point);
