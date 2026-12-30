@@ -131,6 +131,9 @@ class AgentCoordinator:
             raise ValueError("task_id must contain 1..128 characters")
         if task_id in self._assignments or task_id in self._results:
             raise ValueError("task_id already exists")
+        registration = self.authenticator._agents.get(agent_id)
+        if registration is None or "tcp-connect" not in registration.capabilities:
+            raise PermissionError("agent is not registered for TCP discovery")
         if not isinstance(authorization, AuthorizationScope):
             raise PermissionError("a valid local authorization record is required for every remote task")
         authorized = self.authenticator.authorize_scope(agent_id, scope)
@@ -168,7 +171,29 @@ class AgentCoordinator:
     def results(self) -> Mapping[str, Mapping[str, Any]]:
         return {key: dict(value) for key, value in self._results.items()}
 
+    def aggregated_topology(self, snapshot_id: str):
+        """Reconcile validated remote observations into one canonical graph."""
+        from .discovery import DiscoveryObservation, DiscoveryResult, build_topology, merge_discovery_results
+        from .models import ObservationEvidence
+        results = []
+        for record in self._results.values():
+            raw = record["result"]
+            observations = []
+            for item in raw.get("observations", []):
+                observations.append(DiscoveryObservation(
+                    item["address"], item["status"], item["method"], item["confidence"],
+                    item.get("hostname"), tuple(ObservationEvidence(**entry)
+                    for entry in item.get("evidence", [])), tuple(item.get("open_ports", [])),
+                    tuple(item.get("service_banners", [])), item.get("os_family", "unknown"),
+                    item.get("os_confidence", 0.0), tuple(item.get("os_evidence", [])),
+                    item.get("mac_address"), item.get("machine_id"),
+                    item.get("certificate_fingerprint"), item.get("agent_id")))
+            results.append(DiscoveryResult(observations=tuple(observations)))
+        merged = merge_discovery_results(*results) if results else DiscoveryResult()
+        return build_topology(merged, snapshot_id=snapshot_id)
+
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        agent_id = None
         try:
             request = await asyncio.wait_for(_read_frame(reader), timeout=15.0)
             agent_id = request.get("agent_id")
@@ -213,6 +238,8 @@ class AgentCoordinator:
             await _write_frame(writer, _envelope(agent_id, self.authenticator._agents[agent_id].secret, response))
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, UnicodeError, json.JSONDecodeError,
                 ValueError, PermissionError, KeyError, TypeError):
+            if isinstance(agent_id, str) and agent_id in self._health:
+                self._health[agent_id]["failed_tasks"] += 1
             # Close without returning detailed authentication/parser errors.
             pass
         finally:
