@@ -508,6 +508,7 @@ async def discover_hosts(
 
     started = time.time()
     completed = 0
+    host_latencies: dict[str, float] = {}
     callback_errors: list[str] = []
 
     async def emit(event: str, payload: Mapping[str, Any]) -> None:
@@ -526,10 +527,12 @@ async def discover_hosts(
     async def probe(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> DiscoveryObservation:
         open_ports: list[int] = []
         attempted = 0
+        probe_latency = 0.0
         for port in selected_ports:
             await rate_limiter.acquire()
             attempted += 1
             writer: Optional[asyncio.StreamWriter] = None
+            connect_started = time.monotonic()
             try:
                 with contextlib.suppress(OSError, asyncio.TimeoutError):
                     _reader, writer = await asyncio.wait_for(
@@ -545,6 +548,8 @@ async def discover_hosts(
                     writer.close()
                     with contextlib.suppress(AttributeError, OSError, asyncio.CancelledError):
                         await writer.wait_closed()
+                probe_latency += time.monotonic() - connect_started
+        host_latencies[str(address)] = probe_latency
         responsive = bool(open_ports)
         evidence = ObservationEvidence(
             "active TCP connect discovery", "tcp-connect",
@@ -577,10 +582,10 @@ async def discover_hosts(
             del pending[:len(batch)]
             batch_started = time.monotonic()
             collected.extend(await asyncio.gather(*(probe(address) for address in batch)))
-            elapsed_per_target = (time.monotonic() - batch_started) / max(1, len(batch))
+            mean_probe_latency = sum(host_latencies[str(address)] for address in batch) / max(1, len(batch))
             if adaptive:
                 current_concurrency = controller.observe(
-                    latency_seconds=elapsed_per_target, failures=0, completed=len(batch))
+                    latency_seconds=mean_probe_latency, failures=0, completed=len(batch))
         return collected
 
     observations = await asyncio.wait_for(scan_batches(), timeout=scan_timeout)
