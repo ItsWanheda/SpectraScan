@@ -79,6 +79,21 @@ K10 implementation is complete on `feat/network-intelligence-3.0.0`:
 - The Python CI workflow now builds the Go executable on Linux and Windows and runs the real loopback bridge test in the existing Python 3.10/3.12 test matrix.
 - **K10 phase gate passed:** Controlled Discovery/Go-Python Bridge workflow `52803178588` completed successfully on all four jobs (Python 3.10 and 3.12 on Ubuntu and Windows). This includes the real Go executable loopback test, strict bridge contract tests, existing topology/scan-engine regressions, CLI engine-selection and Python `SnapshotStore` archive tests. Go Engine workflow `52802405769` passed its required Ubuntu and Windows unit/vet jobs; macOS remained queued and non-blocking under the documented policy. Go still does not own Python persistence or provide a live per-probe event stream; Python remains authoritative, and those limitations are explicit.
 
+## K11 execution record (2026-12-30)
+
+K11 security hardening is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added shared `internal/secureio` bounded regular-file handling for authorization, service-policy, OUI, discovery-report and vulnerability-feed inputs. It rejects symlinks/non-regular files, verifies file identity across open, and reads through explicit byte ceilings.
+- Added strict JSON pre-validation that rejects invalid UTF-8, duplicate keys (including nested and escaped-equivalent keys), excessive nesting and trailing values before typed decoding.
+- Hardened OUI CSV handling with byte/record caps and exact six-hex-digit prefix parsing; arbitrary text is no longer stripped into a plausible OUI.
+- Bounded protocol banner/header parsing and tightened SSH/HTTP/SMTP/FTP/POP3/IMAP response recognition. Invalid protocol strings are not promoted to confirmed services.
+- Added direct probe argument validation, validated ARP interface names, synchronized bounded subprocess output and cancellation re-checks in the token bucket.
+- Kept the Go module free of third-party dependencies and added CI checks for module integrity and the resolved module graph. Linux CI runs the race detector.
+
+**K11 phase gate passed:** Go Engine workflow [`52808622890`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52808622890) passed on Ubuntu and Windows. Ubuntu unit tests, `go vet`, diagnostic benchmarks, command/config checks and `go test -race ./...` passed. Windows unit tests, `go vet`, command and configuration checks passed. The Go macOS job remained queued and is non-blocking under this roadmap's platform policy. The Controlled Discovery/Go-Python Bridge workflow [`52808623007`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52808623007) passed all four Python 3.10/3.12 Ubuntu/Windows jobs, confirming that K11 did not break the existing bridge.
+
+Residual boundaries remain explicit: authorization JSON is operator-supplied and not cryptographically signed; portable file identity checks narrow, but do not eliminate, local path-swap races; no third-party Go dependency scan can establish toolchain/host security. Python remains the authorization and application authority.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -101,4 +116,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9 — Go Performance and K10 — Go/Python Integration are closed. K11 — Go Security is next.**
+**K9 — Go Performance, K10 — Go/Python Integration and K11 — Go Security are closed. K12 — Go Packaging is next.**

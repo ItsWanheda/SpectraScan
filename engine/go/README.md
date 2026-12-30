@@ -95,3 +95,10 @@ The real process integration test runs only when `SPECTRASCAN_GO_ENGINE` points 
 - `internal/contracts`: evidence classification and provenance
 - `internal/engine`, `internal/health`, `internal/limits`, `internal/config`: runtime foundation
 - `modules/topology/go_engine.py`: Python authorization handoff, subprocess lifecycle, report validation, domain-model mapping and existing event-hub replay
+
+
+## Go security — K11
+
+K11 hardens file and JSON input handling, OUI parsing, network protocol banners/headers, direct probe arguments and subprocess output concurrency. A shared bounded reader rejects symlink/non-regular inputs; JSON pre-validation rejects duplicate keys and malformed/trailing input. The Go Engine CI also verifies module integrity and runs the Linux race detector.
+
+See [`docs/go-security-k11.md`](../../docs/go-security-k11.md) for control details, regression coverage and residual limitations. Authorization records remain operator-supplied JSON rather than cryptographically signed approvals; the Go engine remains subject to the explicit 4,096-target and eight-TCP-port ceilings.
