@@ -126,6 +126,24 @@ K13 UI Design Foundation is implemented on `feat/network-intelligence-3.0.0`:
 
 K13 is closed at code commit `f434e361f9a808f18f91972ed7034802b6c41301`. No topology evidence classification was added or promoted, and no Go/runtime integration contract changed.
 
+## K14 execution record (2026-12-30)
+
+K14 Frontend Architecture is implemented on `feat/network-intelligence-3.0.0`:
+
+- Split the embedded workbench JavaScript into 11 explicit source modules under `modules/topology/frontend/`: contracts, state, router, lifecycle, DOM adapter, bootstrap, topology, renderer, panels, streams and interactions.
+- Added a versioned manifest with explicit dependency order and entrypoint. A deterministic Python builder validates canonical IDs, dependency ordering, relative paths, regular-file identity, byte ceilings, UTF-8, script-termination hazards and forbidden runtime ES module imports/exports.
+- Source modules are assembled into one strict IIFE script at HTML generation time. The delivered HTML remains a single self-contained offline file; no external scripts, remote assets, runtime module loader, frontend framework or network requirement was added. Local `file://` operation is preserved.
+- Added a browser bootstrap contract for topology schema identity/version and collection limits. Python `_normalize_payload` remains the authoritative full report/topology validator; no topology schema, report format, evidence classification or Python orchestration contract was changed.
+- Added an immutable application state store with typed transitions and revision tracking for selection, active panel, snapshot, stream status and lifecycle. Panel hash routes are allowlisted to Details, Security, Traffic, History, Reports and Overview, with browser back/forward support and safe fallback for unknown routes.
+- Added a lifecycle owner for window listeners, EventSource streams and animation frames. Page teardown removes listeners, cancels every tracked animation frame, closes streams and disposes routing idempotently. Initialization and shell-control wiring are owned by the interactions module.
+- Added a DOM adapter for required shell checks, safe nullable lookup and HTML escaping. A narrow read-only diagnostics API exposes only state and history-count access for testing/support; the application data and module internals remain scoped inside the strict closure.
+- Added Python tests for manifest shape/dependency order, deterministic assembly, traversal and symlink rejection, script-termination protection and runtime-import rejection. Expanded Chromium tests cover state, route history, selection/snapshot transitions, lifecycle teardown, and existing mobile/tablet/desktop interactions.
+- Architecture details and module responsibilities: `docs/frontend-architecture-k14.md`.
+
+**K14 phase gate passed:** Main CI [`52819339207`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339207) passed all six required Linux/Windows combinations (Python 3.10, 3.11 and 3.12). The three macOS matrix jobs were queued at closure and remain non-blocking under the roadmap platform policy. Dedicated [3D Workbench Browser Validation](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339248) passed. [Phase D 3D Investigation Workbench Gate](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339204) passed all six Ubuntu/Windows Python 3.10/3.11/3.12 jobs. Additional compatibility regressions passed: Phase C [`52819339144`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339144), Phase E [`52819339081`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339081), Phase F [`52819339092`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339092), Phase G [`52819339069`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339069), Phase H [`52819339125`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339125), Phase I [`52819339177`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339177) and Phase J [`52819339187`](https://github.com/ItsWanheda/SpectraScan/actions/runs/52819339187), each completed successfully on its required jobs.
+
+K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef`. The default branch was not modified.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
@@ -148,4 +166,4 @@ A phase is complete only when:
 5. Documentation states actual capabilities and limitations.
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
-**K9–K13 are closed. K14 — Frontend Architecture is next.**
+**K9–K14 are closed. K15 — Main UI Layout is next.**
