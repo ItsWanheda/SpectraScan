@@ -68,7 +68,7 @@ from modules.reporting import (
     compare_reports, prepare_report, validate_output_destination, write_report,
 )
 
-PROJECT_VERSION = "2.5.0"
+PROJECT_VERSION = "3.0.0"
 import io
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "modules"))
@@ -3470,7 +3470,8 @@ def print_main_menu():
  
 def _cli_parser():
     parser = argparse.ArgumentParser(
-        description="SpectraScan — authorized network reconnaissance and reporting",
+        description="SpectraScan 3.0 — authorized network reconnaissance, topology intelligence and active validation",
+        epilog="Topology and unified 3D workbench: python SpectraScan.py topology --help",
         allow_abbrev=False,
     )
     parser.add_argument("--version", action="version", version=f"SpectraScan {PROJECT_VERSION}")
@@ -3640,6 +3641,11 @@ def main(argv: Optional[List[str]] = None):
     _QUIET_MODE = False
     if argv is None:
         argv = sys.argv[1:]
+    # The topology command family is implemented as a focused sub-CLI while
+    # remaining directly accessible through the canonical SpectraScan entrypoint.
+    if argv and argv[0] in {"topology", "network"}:
+        from modules.topology.cli import main as topology_main
+        return topology_main(argv[1:])
     # Keep the interactive menu for an argument-free launch.
     if argv:
         parser = _cli_parser()
