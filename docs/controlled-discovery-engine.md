@@ -1,106 +1,228 @@
 # Controlled discovery engine
 
-This document describes the reusable discovery-engine primitives introduced for
-SpectraScan 3.x. All active collection remains opt-in and requires an explicit
-IP/CIDR scope. A profile never supplies or widens authorization scope.
+SpectraScan's discovery engine is explicitly scoped, bounded and evidence
+preserving. Profiles control performance; they never grant authorization or
+expand a target list. Active discovery, scheduled collection, traffic capture
+and remote tasks require a non-expired authorization record.
 
-## Scan profiles
+## Authorization records
 
-`modules.topology.scan_engine` exposes three validated profiles:
+Provision an access-controlled UTF-8 JSON file for each approved collection:
 
-- `quiet`: lower concurrency and request rate for fragile links and devices.
-- `balanced`: default bounded operating profile.
-- `fast`: higher resource ceilings for environments where the operator has
-  verified that the network can tolerate the load.
+```json
+{
+  "authorized": true,
+  "authorized_by": "Network Operations",
+  "ticket": "CHANGE-1234",
+  "expires_at": "2099-01-01T00:00:00Z",
+  "networks": ["192.0.2.0/24"],
+  "purpose": "Approved asset inventory"
+}
+```
 
-Profiles constrain connect timeout, concurrency bounds, request rate, burst,
-target count and overall deadline. They can be serialized with
-`ScanProfile.to_dict()` and reconstructed with `ScanProfile.from_dict()`.
-Custom profiles must pass the same validation.
+The file must contain `authorized: true`, an owner, a ticket, a timezone-aware
+expiry, and exact target addresses or CIDR networks. DNS targets are resolved
+and every resulting address is checked. Never commit authorization files or
+agent secrets to the repository.
 
-## Adaptive scheduling and resource controls
+## Scan profiles and adaptive execution
 
-`AdaptiveConcurrency` implements additive increase / multiplicative decrease
-based on measured latency and failure ratio. `run_bounded()` processes a
-bounded batch at a time instead of creating one asyncio task for every target.
-It applies a token-bucket rate limiter and per-probe and whole-run deadlines.
-The generic probe callback is intentionally injected: protocol-specific
-fingerprinting and authorization checks remain in their owning collectors.
+`modules.topology.scan_engine` exposes validated `quiet`, `balanced` and
+`fast` profiles. They constrain ports, connect timeout, adaptive concurrency,
+rate, burst, target count and total deadline. CLI overrides are validated
+through the same `ScanProfile` model.
 
-## Cancellation and resume
+The discovery CLI runs bounded batches through the checkpoint runner. A
+global token bucket limits probe starts, while an AIMD controller adjusts host
+concurrency from observed latency and failures. A failed connection remains
+unknown/unresponsive evidence; it is not proof that a host is offline.
 
-Pass a `CancellationToken` to `run_bounded()`. A cancellation or deadline
-writes completed target IDs and mapping-shaped observations to a
-`CheckpointStore` before propagating the stop condition. Resume by loading the
-checkpoint and passing it back with the exact same scope and profile. Scope or
-profile changes are rejected; a checkpoint cannot authorize new targets.
+## Local discovery and resume
 
-Checkpoint files are size-bounded, UTF-8 JSON, written atomically, and reject
-symlink destinations. Store them in an access-controlled directory because
-observations may contain internal asset information.
-
-## Identity correlation
-
-`correlate_identities()` compares stable identifiers (MAC, DHCP client ID,
-machine ID, certificate fingerprint and agent ID). IP address and hostname
-alone never produce a merge. Any conflicting stable identifier vetoes a match.
-The returned pairwise match includes its evidence reasons and a confidence
-score; callers should retain the source observations and avoid treating a
-candidate match as an irreversible database merge.
-
-## OS fingerprinting
-
-`classify_os_fingerprint()` combines observed TTL, TCP window, TCP option
-ordering and service banners. Shared or middlebox-modified network defaults
-are treated as weak signals. A broad family is returned only when multiple
-signals agree; otherwise the result is `unknown`. This is not a substitute
-for an authenticated host agent or a definitive OS identification.
-
-## Recurring snapshots
-
-`RecurringSchedule` calculates due times and skips missed intervals rather
-than launching a burst of catch-up jobs. `RecurringSnapshotCollector` invokes
-an injected async collector and archives returned canonical graphs through
-the existing immutable `SnapshotStore`. The process owner is responsible for
-supervision, restart policy and securely persisting schedule configuration.
-
-## Distributed collection security boundary
-
-`AgentAuthenticator` supplies expiring registrations, exact CIDR-subset
-authorization, HMAC-SHA256 message authentication, timestamp checks and
-per-agent nonce replay rejection. Secrets must be generated with a
-cryptographically secure random source, stored outside the repository, and
-rotated. Never reuse an agent secret across installations.
-
-This is the security/protocol foundation, **not a deployed remote-agent
-transport or management service**. A production distributed deployment still
-needs a mutually authenticated transport, agent lifecycle/health management,
-durable task leasing, result schema validation, bounded message sizes, key
-provisioning/rotation and integration tests across real agent processes.
-Do not expose an agent listener to untrusted networks.
-
-## Current integration boundary
-
-These APIs are independently testable engine primitives. The `topology discover` CLI now exposes `--profile quiet|balanced|fast`
-and global `--rate`, `--concurrency`, `--min-concurrency` and `--max-targets`
-overrides. The
-selected profile supplies default ports, connection timeout, adaptive
-concurrency bounds, rate and total deadline; explicit CLI values override
-those defaults. Host discovery now executes bounded batches and adjusts
-concurrency from observed per-host latency. The checkpoint/resume runner
-remains a separate provider-driven API and is not yet the execution backend
-for this discovery command. The agent authentication layer is not a deployed
-remote transport. Likewise, OS fingerprint hints do not silently claim that
-an unprobed service or operating system has been confirmed.
-
-Example, restricted to an explicitly authorized test subnet:
+Example using an explicitly approved test subnet:
 
 ```powershell
 py -m uv run python -m modules.topology.cli discover `
-  --authorization .\\reports\\approved-scope.json `
+  --authorization .\reports\approved-scope.json `
   --scope 192.0.2.0/24 `
   --profile quiet `
-  --rate 20 `
-  --workbench .\\reports\\discovery.html `
-  --output .\\reports\\topology.json
+  --checkpoint .\reports\discovery.checkpoint.json `
+  --workbench .\reports\discovery.html `
+  --output .\reports\topology.json
 ```
+
+If the process is interrupted, resume with the same scope, profile and
+checkpoint:
+
+```powershell
+py -m uv run python -m modules.topology.cli discover `
+  --authorization .\reports\approved-scope.json `
+  --scope 192.0.2.0/24 `
+  --profile quiet `
+  --checkpoint .\reports\discovery.checkpoint.json `
+  --resume `
+  --workbench .\reports\discovery.html `
+  --output .\reports\topology.json
+```
+
+Completed batches are atomically checkpointed. Resume rejects scope or profile
+changes and does not treat the checkpoint as authorization. An interruption
+during an in-flight batch may cause that batch to be repeated; completed
+batches are retained. Checkpoints are size-bounded and reject symlink
+destinations. Store them in an access-controlled directory.
+
+## Service and OS fingerprinting
+
+Active TCP discovery records positive open-port evidence and makes bounded,
+short-timeout banner attempts for common service ports. The observed banners
+are passed to `classify_os_fingerprint()`; independent service banners can
+contribute separate evidence. Device classification also consumes the
+observed service and banner inventory. TTL, TCP-window and TCP-option signals
+remain available to providers that can collect them. Middleboxes and shared
+network defaults reduce confidence, so unknown is preferred to an unsupported
+OS claim. No payload capture or TLS decryption is performed by this discovery
+path.
+
+## Identity reconciliation and history
+
+Topology construction invokes stable-identifier correlation for MAC address,
+DHCP client ID, machine ID, certificate fingerprint and endpoint agent ID.
+IP address and hostname alone never merge assets. Conflicting stable
+identifiers veto a match. When a strong, non-conflicting identifier is
+available, its stable asset ID is used across addresses and snapshots;
+observed addresses and correlation reasons remain in node attributes and
+graph metadata. Correlation is conservative and does not rewrite existing
+archived snapshots.
+
+## Persistent recurring snapshots
+
+The scheduler stores its next due time atomically and uses a process lock to
+prevent concurrent collectors from owning the same schedule. It recovers a
+stale lock when the recorded process no longer exists. Each interval is
+claimed in persistent state before collection, avoiding duplicate interval
+execution after a crash. A crash during collection can therefore skip that
+claimed interval; the next interval remains scheduled rather than launching a
+catch-up storm.
+
+```powershell
+py -m uv run python -m modules.topology.cli schedule `
+  --authorization .\reports\approved-scope.json `
+  --scope 192.0.2.0/24 `
+  --profile balanced `
+  --interval 3600 `
+  --history-dir .\reports\topology-history `
+  --state-file .\reports\schedule-state.json
+```
+
+The service runs until stopped. Snapshot files are immutable and use the
+existing `SnapshotStore`. Protect the state and archive directories with
+appropriate filesystem permissions.
+
+## Distributed collection agents
+
+Remote collection uses a TLS 1.2-or-newer transport with verified client
+certificates (mutual TLS), plus HMAC-SHA256 authentication, timestamp checks
+and nonce replay rejection. The coordinator accepts only registered agents
+with the `tcp-connect` capability. Tasks are data-only TCP discovery requests;
+agents do not execute commands or arbitrary code. Task scope must be a subset
+of both the agent registration and the coordinator's authorization record.
+Workers independently enforce their locally provisioned authorization record
+and local CIDR allowlist. Result addresses are checked against the assigned
+scope before aggregation.
+
+The coordinator tracks last-seen health, completed/failed tasks and leases.
+Unfinished leased tasks are requeued after the lease timeout, with a bounded
+retry count. Validated observations from completed tasks can be reconciled
+into one canonical topology report. The coordinator and workers must use
+separate certificates and secrets per installation. Protect private keys,
+secret files and authorization records; use a trusted CA and certificates
+whose SANs match the coordinator hostname.
+
+Coordinator configuration example (paths are relative to the process working
+directory):
+
+```json
+{
+  "listen_host": "0.0.0.0",
+  "port": 8767,
+  "tls": {
+    "certificate": "certs/coordinator.crt",
+    "private_key": "secrets/coordinator.key",
+    "client_ca": "certs/agent-ca.crt"
+  },
+  "agents": [
+    {
+      "agent_id": "edge-01",
+      "secret_file": "secrets/edge-01.key",
+      "scopes": ["192.0.2.0/24"],
+      "capabilities": ["tcp-connect"],
+      "expires_at": 4070908800
+    }
+  ],
+  "tasks": [
+    {
+      "agent_id": "edge-01",
+      "task_id": "inventory-lab-001",
+      "scope": ["192.0.2.0/24"],
+      "ports": [22, 80, 443],
+      "authorization_file": "approvals/lab-approval.json",
+      "timeout": 0.8,
+      "rate_per_second": 100
+    }
+  ]
+}
+```
+
+Start the coordinator:
+
+```powershell
+py -m uv run python -m modules.topology.cli agent-server `
+  --config .\agent-coordinator.json `
+  --results .\reports\remote-agent-results.json
+```
+
+Start a worker on the remote collection host. The worker must have the
+coordinator CA, its own client certificate/key, its secret, a local CIDR
+allowlist and a locally provisioned authorization record:
+
+```powershell
+py -m uv run python -m modules.topology.cli agent-worker `
+  --agent-id edge-01 `
+  --secret-file .\secrets\edge-01.key `
+  --server-host coordinator.example.internal `
+  --server-port 8767 `
+  --ca .\certs\agent-ca.crt `
+  --certificate .\certs\edge-01.crt `
+  --private-key .\secrets\edge-01-client.key `
+  --scope 192.0.2.0/24 `
+  --authorization .\approvals\lab-approval.json
+```
+
+The worker polls for tasks, validates each task locally, executes the
+discovery provider and returns a bounded result. The coordinator writes
+health, task results and the aggregated topology to the configured report
+file. Do not expose the coordinator port to untrusted networks.
+
+## Traffic capture authorization
+
+Traffic metadata capture also requires the same authorization file:
+
+```powershell
+py -m uv run python -m modules.topology.cli capture `
+  --interface "Ethernet" `
+  --scope 192.0.2.0/24 `
+  --authorization .\reports\approved-scope.json `
+  --duration 30 `
+  --output .\reports\traffic.json
+```
+
+Capture remains metadata-only; it does not save packet payloads.
+
+## Validation
+
+The dedicated workflow compiles and tests the scan engine, discovery
+integration, OS fingerprints, CLI and remote-agent runtime on Windows and
+Linux with Python 3.10 and 3.12. A feature is not considered complete until
+all four matrix jobs pass. Real deployment additionally requires certificates
+from the operator's trusted CA and separate authorization records on the
+coordinator and each worker.
