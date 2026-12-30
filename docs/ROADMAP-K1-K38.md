@@ -268,3 +268,17 @@ A phase is complete only when:
 6. The work is committed to `feat/network-intelligence-3.0.0`; `main` remains untouched.
 
 **K9–K14 are closed. K15 and K16 implementation is committed; K16 CI validation is pending. K17 implementation is committed; CI validation is pending. K18 and K19 implementation is committed; their phase gates remain pending. K20 and K21 implementations are committed; both phase gates remain pending.**
+
+
+## K22 — Layout Engine execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; validation remains subject to the branch CI run.
+
+- Preserved deterministic, stable-ID ordering and existing layered, radial, subnet, clustered and force-directed layouts.
+- Added **directed hierarchy** placement. Only explicitly directed relationships influence hierarchy; undirected or inferred directionless links do not create parent/child ordering. Cycles are bounded and deterministic.
+- Added **relationship-degree concentric** placement, using observed graph connectivity counts without presenting degree as a security or trust score.
+- Exposed both modes in the topology layout selector and expanded browser coverage to exercise every layout option.
+- Existing layout changes recalculate positions and refit the camera; no graph evidence, node identity, or relationship provenance is mutated by layout selection.
+- Large force-directed graphs use spatial buckets for repulsion; the layout remains deterministic for the same input and ordering.
+
+**K22 acceptance still requires:** JavaScript bundle validation, browser interaction tests across supported viewport sizes, and Linux/Windows regression CI. A successful commit is not equivalent to a passing release gate.
