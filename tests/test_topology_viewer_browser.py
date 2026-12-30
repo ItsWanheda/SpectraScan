@@ -397,6 +397,35 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_k18_three_engine_bootstrap_and_lifecycle(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader",
+                                              "--enable-webgl", "--ignore-gpu-blocklist"])
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#topologyToggle").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state !== 'initializing'")
+                status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                self.assertIn(status["state"], ("ready", "fallback"))
+                self.assertEqual(status["backend"], "three.js-webgl")
+                self.assertEqual(status["version"], "160")
+                if status["state"] == "ready":
+                    self.assertTrue(page.locator("#sceneWebGL").is_visible())
+                    self.assertGreater(status["nodes"], 0)
+                    self.assertGreater(status["edges"], 0)
+                    self.assertGreater(status["drawCalls"], 0)
+                page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getRendererStatus().state"), "disposed")
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_frontend_router_state_store_and_lifecycle(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
