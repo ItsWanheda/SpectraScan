@@ -70,7 +70,11 @@ def build_parser():
     w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
     w.add_argument("--reports",action="append",default=[],help="Additional network/security JSON report; repeatable")
     w.add_argument("--oui-database",help="Optional trusted JSON OUI-prefix to vendor mapping")
+    w.add_argument("--history-dir",help="Load immutable snapshots from a local SnapshotStore directory for interactive timeline navigation")
     w.add_argument("-o","--output",default="spectrascan-3d-workbench.html",help="HTML output path")
+    a=sub.add_parser("archive",help="Validate and save a topology JSON snapshot into an immutable local history archive")
+    a.add_argument("--topology",required=True,help="Canonical topology JSON snapshot")
+    a.add_argument("--history-dir",required=True,help="Local snapshot archive directory")
     w.add_argument("--overwrite",action="store_true",help="Replace an existing workbench")
     return p
 
@@ -202,9 +206,46 @@ def _workbench(args):
     topology["traffic_flows"]=traffic_flows
     topology["history"]=history
     topology["discovery_status"]=discovery_status
+    history_snapshots=[]
+    history_dir=getattr(args,"history_dir",None)
+    if history_dir:
+        from .history import SnapshotStore, compare_snapshots
+        store=SnapshotStore(history_dir)
+        archived=[]
+        for snapshot_id in store.list():
+            archived.append(store.load(snapshot_id).to_dict())
+        current_graph=topology.get("topology",topology)
+        if not any(item.get("snapshot_id")==current_graph.get("snapshot_id") for item in archived):
+            archived.append(current_graph)
+        archived=[item for item in archived if item.get("snapshot_id")!=current_graph.get("snapshot_id")]
+        archived.sort(key=lambda item:str(item.get("snapshot_id","")))
+        # Keep the HTML portable and bounded even when the local archive is large.
+        archived=archived[-49:]
+        while archived and sum(len(json.dumps(item,ensure_ascii=False,allow_nan=False).encode("utf-8")) for item in archived)>16*1024*1024:
+            archived.pop(0)
+        previous=None
+        for graph in archived:
+            item={"topology":graph}
+            if previous is not None:
+                item["diff"]=compare_snapshots(previous,graph).to_dict()
+            history_snapshots.append(item)
+            previous=graph
+        if previous is not None:
+            topology["active_snapshot_diff"]=compare_snapshots(previous,current_graph).to_dict()
+        topology["history_snapshots"]=history_snapshots
     output=write_topology_html(topology,args.output,title="SpectraScan — Unified 3D Security Workbench",overwrite=args.overwrite)
     print(f"3D workbench written: {output}")
     print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
+    return 0
+
+def _archive(args):
+    from .history import SnapshotStore
+    payload=_json_file(args.topology,32*1024*1024)
+    graph=payload.get("topology",payload)
+    store=SnapshotStore(args.history_dir)
+    destination=store.save(graph)
+    print(f"Immutable topology snapshot archived: {destination}")
+    print(f"Archive snapshots: {len(store.list())}")
     return 0
 
 def _discover(args):
@@ -279,6 +320,7 @@ def main(argv=None):
         if args.command=="validate": return _validate(args)
         if args.command=="discover": return _discover(args)
         if args.command=="capture": return _capture(args)
+        if args.command=="archive": return _archive(args)
         return _workbench(args)
     except (ValueError,TypeError,PermissionError,OSError,InterruptedError) as exc:
         print(f"error: {exc}",file=sys.stderr)
