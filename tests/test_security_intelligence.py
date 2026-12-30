@@ -54,6 +54,13 @@ class SecurityIntelligenceTests(unittest.TestCase):
         self.assertIn(host.id, exposure["asset_ids"])
         self.assertGreater(exposure["risk_score"], 0)
 
+    def test_unattributed_validation_report_is_rejected(self):
+        graph, _, _ = topology()
+        invalid = validation()
+        invalid.pop("authorization")
+        with self.assertRaises(ValueError):
+            analyze_security_surface(graph, validation=invalid)
+
     def test_closed_port_never_becomes_reachable_vulnerability(self):
         graph, _, _ = topology()
         report = analyze_security_surface(graph, validation=validation("closed"))
