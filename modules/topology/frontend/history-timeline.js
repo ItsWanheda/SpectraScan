@@ -175,7 +175,8 @@ function renderHistoricalTimeline(){
  const replay=historyElement("button","",historyReplayRunning?"Pause replay":"Replay from oldest");replay.type="button";replay.id="historyReplay";
  const position=historyElement("span","muted",(activeSnapshotIndex+1)+" / "+historySnapshots.length);position.id="snapshotPosition";
  toolbar.append(previous,next,replay,position);pane.append(toolbar);
- let pendingSnapshotIndex=activeSnapshotIndex;\n const progress=document.createElement("input");progress.type="range";progress.min="0";progress.max=String(historySnapshots.length-1);progress.value=String(activeSnapshotIndex);progress.id="snapshotSlider";progress.setAttribute("aria-label","Historical snapshot timeline");progress.className="history-slider";pane.append(progress);
+ let pendingSnapshotIndex=activeSnapshotIndex;
+ const progress=document.createElement("input");progress.type="range";progress.min="0";progress.max=String(historySnapshots.length-1);progress.value=String(activeSnapshotIndex);progress.id="snapshotSlider";progress.setAttribute("aria-label","Historical snapshot timeline");progress.className="history-slider";pane.append(progress);
  const current=historySnapshots[activeSnapshotIndex],stamp=historySnapshotTimestamp(current);
  const currentCard=historyElement("div","history-current-snapshot");currentCard.id="snapshotTimelineLabel";
  currentCard.append(historyElement("strong","",String(current.topology.snapshot_id)),historyElement("span",activeSnapshotIndex===historySnapshots.length-1?"pill current":"pill historical",stamp.raw||"Timestamp not supplied"),historyElement("p","",(current.topology.nodes||[]).length+" entities · "+(current.topology.edges||[]).length+" relationships"));
