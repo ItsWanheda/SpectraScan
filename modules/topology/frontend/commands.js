@@ -17,6 +17,7 @@ function initCommandPalette(){
  function build(query){
   const q=normalize(query),items=[];
   for(const command of routes)items.push(add("Command",command.label,command.hint,command.keywords,()=>command.action?command.action():showTab(command.route)));
+  if(q){
   for(const node of nodes){
    const hay=normalize([node.label,node.identity,node.id,node.kind,node.classification,...Object.values(node.attributes||{})].join(" "));
    if(!q||hay.includes(q))items.push(add(kindName(node.kind),node.label,node.identity||node.id+" · "+node.classification,hay,()=>{select(node);showTab("details");}));
@@ -36,6 +37,7 @@ function initCommandPalette(){
    const label=finding.title||finding.id||"Untitled finding";
    const hay=normalize([label,finding.id,finding.severity,finding.description,finding.classification].join(" "));
    if(!q||hay.includes(q))items.push(add("Finding",label,String(finding.severity||"Severity unknown")+" · "+String(finding.classification||"unclassified"),hay,()=>{showTab("findings");const card=[...$("findingsPane").querySelectorAll("[data-finding]")].find(el=>el.dataset.finding===finding.id);card?.scrollIntoView({block:"nearest"});card?.focus();}));
+  }
   }
   const commandItems=items.filter(item=>item.kind==="Command");
   const matched=items.filter(item=>item.kind!=="Command"&&(!q||item.keywords.includes(q)));
