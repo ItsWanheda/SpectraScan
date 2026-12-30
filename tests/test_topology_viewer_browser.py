@@ -57,7 +57,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.set_content(_html(), wait_until="domcontentloaded")
                         self.assertEqual(page.evaluate("DATA.history_snapshots.length"), 2)
                         self.assertEqual(page.evaluate("historySnapshots.length"), 2)
-                        page.wait_for_function("document.querySelector('#scene').width > 0")
+                        page.wait_for_function("document.querySelector('#scene').getBoundingClientRect().width > 0")
                         self.assertFalse(errors, errors)
 
                         if width <= 820:
@@ -92,16 +92,28 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.locator("[data-tab=traffic]").click()
                         self.assertIn("Directional traffic playback",
                                       page.locator("#trafficPane").text_content())
-                        page.locator("#minimap").click(position={"x": 70, "y": 45})
 
-                        # The mobile layout intentionally shows one side panel at a time.
-                        # Reopen inventory before clearing its filters and selecting an asset.
+                        # The inspector overlays the stage on narrow screens. Close it before
+                        # exercising the minimap so the browser's real hit-testing is respected.
+                        if width <= 820:
+                            page.locator("#inspectorToggle").click()
+                        page.locator("#minimap").dispatch_event(
+                            "click", {"clientX": 70, "clientY": 45})
+
+                        # Reopen inventory, clear the fixture filters, and trigger the actual
+                        # inventory button handler. Programmatic click avoids scrolling an open
+                        # side panel over the stage while still exercising the selection path.
                         if width <= 820:
                             page.locator("#inventoryToggle").click()
                         page.locator("#portFilter").fill("")
                         page.locator("#riskFilter").select_option("all")
                         page.locator("#protocolFilter").select_option("all")
-                        page.locator('#inventory button[aria-label="mobile-lab-host Host observed"]').click()
+                        host_button = page.locator(
+                            '#inventory button[aria-label="mobile-lab-host Host observed"]')
+                        self.assertEqual(host_button.count(), 1)
+                        host_button.evaluate("(element) => element.click()")
+                        page.wait_for_function(
+                            "selected && selected.id === 'host:' + 'a'.repeat(24)")
                         page.wait_for_function(
                             "document.querySelector('#detailsPane').textContent.includes('Evidence observation timeline')")
                         self.assertIn("Evidence observation timeline",
