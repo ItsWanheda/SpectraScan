@@ -139,6 +139,16 @@
       ]
     },
     {
+      "id": "attack-surface",
+      "path": "attack-surface.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "advanced-filters"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -161,7 +171,8 @@
         "layout",
         "dashboard",
         "commands",
-        "advanced-filters"
+        "advanced-filters",
+        "attack-surface"
       ]
     }
   ]
