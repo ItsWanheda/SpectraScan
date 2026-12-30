@@ -890,6 +890,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.locator("#snapshotPrevious").click()
                     self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                      "k27-baseline")
+                    self.assertEqual(page.locator("#digitalTwinSnapshotSelect").input_value(), "0")
+                    self.assertEqual(page.locator("#digitalTwinTimeSlider").input_value(), "0")
                     self.assertFalse(errors, errors)
                     page.close()
             finally:
@@ -928,6 +930,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#digitalTwinSnapshotSelect").select_option("0")
                 self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                  "k27-baseline")
+                self.assertEqual(page.locator("#digitalTwinSnapshotSelect").input_value(), "0")
+                self.assertEqual(page.locator("#digitalTwinTimeSlider").input_value(), "0")
                 self.assertTrue(page.locator("#digitalTwinPane").is_visible())
                 self.assertIn("Not yet observed", page.locator("#digitalTwinPane").inner_text())
                 page.locator(".digital-twin-record").filter(has_text="stable-peer").click()
