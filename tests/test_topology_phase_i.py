@@ -25,6 +25,11 @@ class PhaseITests(unittest.TestCase):
  def test_compliance_pass_fail_na(self):
   g=graph("c");p=[SecurityPolicy("tls","TLS","TLS required",{"kind":"service","attribute":"tls"},"Enable TLS","high",True),SecurityPolicy("gw","Gateway","Gateway hardened",{"kind":"gateway","attribute":"hardened"},"Harden gateway","medium",True)]
   r=evaluate_compliance(g,p);self.assertEqual((r.passed,r.failed,r.not_applicable),(0,1,1))
+ def test_configuration_drift_is_reported(self):
+  old=graph("old");changed=NetworkGraph("new",tuple(NetworkNode(x.id,x.kind,x.label,x.classification,x.confidence,x.identity,x.evidence,{**dict(x.attributes),"encryption_enabled":False}) if x.kind=="service" else x for x in old.nodes),old.edges)
+  r=evaluate_compliance(changed,[],baseline=old);self.assertEqual(r.failed,1);self.assertEqual(r.findings[0].code,"configuration_drift")
+ def test_cis_inspired_policy_pack(self):
+  self.assertGreaterEqual(len(cis_inspired_network_policies()),5)
  def test_compliance_remediation_state(self):
   g=graph("c");p=SecurityPolicy("tls","TLS","TLS required",{"kind":"service","attribute":"tls"},"Enable TLS","high",True)
   service=next(n for n in g.nodes if n.kind=="service");r=evaluate_compliance(g,[p],remediation_status={p.id+":"+service.id:"in_progress"});self.assertEqual(r.findings[0].status,"in_progress")
