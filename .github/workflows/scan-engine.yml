@@ -10,6 +10,7 @@ on:
       - "modules/topology/history.py"
       - "modules/topology/intelligence.py"
       - "modules/topology/threat.py"
+      - "modules/topology/security_intelligence.py"
       - "modules/topology/viewer.py"
       - "modules/topology/device_fingerprints.py"
       - "modules/topology/discovery.py"
@@ -19,6 +20,7 @@ on:
       - "tests/test_scan_engine.py"
       - "tests/test_agent_runtime.py"
       - "tests/test_topology_intelligence.py"
+      - "tests/test_security_intelligence.py"
       - "tests/test_device_os_fingerprints.py"
       - "docs/controlled-discovery-engine.md"
       - "pyproject.toml"
@@ -78,6 +80,6 @@ jobs:
       - name: Verify locked dependencies
         run: uv sync --locked --group dev
       - name: Compile changed modules and tests
-        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/agent_runtime.py modules/topology/phase_j.py modules/topology/history.py modules/topology/intelligence.py modules/topology/threat.py modules/topology/viewer.py modules/topology/device_fingerprints.py modules/topology/discovery.py modules/topology/cli.py tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
+        run: uv run python -m compileall -q modules/topology/scan_engine.py modules/topology/agent_runtime.py modules/topology/phase_j.py modules/topology/history.py modules/topology/intelligence.py modules/topology/threat.py modules/topology/security_intelligence.py modules/topology/viewer.py modules/topology/device_fingerprints.py modules/topology/discovery.py modules/topology/cli.py tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
       - name: Run scan engine and fingerprint tests
-        run: uv run pytest -q tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
+        run: uv run pytest -q tests/test_scan_engine.py tests/test_agent_runtime.py tests/test_topology_intelligence.py tests/test_security_intelligence.py tests/test_device_os_fingerprints.py tests/test_topology_discovery.py tests/test_topology_cli.py
