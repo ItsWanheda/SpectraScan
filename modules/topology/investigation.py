@@ -86,6 +86,21 @@ class Segment:
 
 
 @dataclass(frozen=True)
+class SegmentationAssessment:
+    observed_cross_segment_edges: tuple[str, ...]
+    unexpected_cross_segment_edges: tuple[str, ...]
+    expected_but_unobserved_pairs: tuple[tuple[str, str], ...]
+    intended_allowed_pairs: tuple[tuple[str, str], ...]
+
+    def to_dict(self):
+        return {"observed_cross_segment_edges": list(self.observed_cross_segment_edges),
+                "unexpected_cross_segment_edges": list(self.unexpected_cross_segment_edges),
+                "expected_but_unobserved_pairs": [list(x) for x in self.expected_but_unobserved_pairs],
+                "intended_allowed_pairs": [list(x) for x in self.intended_allowed_pairs],
+                "interpretation": "An expected pair absent from supplied observations is not proof that policy blocks it."}
+
+
+@dataclass(frozen=True)
 class GraphMetrics:
     degree: Mapping[str, int]
     betweenness: Mapping[str, float]
@@ -128,12 +143,16 @@ class InvestigationReport:
     metrics: GraphMetrics
     risks: tuple[RiskFinding, ...]
     history: tuple[Mapping[str, Any], ...] = ()
+    topology_nodes: tuple[Mapping[str, Any], ...] = ()
+    topology_edges: tuple[Mapping[str, Any], ...] = ()
 
     def to_dict(self):
         return {"schema": {"name": "spectrascan-investigation", "version": "1.0.0"},
                 "snapshot_id": self.snapshot_id, "attack_paths": [x.to_dict() for x in self.attack_paths],
                 "segments": [x.to_dict() for x in self.segments], "graph_metrics": self.metrics.to_dict(),
-                "risks": [x.to_dict() for x in self.risks], "history": [dict(x) for x in self.history]}
+                "risks": [x.to_dict() for x in self.risks], "history": [dict(x) for x in self.history],
+                "topology_nodes": [dict(x) for x in self.topology_nodes],
+                "topology_edges": [dict(x) for x in self.topology_edges]}
 
     def to_json(self, *, indent: int = 2):
         payload = json.dumps(self.to_dict(), sort_keys=True, indent=indent, ensure_ascii=False, allow_nan=False)
@@ -253,6 +272,42 @@ def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> Grap
     critical.update(ranked[:cutoff])
     return GraphMetrics(degree, centrality, tuple(sorted(articulation)), tuple(sorted(bridge_ids)),
                         tuple(sorted(components)), tuple(sorted(critical)))
+
+
+def compare_segmentation(graph: NetworkGraph, intended_allowed_pairs: Iterable[tuple[str, str]],
+                        *, include_inferred: bool = False) -> SegmentationAssessment:
+    """Compare observed cross-segment relationships with caller-supplied allowed segment pairs."""
+    segment_by_node = {}
+    known_segments = set()
+    for node in graph.nodes:
+        value = node.attributes.get("segment_id") or node.attributes.get("subnet") or node.attributes.get("network")
+        if isinstance(value, str) and value.strip():
+            segment_by_node[node.id] = value.strip()
+            known_segments.add(value.strip())
+    allowed = set()
+    for pair in intended_allowed_pairs:
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2 or any(not isinstance(x, str) or not x.strip() for x in pair):
+            raise ValueError("intended segment pairs must contain two non-empty segment IDs")
+        left, right = sorted((pair[0].strip(), pair[1].strip()))
+        if left == right or left not in known_segments or right not in known_segments:
+            raise ValueError("intended segment pairs must reference two distinct known segments")
+        allowed.add((left, right))
+    observed = set()
+    observed_edge_ids = []
+    for edge in graph.edges:
+        if edge.classification == "inferred" and not include_inferred:
+            continue
+        left, right = segment_by_node.get(edge.source), segment_by_node.get(edge.target)
+        if left is None or right is None or left == right:
+            continue
+        observed.add(tuple(sorted((left, right))))
+        observed_edge_ids.append(edge.id)
+    unexpected_pairs = observed - allowed
+    unexpected_edges = tuple(sorted(edge.id for edge in graph.edges
+        if edge.id in observed_edge_ids and tuple(sorted((segment_by_node.get(edge.source, ""),
+                                                          segment_by_node.get(edge.target, "")))) in unexpected_pairs))
+    return SegmentationAssessment(tuple(sorted(observed_edge_ids)), unexpected_edges,
+                                  tuple(sorted(allowed - observed)), tuple(sorted(allowed)))
 
 
 def analyze_segmentation(graph: NetworkGraph, *, include_inferred: bool = True) -> tuple[Segment, ...]:
@@ -416,7 +471,8 @@ def investigate(graph: NetworkGraph, *, entry_points: Iterable[str] = (),
     return InvestigationReport(graph.snapshot_id,
         analyze_attack_paths(graph, entry_points, sensitive_assets),
         analyze_segmentation(graph), analyze_graph(graph),
-        correlate_risks(graph, findings=findings), tuple(dict(x) for x in history))
+        correlate_risks(graph, findings=findings), tuple(dict(x) for x in history),
+        tuple(n.to_dict() for n in graph.nodes), tuple(e.to_dict() for e in graph.edges))
 
 
 def compare_investigations(baseline: NetworkGraph, current: NetworkGraph,
@@ -467,7 +523,7 @@ _WORKBENCH = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><met
 </style></head><body><header><h1>SpectraScan — Investigation Workbench</h1><p>Offline evidence analysis · Snapshot <span id="snapshot"></span></p></header><main class="layout"><section class="panel"><h2>Topology & path intelligence</h2><div class="toolbar"><input id="filter" placeholder="Filter node labels" aria-label="Filter node labels"><button id="reset">Reset view</button><button id="download">Export investigation JSON</button></div><svg id="map" role="img" aria-label="Interactive topology graph"></svg><div id="selected" class="muted" aria-live="polite">Select a node to inspect its evidence context.</div><h2 style="margin-top:18px">Attack paths</h2><div id="paths"></div></section><aside><section class="panel"><h2>Investigation overview</h2><div id="stats" class="stats"></div></section><section class="panel" style="margin-top:16px"><h2>Critical nodes & segmentation</h2><div id="segments"></div></section><section class="panel" style="margin-top:16px"><h2>Correlated risks</h2><div id="risks"></div></section><section class="panel" style="margin-top:16px"><h2>Historical changes</h2><div id="history" class="muted"></div></section></aside></main>
 <script>
 const report=__REPORT_DATA__;const $=id=>document.getElementById(id);const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));$('snapshot').textContent=report.snapshot_id;
-const nodes=[...new Set(report.attack_paths.flatMap(p=>p.nodes))];const allIds=[...new Set([...nodes,...report.graph_metrics.critical_nodes,...report.segments.flatMap(s=>s.members),...report.risks.flatMap(r=>r.entities)])].sort();
+const nodes=report.topology_nodes||[];const nodeMap=Object.fromEntries(nodes.map(n=>[n.id,n]));const edgeMap=Object.fromEntries((report.topology_edges||[]).map(e=>[e.id,e]));const allIds=nodes.map(n=>n.id).sort();const segmentOf={};report.segments.forEach(s=>s.members.forEach(id=>segmentOf[id]=s.id));
 $('stats').innerHTML=[['Paths',report.attack_paths.length],['Segments',report.segments.length],['Critical nodes',report.graph_metrics.critical_nodes.length],['Risks',report.risks.length]].map(x=>'<div class="stat"><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
 $('paths').innerHTML=report.attack_paths.map(p=>'<div class="path '+(p.classification==='inferred'?'inferred':'')+'"><b>'+p.classification.toUpperCase()+'</b> · '+p.nodes.length+' nodes · confidence '+p.confidence.toFixed(2)+' · priority '+p.priority_score.toFixed(2)+'<div>'+p.nodes.map(x=>esc(x.slice(0,18))).join(' → ')+'</div></div>').join('')||'<p class="muted">No paths were supplied or identified.</p>';
 $('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+esc(s.id)+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('');
@@ -476,7 +532,7 @@ $('history').textContent=report.history.length?JSON.stringify(report.history,nul
 const svg=$('map'),ns='http://www.w3.org/2000/svg';let selected=null;
 function el(tag,attrs){const e=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));return e}
 function draw(){svg.innerHTML='';const ids=allIds.filter(id=>{const f=$('filter').value.toLowerCase();return !f||id.toLowerCase().includes(f)});const pos={};ids.forEach((id,i)=>{const a=2*Math.PI*i/Math.max(1,ids.length);pos[id]=[300+220*Math.cos(a),210+160*Math.sin(a)]});
-report.attack_paths.forEach(p=>p.edges.forEach((edge,i)=>{const a=pos[p.nodes[i]],b=pos[p.nodes[i+1]];if(a&&b){const l=el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:p.classification==='inferred'?'inferred':''});svg.append(l)}}));
-ids.forEach(id=>{const [x,y]=pos[id],critical=report.graph_metrics.critical_nodes.includes(id),c=el('circle',{cx:x,cy:y,r:critical?10:7,fill:critical?'#d6aa54':'#438ab8'});c.addEventListener('click',()=>{$('selected').textContent='Node '+id+' · degree '+(report.graph_metrics.degree[id]||0)+' · betweenness '+(report.graph_metrics.betweenness[id]||0).toFixed(3);selected=id});svg.append(c);const t=el('text',{x:x+12,y:y+4});t.textContent=id.slice(0,19);svg.append(t)})}
+(report.topology_edges||[]).forEach(edge=>{const a=pos[edge.source],b=pos[edge.target];if(a&&b){const l=el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:edge.classification==='inferred'?'inferred':''});svg.append(l)}});
+ids.forEach(id=>{const [x,y]=pos[id],critical=report.graph_metrics.critical_nodes.includes(id),c=el('circle',{cx:x,cy:y,r:critical?10:7,fill:critical?'#d6aa54':(segmentOf[id]?'#438ab8':'#77879a')});c.addEventListener('click',()=>{const n=nodeMap[id]||{};$('selected').textContent='Node '+(n.label||id)+' · '+(n.kind||'unknown')+' · '+(n.classification||'unknown')+' · confidence '+(n.confidence??'n/a')+' · degree '+(report.graph_metrics.degree[id]||0)+' · betweenness '+(report.graph_metrics.betweenness[id]||0).toFixed(3)+' · evidence '+JSON.stringify(n.evidence||[]);selected=id});svg.append(c);const t=el('text',{x:x+12,y:y+4});t.textContent=id.slice(0,19);svg.append(t)})}
 $('filter').addEventListener('input',draw);$('reset').addEventListener('click',()=>{$('filter').value='';draw()});$('download').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='spectrascan-investigation-'+report.snapshot_id+'.json';a.click();URL.revokeObjectURL(a.href)});draw();
 </script></body></html>'''
