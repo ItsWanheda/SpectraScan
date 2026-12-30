@@ -74,4 +74,11 @@ class PhaseGTests(unittest.TestCase):
         report=analyze_threats(g,observations=rows,baseline=build_behavioral_baseline(rows))
         self.assertNotIn("new_communication_peer",{x.code for x in report.findings})
         self.assertNotIn("new_service_communication",{x.code for x in report.findings})
-if __name__=="__main__": unittest.main()
+
+    def test_host_activity_surge_compares_current_behaviour_to_baseline(self):
+        g,*_=graph()
+        baseline=build_behavioral_baseline([flow("10.0.1.20",5432)])
+        current=[flow("10.0.1.20",5432) for _ in range(6)]
+        report=analyze_threats(g,observations=current,baseline=baseline)
+        self.assertIn("host_activity_surge",{x.code for x in report.findings})
+\nif __name__=="__main__": unittest.main()
