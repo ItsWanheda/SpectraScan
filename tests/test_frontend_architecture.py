@@ -1,4 +1,4 @@
-"""K14–K27 frontend manifest and deterministic builder tests."""
+"""K14–K28 frontend manifest and deterministic builder tests."""
 import json,os,tempfile,unittest
 from pathlib import Path
 from modules.topology.frontend.build import FrontendBuildError,build_frontend_bundle,read_frontend_manifest
@@ -11,8 +11,8 @@ class FrontendArchitectureTests(unittest.TestCase):
  def test_deterministic_private_bundle(self):
   a=build_frontend_bundle();self.assertEqual(a,build_frontend_bundle())
   self.assertTrue(a.startswith("/* SpectraScan frontend bundle 1.0.0"));self.assertIn('(function () {\n"use strict";',a)
-  self.assertTrue(a.rstrip().endswith("})();"));self.assertEqual(a.count("/* module:"),23)
-  self.assertIn("function createWorkbenchLayout",a);self.assertIn("function renderDashboard",a);self.assertIn("function initCommandPalette",a);self.assertIn("function initAdvancedFilters",a);self.assertIn("function createThreeEngine",a);self.assertIn("function createDeviceModelCatalog",a);self.assertIn("function relationshipCategory",a);self.assertIn("relationshipIsDirected",a);self.assertIn("InstancedMesh",a);self.assertIn("THREE.WebGLRenderer",a);self.assertIn("function renderDeviceInspector",a);self.assertIn("data-inspector-tab",a);self.assertIn("function renderAttackSurface",a);self.assertIn("External vantage verified",a);self.assertIn("function renderAttackPaths",a);self.assertIn("attack-paths",a);self.assertIn("ATTACK_PATH_MAX_EXPANSIONS",a);self.assertIn("attack-surface",a);self.assertIn("function renderHistoricalTimeline",a);self.assertIn("historyCompareSnapshots",a);self.assertIn("function startHistoryReplay",a);self.assertIn("history-timeline",a)
+  self.assertTrue(a.rstrip().endswith("})();"));self.assertEqual(a.count("/* module:"),24)
+  self.assertIn("function createWorkbenchLayout",a);self.assertIn("function renderDashboard",a);self.assertIn("function initCommandPalette",a);self.assertIn("function initAdvancedFilters",a);self.assertIn("function createThreeEngine",a);self.assertIn("function createDeviceModelCatalog",a);self.assertIn("function relationshipCategory",a);self.assertIn("relationshipIsDirected",a);self.assertIn("InstancedMesh",a);self.assertIn("THREE.WebGLRenderer",a);self.assertIn("function renderDeviceInspector",a);self.assertIn("data-inspector-tab",a);self.assertIn("function renderAttackSurface",a);self.assertIn("External vantage verified",a);self.assertIn("function renderAttackPaths",a);self.assertIn("attack-paths",a);self.assertIn("ATTACK_PATH_MAX_EXPANSIONS",a);self.assertIn("attack-surface",a);self.assertIn("function renderHistoricalTimeline",a);self.assertIn("historyCompareSnapshots",a);self.assertIn("function startHistoryReplay",a);self.assertIn("history-timeline",a);self.assertIn("function renderDigitalTwin",a);self.assertIn("digital-twin",a);self.assertIn("build_temporal_twin",a);self.assertIn("spectrascan-temporal-network-twin",a)
  def _manifest(self,r,mods,entry):
   (r/"manifest.json").write_text(json.dumps({"schema":"spectrascan-frontend-manifest","version":"1.0.0","delivery":"single-inline-classic-script","wrapper":"strict-iife","entrypoint":entry,"modules":mods}),encoding="utf-8")
  def test_dependency_order_and_traversal_rejected(self):
