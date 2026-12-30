@@ -52,8 +52,27 @@ function advancedMatches(category,item){
  const results=applicable.map(condition=>evaluateAdvancedCondition(condition,category,item));
  return advancedFilterLogic==="or"?results.some(Boolean):results.every(Boolean);
 }
+function hasAdvancedAssetScope(){return advancedFilterConditions.some(condition=>filterCategory(condition.field)==="asset");}
+function advancedRelationshipMatches(edge){
+ if(!advancedMatches("relationship",edge))return false;
+ if(!hasAdvancedAssetScope())return true;
+ const source=nodeById.get(edge.source),target=nodeById.get(edge.target);
+ return !!source&&!!target&&advancedMatches("asset",source)&&advancedMatches("asset",target);
+}
+function advancedServiceMatches(service){
+ if(!advancedMatches("service",service))return false;
+ if(!hasAdvancedAssetScope())return true;
+ const address=String(service.address||service.target||service.host||"");
+ const node=nodes.find(item=>[item.identity,item.attributes?.address,item.attributes?.ip,...(Array.isArray(item.attributes?.addresses)?item.attributes.addresses:[])].some(value=>value&&String(value)===address));
+ return !!node&&advancedMatches("asset",node);
+}
+function advancedFindingMatches(finding){
+ if(!advancedMatches("finding",finding))return false;
+ if(!hasAdvancedAssetScope())return true;
+ return (Array.isArray(finding.entities)?finding.entities:[]).some(id=>{const node=nodeById.get(id);return !!node&&advancedMatches("asset",node);});
+}
 function advancedFilterCounts(){
- const filtered={assets:nodes.filter(item=>advancedMatches("asset",item)).length,relationships:edges.filter(item=>advancedMatches("relationship",item)).length,services:services.filter(item=>advancedMatches("service",item)).length,findings:findings.filter(item=>advancedMatches("finding",item)).length};
+ const filtered={assets:nodes.filter(item=>advancedMatches("asset",item)).length,relationships:edges.filter(advancedRelationshipMatches).length,services:services.filter(advancedServiceMatches).length,findings:findings.filter(advancedFindingMatches).length};
  return {filtered,total:{assets:nodes.length,relationships:edges.length,services:services.length,findings:findings.length}};
 }
 function persistAdvancedPresets(){
