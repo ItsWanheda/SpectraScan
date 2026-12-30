@@ -1,6 +1,6 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** Phase A foundation and Phase B discovery primitives implemented on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. CI verification is still required.
+> **Status:** Phase A foundation, Phase B discovery primitives, and Phase C network intelligence implementation are present on the development branch. This is not a release. The 2.6.0 snapshot and its report schema remain unchanged. Phase C CI verification is pending.
 
 ### Added — Phase A
 - Add a separately versioned network-topology schema, `spectrascan-network-topology` 1.0.0.
