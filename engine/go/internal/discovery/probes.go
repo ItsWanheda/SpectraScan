@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -38,6 +39,7 @@ type SystemProber struct{}
 
 func (SystemProber) ICMPEcho(ctx context.Context, address string, timeout time.Duration) ProbeResult {
 	result := ProbeResult{Status:ProbeNoResponse, Method:"icmp_echo"}
+	if ctx == nil || validateProbeTimeout(timeout) != nil { result.Status, result.Detail = ProbeUnavailable, "invalid probe context or timeout"; return result }
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	args, err := pingArgs(address, timeout)
@@ -59,6 +61,7 @@ func (SystemProber) ICMPEcho(ctx context.Context, address string, timeout time.D
 }
 
 func pingArgs(address string, timeout time.Duration) ([]string, error) {
+	if err := validateProbeTimeout(timeout); err != nil { return nil, err }
 	if _, err := netipParse(address); err != nil { return nil, err }
 	milliseconds := int(timeout / time.Millisecond)
 	if milliseconds < 1 { milliseconds = 1 }
@@ -76,6 +79,7 @@ func pingArgs(address string, timeout time.Duration) ([]string, error) {
 
 func (SystemProber) TCPConnect(ctx context.Context, address string, port uint16, timeout time.Duration) ProbeResult {
 	result := ProbeResult{Status:ProbeNoResponse, Method:"tcp_connect"}
+	if ctx == nil || port == 0 || validateProbeTimeout(timeout) != nil { result.Status, result.Detail = ProbeUnavailable, "invalid probe context, port, or timeout"; return result }
 	if _, err := netipParse(address); err != nil { result.Detail = err.Error(); return result }
 	dialer := net.Dialer{Timeout:timeout}
 	connection, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(address, strconv.Itoa(int(port))))
@@ -100,8 +104,11 @@ func netipParse(value string) (string, error) {
 	return address.String(), nil
 }
 
-type boundedBuffer struct { data []byte; limit int }
+// boundedBuffer is shared by exec.Cmd stdout/stderr copy goroutines.
+type boundedBuffer struct { mu sync.Mutex; data []byte; limit int }
 func (b *boundedBuffer) Write(value []byte) (int,error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	n := len(value)
 	remaining := b.limit-len(b.data)
 	if remaining > 0 {
