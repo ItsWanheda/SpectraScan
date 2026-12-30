@@ -477,6 +477,12 @@ def analyze_security_surface(
                                                  "Drift is not automatically a policy violation."],
                          "evidence": list(change["evidence"])})
     findings.sort(key=lambda x: (-x["risk_score"], x["code"], x["id"]))
+    risk_by_asset = {}
+    for finding in findings:
+        for asset_id in finding["asset_ids"]:
+            risk_by_asset[asset_id] = max(risk_by_asset.get(asset_id, 0.0), finding["risk_score"])
+    assets = [{**asset, "risk_score": round(risk_by_asset.get(asset["id"], 0.0), 2)}
+              for asset in assets]
     suppressed, active = [], []
     for finding in findings:
         matched = next((rule for rule in rules if rule.matches(finding, current_time)), None)
@@ -534,7 +540,7 @@ e("scoring").textContent=d.scoring.formula+"\\n\\n"+d.scoring.criticality+"\\n\\
 e("assets").innerHTML=d.assets.slice().sort((a,b)=>b.criticality-a.criticality).slice(0,20).map(a=>'<p><b>'+esc(a.label)+'</b> · '+a.kind+' · criticality '+a.criticality+'<br><small>'+esc(a.criticality_reasons.join("; "))+'</small></p>').join("");
 const width=900,height=440,svg=e("graph"),ns=d.assets.slice(0,100),positions=new Map(ns.map((n,i)=>[n.id,{x:450+Math.cos(i*2*Math.PI/Math.max(1,ns.length))*Math.min(350,ns.length*13),y:220+Math.sin(i*2*Math.PI/Math.max(1,ns.length))*170}]));
 let graph="";for(const r of d.relationships){const a=positions.get(r.source),b=positions.get(r.target);if(a&&b)graph+='<line class="edge" x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" opacity="'+(r.classification==="observed"?1:.4)+'"><title>'+esc(r.relationship)+" · "+esc(r.classification)+'</title></line>'}
-for(const n of ns){const p=positions.get(n.id);graph+='<circle class="node '+(n.criticality>.7?"risk":"")+'" cx="'+p.x+'" cy="'+p.y+'" r="'+(7+n.criticality*7)+'"><title>'+esc(n.label)+" · "+esc(n.kind)+" · criticality "+n.criticality+'</title></circle><text x="'+(p.x+10)+'" y="'+(p.y+4)+'" fill="#e8eef4" font-size="11">'+esc(n.label.slice(0,22))+'</text>'}svg.innerHTML=graph;
+for(const n of ns){const p=positions.get(n.id);graph+='<circle class="node '+(n.risk_score>=70?"risk":"")+'" cx="'+p.x+'" cy="'+p.y+'" r="'+(7+n.criticality*7)+'"><title>'+esc(n.label)+" · "+esc(n.kind)+" · criticality "+n.criticality+'</title></circle><text x="'+(p.x+10)+'" y="'+(p.y+4)+'" fill="#e8eef4" font-size="11">'+esc(n.label.slice(0,22))+'</text>'}svg.innerHTML=graph;
 function render(q=""){e("findings").innerHTML=d.findings.filter(f=>(f.title+" "+f.code+" "+f.reasons.join(" ")).toLowerCase().includes(q.toLowerCase())).map(f=>'<article><b>'+esc(f.title)+'</b> <span class="pill">'+esc(f.severity)+'</span><p>Risk '+f.risk_score+' / 100 · confidence '+f.confidence+' · '+esc(f.classification)+'</p><p>'+f.reasons.map(esc).join("<br>")+'</p><small>'+f.evidence.map(x=>esc(x.method||x.source||"evidence")).join(" · ")+'</small></article>').join("")||"<p>No active findings.</p>"}render();e("filter").oninput=x=>render(x.target.value);
 e("vulns").innerHTML=d.vulnerability_exposures.map(v=>'<article><b>'+esc(v.cve)+'</b> · '+esc(v.severity)+' · '+esc(v.classification)+'<p>Risk '+v.risk_score+' · '+esc(v.address||"No endpoint")+(v.port?":"+v.port:"")+'</p>'+v.reasons.map(esc).join("<br>")+'</article>').join("")||"<p>No vulnerability intelligence.</p>";
 e("drift").innerHTML=d.drift.map(x=>'<article><b>'+esc(x.label)+'</b><pre>'+esc(JSON.stringify(x.changes,null,2))+'</pre></article>').join("")||"<p>No security-relevant configuration changes.</p>";
