@@ -853,8 +853,17 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
         evidence = observation.evidence or (ObservationEvidence("active discovery", observation.method,
                                                                  details={"status": observation.status}),)
         from .device_fingerprints import classify_device_fingerprint
+        service_names = {
+            21: "ftp", 22: "openssh", 25: "smtp", 53: "dns", 80: "http",
+            110: "pop3", 143: "imap", 443: "https", 445: "smb",
+            554: "rtsp", 631: "ipp printer", 9100: "jetdirect printer",
+            3389: "rdp", 5432: "postgresql", 3306: "mysql",
+            6379: "redis", 8080: "http proxy", 8443: "https",
+        }
         classification, score, fingerprint_evidence = classify_device_fingerprint(
-            hostname=observation.hostname, services=tuple(f"{port}/tcp" for port in observation.open_ports),
+            hostname=observation.hostname,
+            services=tuple(f"{service_names.get(port, 'tcp')} {port}/tcp"
+                           for port in observation.open_ports),
             banners=observation.service_banners,
         )
         reason = "; ".join(fingerprint_evidence)
