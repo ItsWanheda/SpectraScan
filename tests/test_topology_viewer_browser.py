@@ -560,3 +560,30 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
+
+    def test_k24_network_intelligence_dashboard_uses_supplied_data_and_discloses_limits(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("[data-tab=dashboard]").click()
+                page.wait_for_function("document.querySelector('.dashboard-intelligence') !== null")
+                text = page.locator("#dashboardPane").inner_text()
+                self.assertIn("Network intelligence", text)
+                self.assertIn("Entity composition", text)
+                self.assertIn("Evidence classification", text)
+                self.assertIn("Relationship types", text)
+                self.assertIn("Traffic protocols", text)
+                self.assertIn("Reported open services", text)
+                self.assertIn("Evidence coverage and data limits", text)
+                self.assertIn("No subnet attributes supplied.", text)
+                self.assertIn("do not establish segmentation, reachability, utilization", text)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
