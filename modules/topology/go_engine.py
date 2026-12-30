@@ -242,6 +242,36 @@ def _number(value: Any, name: str, minimum: float = 0.0, maximum: float = 1.0) -
     return result
 
 
+def _parse_tls(value: Any, name: str) -> Mapping[str, Any]:
+    row = _mapping(value, name)
+    _text(row.get("version"), f"{name}.version", 80)
+    _text(row.get("cipher_suite"), f"{name}.cipher_suite", 160)
+    for field_name, limit in (
+        ("server_name", 253),
+        ("certificate_subject", 2048),
+        ("certificate_issuer", 2048),
+        ("verification_error", 2048),
+    ):
+        field_value = row.get(field_name)
+        if field_value is not None:
+            _text(field_value, f"{name}.{field_name}", limit, allow_empty=True)
+    not_before = row.get("not_before")
+    not_after = row.get("not_after")
+    parsed_before = _timestamp(not_before, f"{name}.not_before")[1] if not_before is not None else None
+    parsed_after = _timestamp(not_after, f"{name}.not_after")[1] if not_after is not None else None
+    if parsed_before is not None and parsed_after is not None and parsed_after < parsed_before:
+        raise GoEngineProtocolError(f"{name} certificate validity interval is inverted")
+    san_count = row.get("san_count")
+    if isinstance(san_count, bool) or not isinstance(san_count, int) or not 0 <= san_count <= 10000:
+        raise GoEngineProtocolError(f"{name}.san_count is invalid")
+    if not isinstance(row.get("chain_verified"), bool):
+        raise GoEngineProtocolError(f"{name}.chain_verified must be boolean")
+    findings = _sequence(row.get("findings", []), f"{name}.findings", 64)
+    for index, finding in enumerate(findings):
+        _text(finding, f"{name}.findings[{index}]", 256)
+    return dict(row)
+
+
 def _sort_networks(values: Iterable[Any]) -> tuple[str, ...]:
     unique = {str(value): value for value in values}
     return tuple(sorted(unique, key=lambda item: (
@@ -584,9 +614,12 @@ def _parse_report(
             service_name = _text(svc.get("service", "unknown"), "service name", 200, allow_empty=True)
             fingerprint = _text(svc.get("fingerprint", ""), "service fingerprint", 2048, allow_empty=True)
             confidence = _text(svc.get("confidence", "none"), "service confidence", 32)
+            exposure_status = svc.get("exposure_status", "not_evaluated")
+            if exposure_status not in {"expected", "unexpected", "not_evaluated"}:
+                raise GoEngineProtocolError(f"invalid service baseline status for {address}:{port}")
             tls_info = svc.get("tls")
             if tls_info is not None:
-                tls_info = _mapping(tls_info, "TLS observation")
+                tls_info = _parse_tls(tls_info, f"targets[{target_index}].services[{service_index}].tls")
             service_evidence = [
                 item for item in evidence
                 if item.method in {"service_fingerprint", "tls_handshake"}
@@ -597,6 +630,13 @@ def _parse_report(
                     raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks connected TCP evidence")
                 if not service_evidence or host_status != "responsive":
                     raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks matching fingerprint evidence or responsive host status")
+            if exposure_status in {"expected", "unexpected"}:
+                service_evidence.append(ObservationEvidence(
+                    "spectrascan_go_service_policy", "exact_endpoint_baseline_comparison",
+                    service_evidence[0].observed_at if service_evidence else None,
+                    {"address": address, "port": port, "baseline_status": exposure_status,
+                     "classification": "policy_comparison", "not_a_vulnerability_verdict": True},
+                ))
             if tls_info is not None:
                 tls_evidence = ObservationEvidence(
                     "spectrascan_go_tls_intelligence", "tls_handshake_result",
@@ -657,7 +697,7 @@ def _parse_report(
                 raise GoEngineProtocolError(f"invalid MAC address for {address}")
         vendor = row.get("vendor")
         if vendor is not None:
-            vendor = _text(vendor, "vendor", 256)
+            vendor = _text(vendor, "vendor", 120)
             vendors[address] = vendor
             if mac:
                 evidence.append(ObservationEvidence(
