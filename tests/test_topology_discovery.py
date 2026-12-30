@@ -7,7 +7,7 @@ from modules.topology.discovery import (
     DiscoveryObservation, DiscoveryResult, GatewayRoute, InterfaceAddress, NetworkInterface,
     build_topology, classify_device, collect_interfaces, derive_networks,
     normalize_scope, parse_linux_ipv4_routes, parse_linux_ipv6_routes,
-    resolve_host_addresses, discover_hosts,
+    resolve_host_addresses, discover_hosts, merge_discovery_results,
 )
 from modules.topology.models import ObservationEvidence
 
@@ -95,8 +95,19 @@ class NetworkDiscoveryTests(unittest.TestCase):
         graph = build_topology(result, snapshot_id="fixture-snapshot")
         self.assertTrue(any(node.kind == "gateway" for node in graph.nodes))
         self.assertTrue(any(edge.relationship == "default_gateway" for edge in graph.edges))
+        self.assertTrue(any(edge.relationship == "member_of" for edge in graph.edges))
         self.assertTrue(all(edge.evidence for edge in graph.edges if edge.classification == "observed"))
         self.assertEqual(graph.to_dict()["topology_schema"]["name"], "spectrascan-network-topology")
+
+    def test_merge_keeps_local_and_active_discovery_facts(self):
+        local = DiscoveryResult(networks=("192.0.2.0/24",))
+        active = DiscoveryResult(observations=(
+            DiscoveryObservation("192.0.2.8", "responsive", "tcp-connect", 0.98,
+                                evidence=(ObservationEvidence("fixture", "tcp-connect"),)),
+        ))
+        merged = merge_discovery_results(local, active)
+        self.assertEqual(merged.networks, ("192.0.2.0/24",))
+        self.assertEqual(merged.observations[0].address, "192.0.2.8")
 
     def test_inferred_device_classification_does_not_claim_observation(self):
         evidence = ObservationEvidence("fixture", "hostname banner")
