@@ -3796,11 +3796,11 @@ def main(argv: Optional[List[str]] = None):
         discovery_requested = any(discovery_modes)
         if discovery_requested and not args.target:
             parser.error("Network-discovery options require -t/--target")
-        if discovery_requested and any(option_was_provided(
+        if discovery_requested and option_was_provided(
             "-p", "--ports", "-T", "--timing", "--timeout", "--async-scan",
             "--scan-type", "--vuln-scan", "--cve-correlate", "--os-detect",
             "--http-enum", "--tls-scan", "--web-enum"
-        )):
+        ):
             parser.error("Network-discovery operations cannot be combined with port-scan options")
         if args.web_enum and args.brute_force:
             parser.error("--web-enum and --brute-force must run separately")
