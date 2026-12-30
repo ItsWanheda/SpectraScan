@@ -51,11 +51,19 @@
       ]
     },
     {
+      "id": "device-models",
+      "path": "device-models.js",
+      "depends_on": [
+        "three-vendor"
+      ]
+    },
+    {
       "id": "three-engine",
       "path": "three-engine.js",
       "depends_on": [
         "three-vendor",
-        "bootstrap"
+        "bootstrap",
+        "device-models"
       ]
     },
     {
