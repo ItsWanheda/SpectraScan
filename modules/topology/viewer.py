@@ -288,6 +288,66 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:560px){.attack-surface-pane{padding:13px 10px}.attack-surface-head{display:block}.attack-surface-head .dashboard-actions{margin-top:10px}.attack-surface-metrics{gap:7px}.attack-surface-metric{padding:10px}.attack-surface-row{padding:10px}.attack-surface-row-top{display:block}.attack-surface-state{display:inline-block;max-width:100%;margin-top:8px}.attack-surface-filter-buttons{gap:5px}.attack-surface-filter{font-size:9px;padding:6px 7px}}
  
 
+
+/* K29 — evidence-qualified security relationship graph. */
+.stage.security-graph-active{overflow:hidden}
+.stage.security-graph-active #scene,.stage.security-graph-active #sceneWebGL,.stage.security-graph-active .stage-top,.stage.security-graph-active #minimap,.stage.security-graph-active .legend,.stage.security-graph-active #hud{display:none}
+.security-graph-pane{position:absolute;inset:0;z-index:3;overflow:auto;padding:clamp(14px,2.2vw,30px);background:var(--ss-color-canvas)}
+.security-graph-head,.security-graph-controls,.security-graph-canvas-wrap,.security-graph-limitations,.security-graph-relationship-list,.security-graph-selection{max-width:1600px;margin:0 auto 13px}
+.security-graph-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.security-graph-head h1{margin:3px 0;font-size:clamp(20px,2vw,28px)}
+.security-graph-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:1600px;margin:0 auto 12px}
+.security-graph-metric{min-width:0;padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.security-graph-metric strong,.security-graph-metric span,.security-graph-metric small{display:block}
+.security-graph-metric strong{font-size:clamp(19px,2vw,26px);font-variant-numeric:tabular-nums}
+.security-graph-metric span{margin-top:4px;font-size:10px}
+.security-graph-metric small{margin-top:3px;color:var(--ss-color-text-muted);font-size:9px}
+.security-graph-controls{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(130px,1fr));gap:7px;padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.security-graph-controls .search{width:100%;min-width:0;margin:0}
+.security-graph-controls select{width:100%;min-width:0;padding:8px;border:1px solid var(--ss-color-border);border-radius:6px;background:var(--ss-color-surface-inset);color:var(--ss-color-text);font-size:10px}
+.security-graph-status{max-width:1600px;margin:0 auto 9px;color:var(--ss-color-text-muted);font-size:10px}
+.security-graph-canvas-wrap{padding:11px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface);overflow:hidden}
+.security-graph-canvas-wrap h2,.security-graph-limitations h2,.security-graph-relationship-list h2{margin:0 0 9px;font-size:13px}
+.security-graph-legend{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 8px;color:var(--ss-color-text-muted);font-size:9px}
+.security-graph-legend span{display:inline-flex;align-items:center;gap:5px}
+.security-graph-legend .observed:before,.security-graph-legend .inferred:before{content:"";display:inline-block;width:18px;border-top:2px solid var(--ss-evidence-observed)}
+.security-graph-legend .inferred:before{border-top-style:dashed;border-color:var(--ss-evidence-inferred)}
+.security-graph-svg{display:block;width:100%;height:auto;max-height:980px;overflow:visible}
+.security-graph-lane-title{fill:var(--ss-color-text-muted);font-size:12px;font-weight:700;text-anchor:middle}
+.security-graph-edge{stroke:var(--ss-evidence-observed);stroke-width:2;opacity:.7;cursor:pointer;fill:none}
+.security-graph-edge.inferred{stroke:var(--ss-evidence-inferred);stroke-dasharray:6 5}
+.security-graph-edge.selected{stroke:var(--ss-color-focus);stroke-width:4;opacity:1}
+.security-graph-arrow{fill:var(--ss-color-text-muted)}
+.security-graph-node{cursor:pointer;outline:none}
+.security-graph-node rect{fill:var(--ss-color-surface-raised);stroke:var(--ss-color-border-strong);stroke-width:1.2}
+.security-graph-node.asset rect{stroke:var(--ss-color-host)}
+.security-graph-node.service rect{stroke:var(--ss-color-service)}
+.security-graph-node.identity rect{stroke:var(--ss-color-device)}
+.security-graph-node.vulnerability rect,.security-graph-node.finding rect{stroke:var(--ss-color-risk-high)}
+.security-graph-node.threat_indicator rect{stroke:var(--ss-color-risk-medium)}
+.security-graph-node.selected rect,.security-graph-node:focus rect{stroke:var(--ss-color-focus);stroke-width:3}
+.security-graph-node-label{fill:var(--ss-color-text);font-size:11px;font-weight:700}
+.security-graph-node-kind{fill:var(--ss-color-text-muted);font-size:8px}
+.security-graph-limitations,.security-graph-relationship-list,.security-graph-selection{padding:12px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.security-graph-limitations>p{margin:5px 0;color:var(--ss-color-text-muted);font-size:10px;line-height:1.5}
+.security-graph-unresolved{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.security-graph-unresolved div{padding:6px 8px;border:1px solid var(--ss-color-border);border-radius:6px;color:var(--ss-color-text-muted);font-size:9px}
+.security-graph-relationship-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.security-graph-relationship{display:grid;gap:4px;min-width:0;padding:9px;text-align:left;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-raised)}
+.security-graph-relationship.selected{border-color:var(--ss-color-focus)}
+.security-graph-relationship strong{font-size:10px;overflow-wrap:anywhere}
+.security-graph-relationship span,.security-graph-relationship small{color:var(--ss-color-text-muted);font-size:9px;overflow-wrap:anywhere}
+.security-graph-selection h2{margin:3px 0 6px;font-size:15px;overflow-wrap:anywhere}
+.security-graph-json{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-inset);color:var(--ss-color-text-muted);font-size:9px}
+.security-graph-evidence-list{display:grid;gap:6px;margin-top:10px}
+.security-graph-evidence-list h3{margin:0;font-size:11px}
+.security-graph-evidence{padding:8px;border-left:2px solid var(--ss-evidence-observed);background:var(--ss-color-surface-raised);color:var(--ss-color-text-muted);font-size:9px;overflow-wrap:anywhere}
+.security-graph-evidence small{display:block;margin-top:4px;color:var(--ss-color-text-subtle);font-size:8px}
+.security-graph-open-entity{margin-top:10px}
+@media(max-width:1100px){.security-graph-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.security-graph-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.security-graph-relationship-rows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.top-actions #securityGraphToggle{display:none}}
+@media(max-width:560px){.security-graph-pane{padding:12px 9px}.security-graph-head{display:block}.security-graph-controls{grid-template-columns:minmax(0,1fr)}.security-graph-metrics{gap:6px}.security-graph-metric{padding:9px}.security-graph-canvas-wrap{padding:7px}.security-graph-svg{max-height:none}.security-graph-relationship-rows{grid-template-columns:minmax(0,1fr)}}
+
 /* K28 — time-aware network digital twin. */
 .stage.digital-twin-active{overflow:hidden}
 .stage.digital-twin-active #scene,.stage.digital-twin-active #sceneWebGL,.stage.digital-twin-active .stage-top,.stage.digital-twin-active #minimap,.stage.digital-twin-active .legend,.stage.digital-twin-active #hud{display:none}
@@ -426,7 +486,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button><button id="securityGraphToggle" type="button" data-tab="security-graph">Security Graph</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
 <div class="layout">
@@ -468,6 +528,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
   <section id="attackSurfacePane" class="attack-surface-pane" aria-label="Attack surface visualization" hidden></section>
   <section id="attackPathsPane" class="attack-paths-pane" aria-label="Attack path visualization" hidden></section>
   <section id="digitalTwinPane" class="digital-twin-pane" aria-label="Time-aware network digital twin" hidden></section>
+  <section id="securityGraphPane" class="security-graph-pane" aria-label="Evidence-qualified security relationship graph" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to orbit, Shift-drag or middle-drag to pan, scroll or use +/- to zoom, double-click to focus, right-click for context selection, and use arrow keys to navigate." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
