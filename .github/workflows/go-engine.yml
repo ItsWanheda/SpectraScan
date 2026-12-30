@@ -1,0 +1,49 @@
+name: Go Engine
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "release/**"]
+    paths:
+      - "engine/go/**"
+      - ".github/workflows/go-engine.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/go/**"
+      - ".github/workflows/go-engine.yml"
+
+concurrency:
+  group: spectrascan-go-ci
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Go tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: engine/go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+          cache-dependency-path: engine/go/go.mod
+      - name: Run unit tests
+        run: go test ./...
+      - name: Run static analysis
+        run: go vet ./...
+      - name: Verify command version
+        run: go run ./cmd/spectrascan-engine --version
+      - name: Verify configuration diagnostics
+        run: go run ./cmd/spectrascan-engine --check-config
+      - name: Race detector
+        if: runner.os == 'Linux'
+        run: go test -race ./...
