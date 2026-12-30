@@ -1,0 +1,165 @@
+name: Go Packaging
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "release/**"]
+    tags: ["v*"]
+    paths:
+      - "engine/go/**"
+      - ".github/workflows/go-packaging.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/go/**"
+      - ".github/workflows/go-packaging.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Packaging tests and native smoke test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: engine/go/go.mod
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Go module integrity
+        run: |
+          go mod verify
+          go list -m all
+      - name: Run Go tests and static analysis
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Test deterministic packaging tools
+        run: python -m unittest discover -s tools -p "test_*.py" -v
+      - name: Build versioned native executable
+        run: |
+          COMMIT="$GITHUB_SHA"
+          SHORT_COMMIT="$(printf '%s' "$COMMIT" | cut -c1-12)"
+          LDFLAGS="-s -w -buildid= -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Version=0.1.0-dev -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Commit=$COMMIT"
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o spectrascan-engine ./cmd/spectrascan-engine
+          ./spectrascan-engine --version | grep -F "SpectraScan Go Engine 0.1.0-dev (commit $SHORT_COMMIT)"
+
+  package:
+    name: Package ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    defaults:
+      run:
+        working-directory: engine/go
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up pinned Go toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: engine/go/go.mod
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build twice and compare executable bytes
+        shell: bash
+        run: |
+          VERSION="0.1.0-dev"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
+          fi
+          COMMIT="$GITHUB_SHA"
+          BINARY="spectrascan-engine"
+          if [ "$GOOS" = "windows" ]; then BINARY="spectrascan-engine.exe"; fi
+          mkdir -p dist/repro-a dist/repro-b dist/packages
+          LDFLAGS="-s -w -buildid= -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Version=$VERSION -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Commit=$COMMIT"
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-a/$BINARY" ./cmd/spectrascan-engine
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-b/$BINARY" ./cmd/spectrascan-engine
+          cmp "dist/repro-a/$BINARY" "dist/repro-b/$BINARY"
+          python tools/package.py --binary "dist/repro-a/$BINARY" --version "$VERSION" --commit "$COMMIT" --os "$GOOS" --arch "$GOARCH" --go-version "$(go env GOVERSION)" --output-dir dist/packages
+          rm -rf dist/repro-a dist/repro-b
+      - name: Upload package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectrascan-engine-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: engine/go/dist/packages/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish tagged Go Engine release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download all target packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: spectrascan-engine-*
+          path: dist
+          merge-multiple: true
+      - name: Create aggregate SHA-256 manifest
+        shell: bash
+        run: |
+          python - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+
+          directory = Path("dist")
+          packages = sorted(
+              path for path in directory.glob("spectrascan-engine_*")
+              if path.is_file() and not path.name.endswith(".sha256")
+          )
+          if len(packages) != 6:
+              raise SystemExit(f"expected 6 target packages, found {len(packages)}")
+          lines = []
+          for path in packages:
+              digest = sha256(path.read_bytes()).hexdigest()
+              lines.append(f"{digest}  {path.name}")
+          (directory / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="ascii")
+          PY
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "SpectraScan Go Engine $VERSION"

@@ -102,3 +102,14 @@ The real process integration test runs only when `SPECTRASCAN_GO_ENGINE` points 
 K11 hardens file and JSON input handling, OUI parsing, network protocol banners/headers, direct probe arguments and subprocess output concurrency. The current Go configuration exposes operational limits only and carries no credential fields; the Go module has no native secret store. A shared bounded reader rejects symlink/non-regular inputs; JSON pre-validation rejects duplicate keys and malformed/trailing input. The Go Engine CI also verifies module integrity and runs the Linux race detector.
 
 See [`docs/go-security-k11.md`](../../docs/go-security-k11.md) for control details, regression coverage and residual limitations. Authorization records remain operator-supplied JSON rather than cryptographically signed approvals; the Go engine remains subject to the explicit 4,096-target and eight-TCP-port ceilings.
+
+
+## Versioning and release packages — K12
+
+The source fallback version is 0.1.0-dev. Tagged builds inject the tag's SemVer (tag vX.Y.Z becomes version X.Y.Z) and the full Git commit SHA at link time. The --version command displays the version and abbreviated commit; discovery reports retain the engine version field used by the existing Python bridge.
+
+The Go Packaging workflow builds Linux, Windows and macOS artifacts for amd64 and arm64 using the pinned Go 1.27.5 toolchain and CGO-disabled cross-compilation. It builds each target twice and compares executable bytes before producing a deterministic tar.gz or ZIP package. Packages include the engine binary, README, MIT license, VERSION, build metadata and a user-level installer.
+
+Each package has a SHA-256 sidecar. A v-prefixed tag additionally publishes all six target archives, sidecars and an aggregate SHA256SUMS file as GitHub release assets. No artifact signature or provenance attestation is claimed by K12.
+
+See docs/packaging.md for target names, installer commands, local package builds and checksum verification.
