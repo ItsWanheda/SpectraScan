@@ -18,8 +18,10 @@ def _html():
                        "observed", 0.98, "192.0.2.21", (evidence,),
                        {"address": "192.0.2.21", "hostname": "peer-lab-host", "vlan": 20, "device_type": "server"})
     edge = NetworkEdge(stable_entity_id("link", "192.0.2.20-peer"), node.id, peer.id,
-                       "communicates_with", "observed", 0.9, (evidence,), {"vlan": 20})
-    graph = NetworkGraph("browser-layout-current", (node, peer), (edge,), {})
+                       "communicates_with", "observed", 0.9, (evidence,), {"vlan": 20, "directed": True})
+    dependency = NetworkEdge(stable_entity_id("link", "peer-depends-host"), peer.id, node.id,
+                            "depends_on", "inferred", 0.62, (), {"directionality": "directed"})
+    graph = NetworkGraph("browser-layout-current", (node, peer), (edge, dependency), {})
     previous = NetworkGraph("browser-layout-previous", (node,), (), {})
     return render_topology_html({
         "topology": graph.to_dict(),
@@ -454,6 +456,36 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     self.assertEqual(sum(status["models"].values()), status["devices"])
                     self.assertEqual(sum(status["lod"].values()), status["devices"])
                     self.assertGreater(status["devices"], 0)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k20_relationship_categories_direction_confidence_and_filtering(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader",
+                                              "--enable-webgl", "--ignore-gpu-blocklist"])
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#topologyToggle").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state !== 'initializing'")
+                self.assertTrue(page.locator("#relationshipFilter").is_visible())
+                self.assertEqual(page.locator("#relationshipFilter option").count(), 7)
+                status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                self.assertIn(status["state"], ("ready", "fallback"))
+                if status["state"] == "ready":
+                    self.assertEqual(status["relationshipCategories"]["logical"], 1)
+                    self.assertEqual(status["relationshipCategories"]["dependency"], 1)
+                    self.assertEqual(status["directedEdges"], 2)
+                    self.assertGreater(status["relationshipDrawCalls"], 0)
+                    page.locator("#relationshipFilter").select_option("logical")
+                    filtered = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                    self.assertEqual(filtered["relationshipCategories"], {"logical": 1})
+                    self.assertEqual(filtered["edges"], 1)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
