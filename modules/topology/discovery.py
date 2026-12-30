@@ -447,7 +447,7 @@ async def discover_hosts(
     ports: Iterable[int] = (22, 80, 443),
     timeout: float = 0.6,
     concurrency: int = 128,
-    min_concurrency: int = 8,
+    min_concurrency: int = 1,
     max_targets: int = MAX_DISCOVERY_TARGETS,
     scan_timeout: float = 120.0,
     rate_per_second: float = 200.0,
