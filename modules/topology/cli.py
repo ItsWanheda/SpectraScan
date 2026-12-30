@@ -57,7 +57,11 @@ def _validate(args):
     auth=AuthorizationScope.load(args.authorization)
     targets=config.get("targets")
     if not isinstance(targets,list) or not targets: raise ValueError("config.targets must be a non-empty array")
+    if not isinstance(config.get("ports","22,80,443"),str): raise ValueError("config.ports must be a comma-separated string or ranges")
     ports=_ports(config.get("ports","22,80,443"))
+    for key in ("expected_services","vulnerability_intelligence"):
+        if key in config and (not isinstance(config[key],list) or any(not isinstance(x,dict) for x in config[key])): raise ValueError(f"config.{key} must be an array of objects")
+    if "asset_criticality" in config and not isinstance(config["asset_criticality"],dict): raise ValueError("config.asset_criticality must be an object")
     cancel=threading.Event()
     previous=signal.getsignal(signal.SIGINT)
     def stop(_sig,_frame): cancel.set()
@@ -103,7 +107,7 @@ def _workbench(args):
         schema=str(data.get("schema","unknown"))
         reports.append({"source":str(path),"schema":schema})
         candidates=[]
-        for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths"):
+        for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
             rows=data.get(key,[])
             if isinstance(rows,list): candidates.extend((key,x) for x in rows)
         for parent,key in (("posture","findings"),("compliance","findings"),("policy_report","findings"),("monitoring","events"),("response_plan","recommendations"),("controls","controls"),("attack_surface","assets")):
