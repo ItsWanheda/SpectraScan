@@ -151,6 +151,37 @@ Imported findings are normalized into the shared evidence review queue. The
 network activity. Reports with unknown schemas are retained as source metadata
 but are not treated as verified findings.
 
+## Expanded investigation workbench
+
+The unified HTML workbench groups assets by supplied subnet, VLAN, network or gateway
+attributes and renders common device classes with distinct geometry (router,
+switch, firewall, server, printer, phone, access point, camera and workstation).
+Classification and device type remain evidence-dependent; an unknown fingerprint
+is not silently promoted to a confirmed device identity.
+
+The workbench also supports:
+- Layer filtering and network-zone outlines in the 3D scene.
+- Directional communication-flow overlays when imported flow records contain
+  source and destination identifiers, plus byte/packet counters and timestamps
+  in the traffic review panel.
+- Added, removed/not-observed and changed asset/relationship review when a
+  snapshot-difference report is imported.
+- Per-asset service/TLS evidence and linked security findings.
+- Shortest recorded relationship-path tracing between selected assets.
+- Responsive inventory and inspector panels on tablet and mobile layouts.
+
+Traffic visualization requires actual flow observations. The viewer does not
+synthesize packet data, and animated relationship indicators are not live traffic.
+Likewise, discovery status displayed in an exported HTML file is the status
+contained in the imported report. Continuous progress updates and newly found
+assets require a running discovery event transport; the offline HTML export does
+not itself keep a discovery process alive or connect to a scanner.
+
+For best results, pass the canonical topology plus the available intelligence,
+threat, defense, security-operations, active-validation, flow and historical
+diff JSON reports through repeatable `--reports` arguments. Unsupported report
+shapes are retained as source records rather than treated as verified evidence.
+
 ## Scope and limitations
 
 - TCP connect and TLS checks only; no exploit payloads or credentials.
