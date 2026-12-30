@@ -42,6 +42,8 @@ def _text(value: Any, field_name: str, limit: int = 256) -> str:
 
 
 def _ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    if not isinstance(value, str) or not value:
+        raise ValueError("IP address must be a non-empty string")
     try:
         return ipaddress.ip_address(value.split("%", 1)[0])
     except ValueError as exc:
@@ -177,7 +179,13 @@ def classify_device(*, hostname: Optional[str] = None, vendor: Optional[str] = N
     for label, pattern in _DEVICE_RULES:
         if pattern.search(text):
             return label, 0.82 if hostname else 0.68, "hostname_or_vendor_rule"
-    ports = set(open_ports)
+    try:
+        ports = set(open_ports)
+    except TypeError as exc:
+        raise ValueError("open_ports must be an iterable of port integers") from exc
+    if any(isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535
+           for port in ports):
+        raise ValueError("open_ports must contain integers in the range 1..65535")
     if 22 in ports and ({80, 443, 8080} & ports):
         return "server", 0.58, "service_port_heuristic"
     if 9100 in ports or 631 in ports:
