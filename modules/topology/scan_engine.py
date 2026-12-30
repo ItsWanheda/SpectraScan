@@ -481,7 +481,8 @@ async def run_bounded(
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise asyncio.TimeoutError("scan deadline exceeded")
-        return await asyncio.wait_for(probe(address), timeout=min(profile.connect_timeout * 4, remaining))
+        target_budget = profile.connect_timeout * max(4, len(profile.ports) + 1)
+        return await asyncio.wait_for(probe(address), timeout=min(target_budget, remaining))
 
     try:
         while pending:
