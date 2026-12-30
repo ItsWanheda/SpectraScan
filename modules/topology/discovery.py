@@ -98,6 +98,7 @@ class NetworkInterface:
             raise ValueError("too many addresses on interface")
         if any(not isinstance(item, InterfaceAddress) for item in self.addresses):
             raise ValueError("addresses must contain InterfaceAddress values")
+        object.__setattr__(self, "addresses", tuple(self.addresses))
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,7 @@ class DiscoveryObservation:
         ):
             raise ValueError("open_ports must contain integers in the range 1..65535")
         object.__setattr__(self, "open_ports", tuple(sorted(set(self.open_ports))))
+        object.__setattr__(self, "evidence", tuple(self.evidence))
 
 
 @dataclass(frozen=True)
