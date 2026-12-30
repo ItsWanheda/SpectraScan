@@ -27,18 +27,18 @@ class PhaseITests(unittest.TestCase):
   r=evaluate_compliance(g,p);self.assertEqual((r.passed,r.failed,r.not_applicable),(0,1,1))
  def test_compliance_remediation_state(self):
   g=graph("c");p=SecurityPolicy("tls","TLS","TLS required",{"kind":"service","attribute":"tls"},"Enable TLS","high",True)
-  r=evaluate_compliance(g,[p],remediation_status={p.id+":"+g.nodes[1].id:"in_progress"});self.assertEqual(r.findings[0].status,"in_progress")
+  service=next(n for n in g.nodes if n.kind=="service");r=evaluate_compliance(g,[p],remediation_status={p.id+":"+service.id:"in_progress"});self.assertEqual(r.findings[0].status,"in_progress")
  def test_attack_surface_new_assets(self):
   r=inventory_attack_surface(graph("new",True),previous=graph("old"))
   self.assertTrue(r.new_asset_ids);self.assertGreaterEqual(r.external_count,1)
  def test_control_regression(self):
-  old=graph("old",edge=False);new=graph("new",edge=True);c={"id":"seg","type":"relationship_absent","source":new.nodes[0].id,"target":new.nodes[1].id,"expected":False}
+  old=graph("old",edge=False);new=graph("new",edge=True);host=next(n for n in new.nodes if n.kind=="host");service=next(n for n in new.nodes if n.kind=="service");c={"id":"seg","type":"relationship_absent","source":host.id,"target":service.id,"expected":False}
   before=verify_security_controls(old,[c]);after=verify_security_controls(new,[c],previous=before)
   self.assertEqual(after.failed,1);self.assertTrue(after.controls[0].regression)
  def test_unknown_control(self):
   r=verify_security_controls(graph("u"),[{"id":"x","type":"attribute_equals","asset_id":"missing","attribute":"a","expected":True}]);self.assertEqual(r.unknown,1)
  def test_workbench_no_overwrite(self):
-  r=build_security_operations_report(graph("w"),control_definitions=[{"id":"c","type":"external_exposure_absent","asset_id":graph("w").nodes[1].id,"expected":True}])
+  r=build_security_operations_report(graph("w"),control_definitions=[{"id":"c","type":"external_exposure_absent","asset_id":next(n for n in graph("w").nodes if n.kind=="service").id,"expected":True}])
   with tempfile.TemporaryDirectory() as d:
    p=export_security_operations_report(r,Path(d)/"ops.html");self.assertIn("Security Operations",p.read_text())
    with self.assertRaises(FileExistsError):export_security_operations_report(r,p)
