@@ -352,7 +352,10 @@ def _discover(args):
                    "discovery_status": {"status":"starting","stream_url":stream_url,
                                         "progress":{"percent":0}}}
         workbench_path = write_topology_html(initial, args.workbench, overwrite=args.overwrite)
-        print(f"Open this workbench while discovery runs: {workbench_path}")
+        if engine == "go":
+            print(f"Open this workbench now; Go publishes its completed graph after scan: {workbench_path}")
+        else:
+            print(f"Open this workbench while discovery runs: {workbench_path}")
     if getattr(args, "resume", False) and not getattr(args, "checkpoint", None):
         raise ValueError("--resume requires --checkpoint")
     if getattr(args, "checkpoint", None) and Path(args.checkpoint).exists() and not getattr(args, "resume", False):
