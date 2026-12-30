@@ -81,18 +81,47 @@ def _workbench(args):
     topology=_json_file(args.topology,32*1024*1024)
     if "topology" not in topology: topology={"topology":topology}
     findings=list(topology.get("findings",[]))
+    services=list(topology.get("services",[]))
     reports=[]
+    def add_finding(item, source, index, default_severity="medium"):
+        if not isinstance(item,dict): return
+        severity=str(item.get("severity",default_severity)).lower()
+        if severity not in {"critical","high","medium","low","info","unknown"}: severity="unknown"
+        entities=item.get("entities",item.get("entity_ids",item.get("asset_ids",[])))
+        if not isinstance(entities,(list,tuple)): entities=[]
+        evidence=item.get("evidence",[])
+        if isinstance(evidence,dict): evidence=[evidence]
+        if not isinstance(evidence,list): evidence=[]
+        code=str(item.get("code",item.get("type",source)))[:100]
+        title=str(item.get("title",item.get("name",item.get("code",source))))[:300]
+        description=str(item.get("description",item.get("explanation",item.get("rationale",item.get("interpretation","Imported phase evidence."))))[:2000]
+        confidence=item.get("confidence",0.5)
+        if isinstance(confidence,bool) or not isinstance(confidence,(int,float)) or not 0<=confidence<=1: confidence=0.5
+        findings.append({"id":str(item.get("id",source+":"+str(index))),"code":code,"severity":severity,"title":title,"description":description,"entities":[x for x in entities if isinstance(x,str)],"evidence":evidence,"confidence":confidence,"risk_score":item.get("risk_score",0)})
     for path in args.reports:
         data=_json_file(path,32*1024*1024)
-        reports.append({"source":str(path),"schema":data.get("schema","unknown"),"data":data})
-        if data.get("schema")=="spectrascan-active-validation/1.0":
-            for item in data.get("vulnerabilities",[]):
-                findings.append({"id":"phase-j:"+str(item.get("cve","unknown"))+":"+str(item.get("target","")),"code":"active_vulnerability_exposure_lead","severity":item.get("severity","unknown"),"title":f"{item.get('cve','Potential vulnerability')} on {item.get('target')}:{item.get('port')}","description":item.get("limitations",""),"entities":[],"evidence":[item.get("evidence",{})],"confidence":0.5,"risk_score":0})
+        schema=str(data.get("schema","unknown"))
+        reports.append({"source":str(path),"schema":schema})
+        candidates=[]
+        for key in ("findings","risk_findings","events","recommendations","vulnerabilities"):
+            rows=data.get(key,[])
+            if isinstance(rows,list): candidates.extend((key,x) for x in rows)
+        for parent,key in (("posture","findings"),("compliance","findings"),("policy_report","findings"),("monitoring","events"),("response_plan","recommendations"),("controls","controls"),("attack_surface","assets")):
+            child=data.get(parent)
+            if isinstance(child,dict) and isinstance(child.get(key),list): candidates.extend((parent+"."+key,x) for x in child[key])
+        for index,(source,item) in enumerate(candidates):
+            if isinstance(item,dict): add_finding(item,source,index)
+        if schema=="spectrascan-active-validation/1.0":
+            for item in data.get("services",[]):
+                if isinstance(item,dict):
+                    services.append({"target":item.get("target"),"address":item.get("address"),"port":item.get("port"),"state":item.get("state"),"service":item.get("service"),"fingerprint":item.get("fingerprint"),"evidence":item.get("evidence",[])})
+                    if item.get("state")=="open" and any(x.get("method")=="exposure_policy" and x.get("unexpected") for x in item.get("evidence",[]) if isinstance(x,dict)):
+                        add_finding({"code":"unexpected_service_exposure","severity":"high","title":f"Unexpected service exposure: {item.get('target')}:{item.get('port')}","description":"An open TCP service was not present in the supplied expected-service inventory.","evidence":item.get("evidence",[]),"confidence":1.0},"phase-j",len(findings))
             for item in data.get("segmentation",[]):
-                if item.get("violation"):
-                    findings.append({"id":"phase-j:segmentation:"+str(len(findings)),"code":"segmentation_policy_violation","severity":"high","title":f"Unexpected {item.get('observed')} connectivity: {item.get('source')} → {item.get('destination')}:{item.get('port')}","description":"Active TCP connectivity differed from the declared segmentation expectation.","entities":[],"evidence":[item.get("evidence",{})],"confidence":1.0,"risk_score":75})
+                if isinstance(item,dict) and item.get("violation"):
+                    add_finding({"code":"segmentation_policy_violation","severity":"high","title":f"Unexpected {item.get('observed')} connectivity: {item.get('source')} → {item.get('destination')}:{item.get('port')}","description":"Active TCP connectivity differed from the declared segmentation expectation.","evidence":[item.get("evidence",{})],"confidence":1.0},"phase-j-segmentation",len(findings))
     topology["findings"]=findings
-    topology["phase_reports"]=reports
+    topology["services"]=services
     output=write_topology_html(topology,args.output,title="SpectraScan — Unified 3D Security Workbench",overwrite=args.overwrite)
     print(f"3D workbench written: {output}")
     print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
