@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -179,4 +180,38 @@ func TestScannerRejectsNonFiniteProbeRate(t *testing.T) {
 	if _, err := NewScanner(options, Dependencies{}); err == nil {
 		t.Fatal("NaN probe rate must be rejected")
 	}
+}
+
+ 
+type allResponsiveProber struct{}
+func(allResponsiveProber)ICMPEcho(context.Context,string,time.Duration)ProbeResult{return ProbeResult{Status:ProbeResponded}}
+func(allResponsiveProber)TCPConnect(context.Context,string,uint16,time.Duration)ProbeResult{return ProbeResult{Status:ProbeNoResponse}}
+
+type concurrencyResolver struct{active atomic.Int32;maximum atomic.Int32;calls atomic.Int32}
+func(r *concurrencyResolver)LookupAddr(ctx context.Context,_ string)([]string,error){
+ current:=r.active.Add(1)
+ for{previous:=r.maximum.Load();if current<=previous||r.maximum.CompareAndSwap(previous,current){break}}
+ r.calls.Add(1)
+ defer r.active.Add(-1)
+ timer:=time.NewTimer(20*time.Millisecond);defer timer.Stop()
+ select{case<-ctx.Done():return nil,ctx.Err();case<-timer.C:return []string{"zeta.example.","alpha.example."},nil}
+}
+func TestReverseDNSUsesBoundedConcurrentWorkersAndStableNameSelection(t *testing.T){
+ options:=DefaultOptions()
+ options.Workers=3;options.QueueSize=2;options.Timeout=200*time.Millisecond
+ options.RatePerSecond=1000;options.Burst=100
+ options.EnableARP=false;options.EnableICMP=true;options.EnableNeighborCache=false
+ options.EnableReverseDNS=true;options.EnableServiceIdentification=false;options.TCPPorts=nil
+ resolver:=&concurrencyResolver{}
+ scanner,err:=NewScanner(options,Dependencies{
+  Prober:allResponsiveProber{},Resolver:resolver,Interfaces:fakeInterfaces{},
+  Clock:func()time.Time{return time.Date(2030,1,1,0,0,0,0,time.UTC)},
+ })
+ if err!=nil{t.Fatal(err)}
+ report,err:=scanner.Discover(context.Background(),validApproval(),[]string{"192.0.2.0/29"},nil)
+ if err!=nil{t.Fatal(err)}
+ if resolver.calls.Load()!=6{t.Fatalf("reverse DNS calls=%d, want 6",resolver.calls.Load())}
+ if resolver.maximum.Load()<2{t.Fatalf("reverse DNS lookups did not overlap; max concurrency=%d",resolver.maximum.Load())}
+ if resolver.maximum.Load()>int32(options.Workers){t.Fatalf("reverse DNS concurrency=%d exceeds worker bound %d",resolver.maximum.Load(),options.Workers)}
+ for _,host:=range report.Targets{if host.Hostname!="alpha.example"{t.Fatalf("unstable PTR selection for %s: %q",host.Address,host.Hostname)}}
 }
