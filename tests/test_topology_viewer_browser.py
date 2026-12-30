@@ -61,6 +61,8 @@ def test_workbench_layout_and_controls_at_real_viewports(width, height):
         page.locator("#protocolFilter").select_option("tcp")
         page.locator("#riskFilter").select_option("high")
         page.locator("#portFilter").fill("443")
+        if width <= 820:
+            page.locator("#inspectorToggle").click()
         page.locator("[data-tab=history]").click()
         assert page.locator("#snapshotSlider").is_visible()
         page.locator("#snapshotPrevious").click()
