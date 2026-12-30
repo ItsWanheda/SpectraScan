@@ -21,3 +21,6 @@ from .threat import (ThreatIndicator, CommunicationObservation, ThreatFinding, T
 __all__ += ["ThreatIndicator", "CommunicationObservation", "ThreatFinding", "ThreatReport",
             "correlate_indicators", "build_behavioral_baseline", "analyze_threats",
             "export_threat_workbench"]
+
+from .defense import (ResponseRecommendation, ResponsePlan, plan_response, FirewallRule, PolicyFinding, PolicyReport, analyze_firewall_rules, ContainmentPlan, plan_containment, RemediationTask, create_remediation_tasks, update_remediation_task, DefensiveValidation, validate_defense, DefenseReport, build_defense_report, export_defense_workbench)
+__all__ += ["ResponseRecommendation", "ResponsePlan", "plan_response", "FirewallRule", "PolicyFinding", "PolicyReport", "analyze_firewall_rules", "ContainmentPlan", "plan_containment", "RemediationTask", "create_remediation_tasks", "update_remediation_task", "DefensiveValidation", "validate_defense", "DefenseReport", "build_defense_report", "export_defense_workbench"]
