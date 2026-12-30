@@ -5,7 +5,7 @@ Phase G adds an offline-first analysis layer over canonical topology. It consume
 ## G1 Behavioural anomaly detection
 - build_behavioral_baseline records peer, service, DNS and host observation baselines.
 - analyze_threats(..., baseline=...) detects new peer, service and DNS relationships.
-- Historical service-node deltas detect newly observed service exposure.
+- Historical topology deltas retain added/missing node and edge context; service-node deltas separately detect newly observed service exposure. Host observation-count and byte-volume surges are compared with baseline values.
 - Explicit segment metadata enables cross-segment communication leads.
 - A prior collection baseline is required for novelty detection; a baseline built from the same events intentionally yields no novelty.
 
@@ -19,7 +19,7 @@ CommunicationObservation represents imported flow/DNS evidence. Analysis identif
 Each finding uses bounded components: signal confidence 35%, behavioural anomaly 25%, network exposure 20%, asset importance 20%. Scores range 0–100 and map to low/medium/high/critical. Scores prioritize investigation; they are not calibrated probabilities of compromise.
 
 ## G5 Cross-phase investigation
-analyze_threats accepts Phase C intelligence and Phase F investigation reports or dictionaries and retains their source findings as context. previous_graph enables Phase E historical service exposure comparison. Entity IDs and evidence provenance are retained. Prior findings are not treated as independent confirmation.
+analyze_threats accepts Phase C intelligence and Phase F investigation reports or dictionaries and retains their source findings as context. previous_graph enables Phase E historical service exposure comparison. Entity IDs and evidence provenance are retained. Phase F attack-path nodes are correlated with affected assets, while inferred paths remain labelled as leads. Prior findings are not treated as independent confirmation.
 
 ## G6 Threat Intelligence Workbench
 ThreatReport.to_json produces bounded JSON. to_html and export_threat_workbench produce a self-contained HTML workbench with overview, affected-asset relationships, indicator matches, finding filters and timeline. Canvas relationships are schematic co-occurrence, not verified network paths. Export refuses to overwrite an existing file.
