@@ -1,0 +1,117 @@
+"""Independent fixtures for network discovery normalization and topology."""
+import ipaddress
+import socket
+import unittest
+
+from modules.topology.discovery import (
+    DiscoveryObservation, GatewayRoute, InterfaceAddress, NetworkInterface,
+    build_topology, classify_device, collect_interfaces, derive_networks,
+    normalize_scope, parse_linux_ipv4_routes, parse_linux_ipv6_routes,
+    resolve_host_addresses,
+)
+from modules.topology.models import ObservationEvidence
+
+
+class NetworkDiscoveryTests(unittest.TestCase):
+    def test_ipv4_and_ipv6_addresses_derive_distinct_networks(self):
+        interface = NetworkInterface("eth0", 2, addresses=(
+            InterfaceAddress("192.0.2.10", 24, socket.AF_INET, "private"),
+            InterfaceAddress("2001:db8:1::10", 64, socket.AF_INET6, "global"),
+            InterfaceAddress("fe80::10", 64, socket.AF_INET6, "link_local"),
+        ))
+        self.assertEqual(derive_networks((interface,)), ("192.0.2.0/24", "2001:db8:1::/64"))
+        self.assertEqual(len(derive_networks((interface,), include_link_local=True)), 3)
+
+    def test_interface_provider_is_normalized_and_sorted(self):
+        def provider():
+            return [
+                {"name": "zeta", "index": 9, "is_up": True, "addresses": ()},
+                {"name": "alpha", "index": 1, "is_up": False, "addresses": ()},
+            ]
+        result = collect_interfaces(provider)
+        self.assertEqual([item.name for item in result], ["alpha", "zeta"])
+
+    def test_linux_ipv4_default_gateway_fixture(self):
+        fixture = (
+            "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\n"
+            "eth0 00000000 0102A8C0 0003 0 0 100 00000000 0 0 0\n"
+            "eth0 0002A8C0 00000000 0001 0 0 100 00FFFFFF 0 0 0\n"
+        )
+        routes = parse_linux_ipv4_routes(fixture)
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].gateway, "192.168.2.1")
+        self.assertEqual(routes[0].interface, "eth0")
+
+    def test_linux_ipv6_default_gateway_fixture(self):
+        gateway = "fe800000000000000000000000000001"
+        fixture = f"00000000000000000000000000000000 00 00000000000000000000000000000000 00 {gateway} 00000064 00000000 00000000 00000001 eth0\n"
+        routes = parse_linux_ipv6_routes(fixture)
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0].gateway, "fe80::1")
+        self.assertEqual(routes[0].family, socket.AF_INET6)
+
+    def test_scope_is_explicit_and_bounded(self):
+        self.assertEqual(normalize_scope(["192.0.2.5", "2001:db8::/126"]),
+                         ("192.0.2.5/32", "2001:db8::/126"))
+        with self.assertRaises(ValueError):
+            normalize_scope(["0.0.0.0/0"])
+        with self.assertRaises(ValueError):
+            normalize_scope(["192.0.2.0/24"], max_targets=10)
+
+    def test_dns_resolution_retains_a_and_aaaa(self):
+        rows = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.8", 0)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::8", 0, 0, 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.8", 0)),
+        ]
+        self.assertEqual(resolve_host_addresses("fixture.example", resolver=lambda *args: rows),
+                         ("192.0.2.8", "2001:db8::8"))
+
+    def test_classification_is_explainable_and_conservative(self):
+        self.assertEqual(classify_device(hostname="edge-router-01")[0], "router")
+        self.assertEqual(classify_device(open_ports=(22, 443))[0], "server")
+        self.assertEqual(classify_device(hostname="unknown-node")[0], "unknown")
+
+    def test_invalid_families_prefixes_and_confidence_are_rejected(self):
+        with self.assertRaises(ValueError):
+            InterfaceAddress("192.0.2.1", 64, socket.AF_INET)
+        with self.assertRaises(ValueError):
+            GatewayRoute("2001:db8::1", socket.AF_INET)
+        with self.assertRaises(ValueError):
+            DiscoveryObservation("192.0.2.1", "responsive", "tcp", 1.1)
+
+    def test_topology_preserves_evidence_and_links_interface_subnet_gateway(self):
+        evidence = ObservationEvidence("fixture", "fixture capture")
+        interface = NetworkInterface("eth0", 2, addresses=(
+            InterfaceAddress("192.0.2.10", 24, socket.AF_INET, "private"),
+        ))
+        result = __import__("modules.topology.discovery", fromlist=["DiscoveryResult"]).DiscoveryResult(
+            interfaces=(interface,),
+            gateways=(GatewayRoute("192.0.2.1", socket.AF_INET, "eth0"),),
+            networks=("192.0.2.0/24",),
+            observations=(DiscoveryObservation("192.0.2.20", "responsive", "tcp-connect", 0.9,
+                                               evidence=(evidence,)),),
+        )
+        graph = build_topology(result, snapshot_id="fixture-snapshot")
+        self.assertTrue(any(node.kind == "gateway" for node in graph.nodes))
+        self.assertTrue(any(edge.relationship == "default_gateway" for edge in graph.edges))
+        self.assertTrue(all(edge.evidence for edge in graph.edges if edge.classification == "observed"))
+        self.assertEqual(graph.to_dict()["topology_schema"]["name"], "spectrascan-network-topology")
+
+    def test_inferred_device_classification_does_not_claim_observation(self):
+        evidence = ObservationEvidence("fixture", "hostname banner")
+        result = __import__("modules.topology.discovery", fromlist=["DiscoveryResult"]).DiscoveryResult(
+            observations=(DiscoveryObservation("192.0.2.40", "responsive", "banner", 0.8,
+                                               hostname="lab-printer", evidence=(evidence,)),)
+        )
+        graph = build_topology(result, snapshot_id="classification-fixture")
+        device = next(node for node in graph.nodes if node.kind == "device")
+        self.assertEqual(device.attributes["device_type"], "printer")
+        self.assertEqual(device.classification, "observed")
+        edge = next(edge for edge in graph.edges if edge.relationship == "classified_as")
+        self.assertEqual(edge.classification, "inferred")
+        self.assertLess(edge.confidence, 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
