@@ -33,6 +33,7 @@ def authorization() -> AuthorizationScope:
 def test_coordinator_requires_mutual_tls_and_tracks_health() -> None:
     auth = AgentAuthenticator()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.verify_mode = ssl.CERT_REQUIRED
     coordinator = AgentCoordinator(auth, context)
     coordinator.register(AgentRegistration(
@@ -47,6 +48,7 @@ def test_coordinator_dispatch_requires_agent_and_authorization_scope() -> None:
     async def scenario():
         auth = AgentAuthenticator()
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.verify_mode = ssl.CERT_REQUIRED
         coordinator = AgentCoordinator(auth, context)
         coordinator.register(AgentRegistration(
