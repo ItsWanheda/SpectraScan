@@ -22,7 +22,7 @@ from .discovery import discover_hosts
 from .phase_j import AuthorizationScope
 from .scan_engine import AgentAuthenticator, AgentRegistration, validate_scope
 
-MAX_FRAME = 1_048_576
+MAX_FRAME = 8_388_608
 MAX_TASK_TARGETS = 4096
 
 
@@ -140,6 +140,7 @@ class AgentCoordinator:
             raise PermissionError("agent is not registered for TCP discovery")
         if not isinstance(authorization, AuthorizationScope):
             raise PermissionError("a valid local authorization record is required for every remote task")
+        scope = validate_scope(scope, max_targets=MAX_TASK_TARGETS)
         authorized = self.authenticator.authorize_scope(agent_id, scope)
         for value in authorized:
             network = ipaddress.ip_network(value)
