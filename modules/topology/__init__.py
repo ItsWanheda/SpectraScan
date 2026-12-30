@@ -29,3 +29,14 @@ from .device_fingerprints import classify_device_fingerprint
 
 from .security_intelligence import (SuppressionRule, SecurityIntelligenceReport, analyze_security_surface, export_security_intelligence_report)
 __all__ += ["SuppressionRule", "SecurityIntelligenceReport", "analyze_security_surface", "export_security_intelligence_report"]
+
+from .go_engine import (
+    BRIDGE_SCHEMA_VERSION, GO_DISCOVERY_SCHEMA, GoEngineAdapter, GoEngineConfig,
+    GoEngineError, GoEngineExecutionError, GoEngineProtocolError, GoEngineResult,
+    GoEngineTimeout, GoEngineUnavailable, discover_with_go_engine,
+)
+__all__ += [
+    "BRIDGE_SCHEMA_VERSION", "GO_DISCOVERY_SCHEMA", "GoEngineAdapter", "GoEngineConfig",
+    "GoEngineError", "GoEngineExecutionError", "GoEngineProtocolError", "GoEngineResult",
+    "GoEngineTimeout", "GoEngineUnavailable", "discover_with_go_engine",
+]
