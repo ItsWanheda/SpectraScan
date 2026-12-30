@@ -549,6 +549,16 @@ def _parse_report(
                     raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks connected TCP evidence")
                 if not service_evidence or host_status != "responsive":
                     raise GoEngineProtocolError(f"confirmed service {address}:{port} lacks matching fingerprint evidence or responsive host status")
+            if tls_info is not None:
+                tls_evidence = ObservationEvidence(
+                    "spectrascan_go_tls_intelligence", "tls_handshake_result",
+                    service_evidence[0].observed_at if service_evidence else None,
+                    {"address": address, "port": port, "confirmed_service": confirmed,
+                     "confidence": confidence, "tls": dict(tls_info)},
+                )
+                evidence.append(tls_evidence)
+                service_evidence.append(tls_evidence)
+            if confirmed:
                 banner = (service_name + " " + fingerprint).strip()[:2048]
                 try:
                     services.append(ServiceObservation(
@@ -558,12 +568,6 @@ def _parse_report(
                     ))
                 except ValueError as exc:
                     raise GoEngineProtocolError(f"invalid service observation {address}:{port}") from exc
-            if tls_info is not None:
-                evidence.append(ObservationEvidence(
-                    "spectrascan_go_tls_intelligence", "tls_handshake_result",
-                    details={"address": address, "port": port, "confirmed_service": confirmed,
-                             "confidence": confidence, "tls": dict(tls_info)},
-                ))
 
         profile = _mapping(row.get("device_profile", {}), f"targets[{target_index}].device_profile")
         _text(profile.get("device_type", "unknown"), "device type", 64)
@@ -579,6 +583,18 @@ def _parse_report(
         profile_evidence = _sequence(profile.get("evidence", []), "device profile evidence", 16)
         for i, item in enumerate(profile_evidence):
             evidence.append(_parse_evidence(item, f"targets[{target_index}].device_profile.evidence[{i}]"))
+        evidence.append(ObservationEvidence(
+            "spectrascan_go_device_intelligence", "device_profile_inferred",
+            details={
+                "device_type": profile.get("device_type", "unknown"),
+                "classification": profile.get("classification", "inferred"),
+                "confidence": profile.get("confidence", 0.0),
+                "os_family": os_family,
+                "os_confidence": os_confidence,
+                "signals": list(os_signals),
+                "authoritative_identity": False,
+            },
+        ))
 
         mac = row.get("mac_address")
         if mac is not None:
@@ -617,7 +633,14 @@ def _parse_report(
         raise GoEngineProtocolError(f"Go report omitted {len(expected_set - seen_targets)} requested targets")
 
     interfaces = _parse_interfaces(report.get("interfaces", []))
-    networks = derive_networks(interfaces)
+    interface_networks = tuple(
+        ipaddress.ip_network(value, strict=False)
+        for value in derive_networks(interfaces)
+    )
+    requested_networks = tuple(
+        ipaddress.ip_network(value, strict=False) for value in expected_scopes
+    )
+    networks = _sort_networks((*interface_networks, *requested_networks))
     warnings = _sequence(report.get("warnings", []), "warnings", 256)
     errors = tuple(_text(item, "Go warning", 2048) for item in warnings)
     if status == "partial":
