@@ -16,6 +16,7 @@
 - Parse Linux IPv4/IPv6 default routes and use Scapy routing-table fallback on supported non-Linux platforms to identify gateways and associated interfaces.
 - Add explicit, bounded CIDR/IP scope normalization; discovery does not silently widen scope.
 - Add asynchronous dual-stack TCP-connect host discovery with bounded concurrency, timeout and total-probe budgets; failed connections remain unknown, not offline assertions.
+- Merge local and active discovery results and correlate responsive hosts to known subnets through evidence-backed inferred membership edges.
 - Add conservative device classification with explicit reasons and confidence; unknown remains the default.
 - Add evidence-preserving discovery observations and canonical graph conversion, including inferred classification edges.
 - Add independent IPv4/IPv6 route fixtures, resolver fixtures, validation tests, and topology regression tests.
