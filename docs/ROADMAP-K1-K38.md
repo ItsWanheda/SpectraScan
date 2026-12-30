@@ -351,7 +351,7 @@ A phase is complete only when:
 - Replaced the basic snapshot slider presentation with a historical evidence timeline covering each loaded snapshot, node/relationship evidence observations, and supplied snapshot-diff changes.
 - Event dates are read only from explicit snapshot metadata and evidence timestamps. Undated events remain labelled `Timestamp not supplied`; snapshot IDs and archive order are never treated as timestamps.
 - Added independent baseline and comparison selectors. The client computes additions, absences and field-level changes between the selected stable-ID node and relationship records, using the same comparison field semantics as the Python snapshot comparator.
-- Added bounded event collection (5,000 indexed events, 240 rendered events), bounded per-section comparison rendering, and accessible previous/next, seek and replay controls. Replay advances in supplied archive order and stops at the end.
+- Added bounded event indexing (5,000 events, 30,000 source records inspected), 240 rendered events, bounded per-section comparison rendering, and accessible previous/next, seek and replay controls. Replay advances in supplied archive order and stops at the end.
 - Loading a comparison record can replay the later snapshot and inspect a matched asset. The UI describes missing records as absent from a later observation, not proof of deletion or outage.
 - Added Chromium coverage for dated/undated events, snapshot changes, comparisons, replay completion, archive navigation and narrow-screen overflow. Expanded the deterministic frontend architecture test for the 23-module bundle.
 - The feature is read-only: it does not alter snapshots, create synthetic timestamps, infer deleted assets, or trigger discovery/probing.
