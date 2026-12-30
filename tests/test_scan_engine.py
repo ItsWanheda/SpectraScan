@@ -1,0 +1,118 @@
+"""Regression tests for controlled scan orchestration primitives."""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from modules.topology.scan_engine import (
+    AdaptiveConcurrency, AgentAuthenticator, AgentRegistration, CancellationToken,
+    CheckpointStore, IdentityCandidate, PROFILES, RateLimiter, RecurringSchedule,
+    ScanProfile, correlate_identities, run_bounded, validate_scope,
+)
+
+
+def test_profiles_are_validated_and_round_trip() -> None:
+    profile = ScanProfile.from_dict(PROFILES["quiet"].to_dict())
+    assert profile == PROFILES["quiet"]
+    with pytest.raises(ValueError):
+        ScanProfile(max_concurrency=0)
+    with pytest.raises(ValueError):
+        ScanProfile(ports=(0,))
+
+
+def test_scope_is_explicit_and_bounded() -> None:
+    assert validate_scope(["192.0.2.1/32"]) == ("192.0.2.1/32",)
+    with pytest.raises(ValueError):
+        validate_scope([])
+    with pytest.raises(ValueError):
+        validate_scope(["10.0.0.0/8"], max_targets=4096)
+
+
+def test_adaptive_concurrency_reacts_to_pressure() -> None:
+    controller = AdaptiveConcurrency(4, 64, 32)
+    assert controller.observe(latency_seconds=3.0, failures=4, completed=10) == 16
+    assert controller.observe(latency_seconds=0.1, failures=0, completed=10) == 18
+
+
+def test_rate_limiter_reserves_future_tokens() -> None:
+    now = [10.0]
+    limiter = RateLimiter(2.0, 1, clock=lambda: now[0])
+    assert limiter.delay() == 0.0
+    assert limiter.delay() == pytest.approx(0.5)
+    assert limiter.delay() == pytest.approx(1.0)
+    now[0] += 0.5
+    assert limiter.delay() == pytest.approx(0.5)
+
+
+def test_identity_correlation_requires_strong_non_conflicting_evidence() -> None:
+    candidates = [
+        IdentityCandidate("192.0.2.1", mac_address="aa:bb:cc:dd:ee:ff", machine_id="host-a"),
+        IdentityCandidate("192.0.2.2", mac_address="AA:BB:CC:DD:EE:FF", machine_id="host-a"),
+        IdentityCandidate("192.0.2.3", mac_address="aa:bb:cc:dd:ee:ff", machine_id="host-b"),
+        IdentityCandidate("192.0.2.4", hostname="same-name.example"),
+    ]
+    matches = correlate_identities(candidates)
+    assert len(matches) == 1
+    assert matches[0].reasons == ("mac_address", "machine_id")
+
+
+def test_agent_authentication_enforces_scope_expiry_and_replay() -> None:
+    clock = [1000.0]
+    auth = AgentAuthenticator(clock=lambda: clock[0])
+    auth.register(AgentRegistration("edge-1", ("192.0.2.0/24",), ("tcp-connect",),
+                                    b"x" * 32, 2000.0))
+    assert auth.authorize_scope("edge-1", ("192.0.2.0/28",)) == ("192.0.2.0/28",)
+    with pytest.raises(PermissionError):
+        auth.authorize_scope("edge-1", ("192.0.3.0/24",))
+    payload = {"status": "complete"}
+    signature = auth.sign("edge-1", 1000, "n" * 24, payload)
+    assert auth.verify("edge-1", 1000, "n" * 24, payload, signature)
+    assert not auth.verify("edge-1", 1000, "n" * 24, payload, signature)
+    clock[0] = 2001.0
+    assert not auth.verify("edge-1", 1000, "another-nonce-123", payload, signature)
+
+
+def test_recurring_schedule_skips_missed_intervals() -> None:
+    schedule = RecurringSchedule(60, next_run_at=100.0)
+    assert not schedule.due(99.0)
+    assert schedule.due(100.0)
+    assert schedule.advance(251.0) == 280.0
+
+
+@pytest.mark.asyncio
+async def test_run_bounded_checkpoints_and_resumes(tmp_path) -> None:
+    profile = ScanProfile("test", (80,), 0.5, 4, 2, 1000.0, 4, 16, 5.0, False)
+    store = CheckpointStore(tmp_path / "scan.json")
+    calls = []
+
+    async def probe(address: str) -> dict[str, str]:
+        calls.append(address)
+        return {"address": address}
+
+    first = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
+                              checkpoint_store=store)
+    assert len(first) == 2
+    checkpoint = store.load()
+    assert len(checkpoint.completed_targets) == 2
+    second = await run_bounded(("192.0.2.0/30",), probe, profile=profile,
+                               checkpoint_store=store, resume=checkpoint)
+    assert second == first
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_run_bounded_observes_cancellation_and_persists_progress(tmp_path) -> None:
+    profile = ScanProfile("cancel-test", (80,), 1.0, 2, 1, 1000.0, 2, 8, 5.0, False)
+    store = CheckpointStore(tmp_path / "cancel.json")
+    token = CancellationToken()
+
+    async def probe(address: str) -> dict[str, str]:
+        await asyncio.sleep(0.05)
+        token.cancel("operator stop")
+        return {"address": address}
+
+    with pytest.raises(Exception):
+        await run_bounded(("192.0.2.0/29",), probe, profile=profile,
+                          cancellation=token, checkpoint_store=store)
+    assert store.load().scope == ("192.0.2.0/29",)
