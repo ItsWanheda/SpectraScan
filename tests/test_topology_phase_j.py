@@ -11,10 +11,14 @@ def scope():
     return AuthorizationScope("SpectraScan test","LAB-123",datetime.now(timezone.utc)+timedelta(hours=1),("127.0.0.1",),())
 
 class PhaseJTests(unittest.TestCase):
-    def listener(self):
+    def listener(self,banner=b""):
         server=socket.socket()
         server.bind(("127.0.0.1",0));server.listen()
-        thread=threading.Thread(target=lambda: server.accept()[0].close(),daemon=True)
+        def serve():
+            conn,_=server.accept()
+            with conn:
+                if banner: conn.sendall(banner)
+        thread=threading.Thread(target=serve,daemon=True)
         thread.start()
         return server,server.getsockname()[1],thread
 
@@ -31,6 +35,15 @@ class PhaseJTests(unittest.TestCase):
             self.assertEqual(rows[0].state,"open")
             self.assertEqual(rows[0].address,"127.0.0.1")
             self.assertTrue(rows[0].evidence)
+        finally:
+            server.close();thread.join(0.2)
+
+    def test_ssh_banner_is_not_sent_through_tls(self):
+        server,port,thread=self.listener(b"SSH-2.0-OpenSSH_9.2\r\n")
+        try:
+            rows=validate_services(["127.0.0.1"],[port],scope(),timeout=0.5,concurrency=1,rate=100,tls=True)
+            self.assertIn("OpenSSH_9.2",rows[0].banner)
+            self.assertFalse(rows[0].tls)
         finally:
             server.close();thread.join(0.2)
 
