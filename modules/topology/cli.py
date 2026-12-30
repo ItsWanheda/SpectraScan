@@ -112,7 +112,7 @@ def _workbench(args):
     for path in args.reports:
         data=_json_file(path,32*1024*1024)
         schema=str(data.get("schema","unknown"))
-        reports.append({"source":str(path),"schema":schema})
+        reports.append({"source":str(path),"schema":schema,"data":data})
         candidates=[]
         for key in ("findings","risk_findings","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
             rows=data.get(key,[])
