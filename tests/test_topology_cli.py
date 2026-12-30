@@ -27,5 +27,7 @@ class TopologyCliTests(unittest.TestCase):
             rendered=output.read_text(encoding="utf-8")
             self.assertIn("Unexpected service exposure",rendered)
             self.assertIn("cli-snapshot",rendered)
+            self.assertIn("spectrascan-active-validation/1.0",rendered)
+            self.assertIn("phase-j.json",rendered)
 
 if __name__=="__main__":unittest.main()
