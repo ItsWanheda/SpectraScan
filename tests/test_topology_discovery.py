@@ -149,17 +149,18 @@ class NetworkDiscoveryTests(unittest.TestCase):
             writer.close()
             await writer.wait_closed()
         async def scenario():
-            server = await asyncio.start_server(handler, "127.0.0.1", 0)
+            servers = [await asyncio.start_server(handler, "127.0.0.1", 0) for _ in range(2)]
             try:
-                port = server.sockets[0].getsockname()[1]
-                result = await discover_hosts(["127.0.0.1/32"], ports=(port,), timeout=0.5)
+                ports = tuple(server.sockets[0].getsockname()[1] for server in servers)
+                result = await discover_hosts(["127.0.0.1/32"], ports=ports, timeout=0.5)
                 observation = result.observations[0]
-                self.assertTrue(observation.service_banners)
-                self.assertIn("OpenSSH", observation.service_banners[0])
+                self.assertEqual(len(observation.service_banners), 2)
+                self.assertTrue(all("OpenSSH" in banner for banner in observation.service_banners))
                 self.assertEqual(observation.os_family, "linux_unix")
             finally:
-                server.close()
-                await server.wait_closed()
+                for server in servers:
+                    server.close()
+                    await server.wait_closed()
         asyncio.run(scenario())
 
     def test_stable_identity_reconciliation_merges_only_non_conflicting_assets(self):
