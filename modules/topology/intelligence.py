@@ -209,13 +209,34 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             vendors[address] = _OUI_HINTS[oui]
     base = build_topology(discovery, snapshot_id=snapshot_id)
     nodes = {n.id:n for n in base.nodes}; edges = {e.id:e for e in base.edges}
+    host_ids_by_address = {}
+    for node in nodes.values():
+        if node.kind != "host":
+            continue
+        addresses = node.attributes.get("addresses", [])
+        if isinstance(addresses, list):
+            for address in addresses:
+                if isinstance(address, str):
+                    host_ids_by_address[address] = node.id
+        address = node.attributes.get("address")
+        if isinstance(address, str):
+            host_ids_by_address[address] = node.id
+        if isinstance(node.identity, str):
+            identity_address = node.identity[3:] if node.identity.startswith("ip:") else node.identity
+            try:
+                ipaddress.ip_address(identity_address)
+                host_ids_by_address.setdefault(identity_address, node.id)
+            except ValueError:
+                pass
+    def host_id_for(address):
+        return host_ids_by_address.get(address, stable_entity_id("host", address))
     fingerprints = {}; findings = []; service_intel = []; service_evidence = {}
     observations = {o.address:o for o in discovery.observations if o.status == "responsive"}
     for address, obs in observations.items():
         vendor = vendors.get(address)
         fp = _fingerprint(obs, vendor)
         fingerprints[address] = fp
-        host_id = stable_entity_id("host", address)
+        host_id = host_id_for(address)
         if host_id in nodes:
             old = nodes[host_id]
             attrs = dict(old.attributes); attrs["fingerprint"] = fp
@@ -227,14 +248,14 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
             obsolete = [
                 node_id for node_id, node in nodes.items()
                 if node.kind == "device" and node.classification == "inferred"
-                and node.identity and node.identity.startswith(f"{address}:")
-                and node.identity != f"{address}:{fp['device_type']}"
+                and node.identity and node.identity.startswith(f"{host_id}:")
+                and node.identity != f"{host_id}:{fp['device_type']}"
             ]
             for node_id in obsolete:
                 nodes.pop(node_id, None)
                 edges = {edge_id: edge for edge_id, edge in edges.items()
                          if edge.source != node_id and edge.target != node_id}
-            device_id = stable_entity_id("device", f"{address}:{fp['device_type']}")
+            device_id = stable_entity_id("device", f"{host_id}:{fp['device_type']}")
             if device_id not in nodes:
                 evidence = obs.evidence or (ObservationEvidence("network intelligence","device fingerprint",details={"reason":fp["reason"]}),)
                 nodes[device_id] = NetworkNode(device_id,"device",obs.hostname or fp["device_type"],
@@ -258,11 +279,12 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
         service_evidence[(item.address,item.port,item.transport)] = evidence
         service_intel.append(ServiceIntel(item.address,item.port,item.transport,name,category,version,
                                            "network-reachable",evidence))
-        host_id = stable_entity_id("host",item.address)
+        host_id = host_id_for(item.address)
         if host_id not in nodes:
             host_evidence = evidence[0]
             nodes[host_id] = NetworkNode(host_id,"host",item.address,"observed",0.9,item.address,(host_evidence,),
-                                         {"address":item.address,"service_only_observation":True})
+                                         {"address":item.address,"addresses":[item.address],"service_only_observation":True})
+            host_ids_by_address[item.address] = host_id
         service_id = stable_entity_id("service",f"{item.address}:{item.transport}:{item.port}")
         if service_id not in nodes:
             nodes[service_id] = NetworkNode(service_id,"service",f"{name} ({item.port}/{item.transport})",
@@ -320,8 +342,8 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 if relationship_count >= 4096:
                     relationship_edges_truncated = True
                     break
-                left_id = stable_entity_id("host", left)
-                right_id = stable_entity_id("host", right)
+                left_id = host_id_for(left)
+                right_id = host_id_for(right)
                 edge_id = stable_entity_id("co-resident", f"{left_id}:{right_id}:{network}")
                 evidence = (ObservationEvidence("CIDR membership analysis", "shared subnet inference", details={"network": str(network), "left": left, "right": right}),)
                 if edge_id not in edges:
@@ -334,7 +356,7 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
     # Link hosts to gateways only when their address is inside a locally observed subnet.
     for address, obs in observations.items():
         ip=ipaddress.ip_address(address)
-        host_id=stable_entity_id("host",address)
+        host_id=host_id_for(address)
         for network in networks:
             if ip.version==network.version and ip in network:
                 for route in discovery.gateways:
