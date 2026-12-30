@@ -32,8 +32,17 @@
 - Add independent fixtures for mixed device classes, OUI hints, service versions, dependency relationships, gateway correlations, overlapping subnets, conflicting banners, malformed inputs, and JSON serialization.
 - Add an isolated Phase C CI workflow that runs Phase C fixtures and Bandit without using Phase B tests as the Phase C acceptance suite.
 
+### Added — Phase D
+- Add a self-contained, dependency-free interactive 3D topology workbench that runs offline from Phase A topology JSON or Phase C intelligence reports.
+- Add deterministic perspective layout, camera rotation/zoom/pan, node and relationship selection, observed/inferred visual distinction, searchable inventory, and entity/evidence inspection.
+- Add finding review and snapshot overview panels, responsive mobile inventory/inspection drawers, keyboard shortcuts, focus states, and screen-reader announcements.
+- Add full source-payload JSON export and current-scene PNG export.
+- Add schema, duplicate-ID, dangling-edge, entity-count, payload-size, JSON-finiteness, script-injection, and safe-output validation.
+- Add atomic output writing with overwrite protection and symlink rejection, plus a Python CLI for generating portable HTML workbenches.
+- Add independent Phase D regression fixtures and a dedicated Python 3.10–3.12 Linux/Windows CI gate with embedded JavaScript syntax validation and Bandit.
+
 ### Not yet implemented
-- Topology inference, historical comparison, 3D scene generation, interactive viewer, and 3D exports.
+- Historical topology comparison across snapshots, advanced graph algorithms/path analysis, and richer 3D scene layouts or exports.
 
 ---
 
