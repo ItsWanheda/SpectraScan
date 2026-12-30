@@ -355,7 +355,17 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
                                                           "loopback" if parsed.is_loopback else "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"))
                     elif entry.family == socket.AF_INET6:
                         parsed = _ip(entry.address)
-                        prefix = int(entry.netmask.split("/", 1)[-1]) if entry.netmask and "/" in entry.netmask else 128
+                        if entry.netmask:
+                            mask_text = entry.netmask.split("/", 1)[-1]
+                            try:
+                                prefix = int(mask_text) if mask_text.isdigit() else ipaddress.IPv6Address(mask_text).packed.count(b"\\xff") * 8 + sum(
+                                    bin(byte).count("1") for byte in ipaddress.IPv6Address(mask_text).packed
+                                    if byte not in (0, 255)
+                                )
+                            except (ValueError, ipaddress.AddressValueError):
+                                prefix = 128
+                        else:
+                            prefix = 128
                         addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET6,
                                                           "loopback" if parsed.is_loopback else "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"))
                     elif getattr(psutil, "AF_LINK", object()) == entry.family:
