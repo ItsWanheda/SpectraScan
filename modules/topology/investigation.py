@@ -161,7 +161,11 @@ def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> Grap
     degree = {n: len(undirected[n]) for n in ids}
     centrality = {n: 0.0 for n in ids}
     # Brandes algorithm on an unweighted, undirected projection.
-    for source in ids:
+    # Exact Brandes is used for small graphs; larger graphs use a deterministic,
+    # evenly spaced source sample to keep work bounded and reproducible.
+    source_limit = 256
+    sources = ids if len(ids) <= source_limit else [ids[(i * len(ids)) // source_limit] for i in range(source_limit)]
+    for source in sources:
         stack, pred = [], {v: [] for v in ids}
         sigma, dist = {v: 0.0 for v in ids}, {v: -1 for v in ids}
         sigma[source], dist[source] = 1.0, 0
@@ -183,7 +187,7 @@ def analyze_graph(graph: NetworkGraph, *, include_inferred: bool = True) -> Grap
             if w != source:
                 centrality[w] += delta[w]
     if len(ids) > 2:
-        scale = 1.0 / ((len(ids) - 1) * (len(ids) - 2))
+        scale = (len(ids) / len(sources)) / ((len(ids) - 1) * (len(ids) - 2))
         centrality = {n: value * scale for n, value in centrality.items()}
     else:
         centrality = {n: 0.0 for n in ids}
@@ -443,7 +447,7 @@ const nodes=[...new Set(report.attack_paths.flatMap(p=>p.nodes))];const allIds=[
 $('stats').innerHTML=[['Paths',report.attack_paths.length],['Segments',report.segments.length],['Critical nodes',report.graph_metrics.critical_nodes.length],['Risks',report.risks.length]].map(x=>'<div class="stat"><b>'+x[1]+'</b>'+x[0]+'</div>').join('');
 $('paths').innerHTML=report.attack_paths.map(p=>'<div class="path '+(p.classification==='inferred'?'inferred':'')+'"><b>'+p.classification.toUpperCase()+'</b> · '+p.nodes.length+' nodes · confidence '+p.confidence.toFixed(2)+' · priority '+p.priority_score.toFixed(2)+'<div>'+p.nodes.map(x=>esc(x.slice(0,18))).join(' → ')+'</div></div>').join('')||'<p class="muted">No paths were supplied or identified.</p>';
 $('segments').innerHTML=report.segments.map(s=>'<div class="risk"><b>'+esc(s.id)+'</b><div>'+s.members.length+' members · '+(s.isolated?'No cross-segment relationships in supplied evidence':'Cross-segment or unassigned')+'</div><small>'+s.gateways.length+' gateway(s) · '+s.cross_segment_edges.length+' boundary relationship(s)</small></div>').join('');
-$('risks').innerHTML=report.risks.map(r=>'<div class="risk"><b class="'+r.severity+'">'+esc(r.severity.toUpperCase())+' · '+esc(r.title)+'</b><div>'+esc(r.description)+'</div><small>'+esc(r.classification)+' · confidence '+r.confidence.toFixed(2)+'</small><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')||'<p class="muted">No correlated risks.</p>';
+$('risks').innerHTML=report.risks.map(r=>'<div class="risk"><b class="'+esc(r.severity)+'">'+esc(r.severity.toUpperCase())+' · '+esc(r.title)+'</b><div>'+esc(r.description)+'</div><small>'+esc(r.classification)+' · confidence '+r.confidence.toFixed(2)+'</small><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')||'<p class="muted">No correlated risks.</p>';
 $('history').textContent=report.history.length?JSON.stringify(report.history,null,2):'No historical comparison supplied.';
 const svg=$('map'),ns='http://www.w3.org/2000/svg';let selected=null;
 function el(tag,attrs){const e=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));return e}
