@@ -1,0 +1,100 @@
+# Phase D — Interactive 3D Network Visualization & Investigation Workbench
+
+Phase D turns Phase A–C topology and intelligence data into a self-contained, interactive investigation surface. The viewer is an offline report consumer: it does not scan, probe, resolve names, fetch external assets, or execute content supplied by a topology file.
+
+## What is included
+
+- A dependency-free, self-contained HTML workbench with a perspective 3D topology scene. No CDN, external font, JavaScript package, WebGL driver, or network connection is required.
+- Interactive camera rotation, zoom, pan, reset, label visibility, and relationship visibility.
+- Perspective node rendering with stable deterministic placement across reloads.
+- Observed versus inferred visual semantics, type-aware node colors, relationship lines, selection highlighting, and depth cues.
+- Searchable inventory with entity-type and evidence-classification filters.
+- Node and relationship inspection, including stable IDs, confidence, attributes, adjacent entities, and complete evidence provenance.
+- Findings review queue with severity and confidence, plus an overview of entities, services, relationships, and findings.
+- Export of the exact source intelligence/topology JSON and a PNG capture of the current scene.
+- Responsive mobile inventory drawer and evidence inspector, keyboard shortcuts, focus states, and screen-reader selection announcements.
+
+## Python API
+
+```python
+from modules.topology import (
+    DiscoveryResult,
+    DiscoveryObservation,
+    ServiceObservation,
+    analyze_network,
+    write_topology_html,
+)
+
+discovery = DiscoveryResult(
+    networks=("192.0.2.0/24",),
+    observations=(
+        DiscoveryObservation(
+            "192.0.2.20", "responsive", "tcp-connect", 0.98,
+            hostname="lab-server-01",
+        ),
+    ),
+)
+report = analyze_network(
+    discovery,
+    snapshot_id="authorized-lab",
+    services=(
+        ServiceObservation("192.0.2.20", 22, banner="OpenSSH_9.6p1"),
+        ServiceObservation("192.0.2.20", 443, banner="nginx/1.24.0"),
+    ),
+)
+write_topology_html(report, "artifacts/network-workbench.html")
+```
+
+The output is one portable HTML file. Open it locally in a modern browser. It contains the supplied data; treat it as sensitive if the topology includes internal addresses, hostnames, banners, or infrastructure details.
+
+## CLI
+
+Generate a workbench from an existing Phase A topology JSON or Phase C intelligence-report JSON:
+
+```bash
+python -m modules.topology.viewer topology-report.json --output network-workbench.html
+```
+
+Use `--overwrite` only when intentionally replacing an existing file:
+
+```bash
+python -m modules.topology.viewer topology-report.json -o network-workbench.html --overwrite
+```
+
+The CLI accepts the canonical `spectrascan-network-topology` schema version 1.0.0, either as the root object or nested under the Phase C `topology` key.
+
+## Interaction
+
+| Action | Control |
+|---|---|
+| Rotate scene | Drag on the 3D canvas |
+| Pan scene | Shift + drag |
+| Zoom | Mouse wheel or +/- keys |
+| Inspect entity | Click a node or inventory entry |
+| Inspect relationship | Click a relationship line |
+| Search | Press `/` or use the inventory search |
+| Reset camera | Click Reset view or press `R` |
+| Fullscreen | Click Fullscreen or press `F` |
+| Clear selection | Press `Escape` |
+
+On narrow screens, use the Inventory control to open the entity drawer. Selecting an entity opens the evidence inspector.
+
+## Data and security boundaries
+
+- The viewer validates the topology schema name/version, entity counts, unique node/edge IDs, and edge references before rendering.
+- The input limit is 32 MiB, with limits of 50,000 nodes and 100,000 edges.
+- Supplied labels, banners, attributes, and evidence are inserted as escaped text or JSON data; input is never evaluated as HTML or JavaScript.
+- The workbench is generated without external dependencies or remote requests.
+- File output is written through a same-directory temporary file and atomic replacement/link operation. Existing files are not overwritten unless `overwrite=True` or `--overwrite` is explicitly supplied; symlink destinations are rejected.
+- Exported PNG captures the visible canvas only. The JSON export retains the full normalized source payload, including Phase C findings and fingerprints.
+- Inferred relationships remain visually and textually distinct from observed relationships. The 3D layout is a spatial visualization, not a physical floor plan or measured network path.
+
+## Validation
+
+The independent Phase D suite is `tests/test_topology_viewer.py`:
+
+```bash
+python -m unittest tests.test_topology_viewer -v
+```
+
+The Phase D GitHub Actions workflow runs only the Phase D viewer regression suite on Python 3.10–3.12 and Linux/Windows, compiles the viewer module, checks embedded JavaScript syntax, and runs Bandit. It does not use the Phase B or Phase C suites as the Phase D acceptance suite.
