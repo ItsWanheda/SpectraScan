@@ -49,7 +49,9 @@ def build_parser():
     v.add_argument("--scan-timeout",type=float,default=300.0,help="Total validation deadline in seconds (1–3600)")
     v.add_argument("--no-tls",action="store_true",help="Skip TLS version and certificate checks")
     v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
-    d=sub.add_parser("discover",help="Discover an explicitly scoped network and publish live workbench events")
+    d=sub.add_parser("discover",help="Discover an explicitly scoped network and publish workbench events")
+    d.add_argument("--engine",choices=("python","go"),default="python",
+                   help="Discovery runtime; Go results are replayed through the Python event hub after scan completion")
     d.add_argument("--scope",action="append",required=True,help="Authorized IP/CIDR scope; repeatable")
     d.add_argument("--authorization",required=True,help="Authorization JSON covering every requested address and a non-expired approval")
     d.add_argument("--profile",choices=("quiet","balanced","fast"),default="balanced",
@@ -312,6 +314,9 @@ def _discover(args):
     from .scan_engine import (PROFILES, ScanProfile, CancellationToken, CheckpointStore,
                               RateLimiter, run_bounded)
     profile = PROFILES[getattr(args, "profile", "balanced")]
+    engine = getattr(args, "engine", "python")
+    if engine not in {"python", "go"}:
+        raise ValueError("unsupported discovery engine")
     authorization = AuthorizationScope.load(args.authorization)
     max_targets_arg = getattr(args, "max_targets", None)
     scope_limit = profile.max_targets if max_targets_arg is None else max_targets_arg
@@ -336,7 +341,10 @@ def _discover(args):
     hub = DiscoveryEventHub()
     server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
     stream_url = server.start()
-    print(f"Live discovery event stream: {stream_url}")
+    if engine == "go":
+        print(f"Discovery event stream (Go post-scan replay): {stream_url}")
+    else:
+        print(f"Live discovery event stream: {stream_url}")
     if args.workbench:
         from .models import NetworkGraph
         from .viewer import write_topology_html
@@ -359,6 +367,32 @@ def _discover(args):
     cancellation = CancellationToken()
     shared_limiter = RateLimiter(rate_per_second, profile.burst)
     async def run():
+        if engine == "go":
+            if getattr(args, "checkpoint", None) or getattr(args, "resume", False):
+                raise ValueError("the Go engine path does not yet support Python checkpoint/resume")
+            if min_concurrency_arg is not None:
+                raise ValueError("--min-concurrency is only supported by the Python adaptive discovery engine")
+            from .go_engine import GoEngineAdapter, GoEngineConfig
+            try:
+                go_config = GoEngineConfig(
+                    ports=tuple(ports),
+                    timeout=timeout,
+                    scan_timeout=scan_timeout,
+                    workers=concurrency,
+                    max_targets=max_targets,
+                    rate_per_second=rate_per_second,
+                    burst=profile.burst,
+                    enable_arp=False,
+                    enable_icmp=False,
+                    enable_neighbor_cache=True,
+                    enable_reverse_dns=True,
+                    enable_service_identification=True,
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"selected Python scan profile exceeds the current Go engine contract: {exc}") from exc
+            adapter = GoEngineAdapter(config=go_config)
+            return await adapter.discover(normalized_scope, authorization, event_hub=hub)
+
         local = discover_local()
         async def probe_one(address):
             result = await discover_hosts(
@@ -398,12 +432,47 @@ def _discover(args):
         active = DiscoveryResult(observations=observations, started_at=time.time(), completed_at=time.time())
         return merge_discovery_results(local, active)
     try:
-        result = asyncio.run(run())
-        graph = build_topology(result, snapshot_id=f"discovery-{int(result.completed_at)}")
-        payload = graph.to_dict()
-        payload["discovery_status"] = {"status":"completed",
-                                       "progress":{"percent":100},"started_at":result.started_at,
-                                       "completed_at":result.completed_at}
+        execution = asyncio.run(run())
+        if engine == "go":
+            go_result = execution
+            result = go_result.discovery
+            intelligence = go_result.analyze()
+            graph = intelligence.graph
+            payload = graph.to_dict()
+            attempted = sum(
+                1 for target in go_result.report.get("targets", [])
+                if target.get("status") != "not_attempted"
+            )
+            total_targets = len(go_result.report.get("targets", []))
+            payload["services"] = [item.to_dict() for item in intelligence.services]
+            payload["findings"] = [item.to_dict() for item in intelligence.findings]
+            payload["device_fingerprints"] = {
+                key: dict(value) for key, value in intelligence.device_fingerprints.items()
+            }
+            payload["network_overlaps"] = [list(item) for item in intelligence.network_overlaps]
+            payload["discovery_report"] = dict(go_result.report)
+            payload["discovery_events"] = [dict(item) for item in go_result.events]
+            payload["discovery_status"] = {
+                "status": go_result.status,
+                "engine": "go",
+                "engine_version": go_result.engine_version,
+                "snapshot_id": go_result.snapshot_id,
+                "progress": {
+                    "completed": attempted,
+                    "total": total_targets,
+                    "percent": round(attempted * 100 / max(1, total_targets), 1),
+                },
+                "started_at": result.started_at,
+                "completed_at": result.completed_at,
+            }
+        else:
+            result = execution
+            graph = build_topology(result, snapshot_id=f"discovery-{int(result.completed_at)}")
+            payload = graph.to_dict()
+            payload["discovery_status"] = {"status":"completed",
+                                           "engine":"python",
+                                           "progress":{"percent":100},"started_at":result.started_at,
+                                           "completed_at":result.completed_at}
         destination = Path(args.output)
         if destination.exists() and not args.overwrite:
             raise FileExistsError(f"refusing to overwrite existing output: {destination}")
