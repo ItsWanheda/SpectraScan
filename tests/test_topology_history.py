@@ -2,7 +2,7 @@
 import json, tempfile, unittest
 from pathlib import Path
 from modules.topology.models import NetworkEdge, NetworkGraph, NetworkNode, ObservationEvidence, stable_entity_id
-from modules.topology.history import SnapshotStore, compare_snapshots, find_paths
+from modules.topology.history import SnapshotStore, build_temporal_twin, compare_snapshots, find_paths
 
 class PhaseEHistoryTests(unittest.TestCase):
     def setUp(self):
@@ -108,5 +108,52 @@ class PhaseEHistoryTests(unittest.TestCase):
         self.assertEqual(compare_snapshots(payload,self.graph("next")).baseline_id,"mapping")
         payload["topology_schema"]["version"]="9.0.0"
         with self.assertRaises(ValueError): compare_snapshots(payload,self.graph("next"))
+
+
+    def test_temporal_twin_tracks_stable_identity_and_provenance(self):
+        before_evidence=ObservationEvidence("twin-fixture","initial host observation","2026-12-29T09:00:00Z",{"collector":"baseline"})
+        after_evidence=ObservationEvidence("twin-fixture","updated host observation","2026-12-29T09:05:00Z",{"collector":"refresh"})
+        added_evidence=ObservationEvidence("twin-fixture","new asset observation","2026-12-29T09:05:00Z",{"collector":"refresh"})
+        host_id=self.ids[0]; peer_id=self.ids[1]; added_id=self.ids[3]
+        before_host=NetworkNode(host_id,"host","host-0","observed",0.9,"192.0.2.1",(before_evidence,),{"os":"Linux"})
+        peer=NetworkNode(peer_id,"host","host-1","observed",0.9,"192.0.2.2",(before_evidence,),{"role":"peer"})
+        after_host=NetworkNode(host_id,"host","host-0","observed",0.95,"192.0.2.1",(after_evidence,),{"os":"Windows"})
+        added=NetworkNode(added_id,"device","new-device","observed",0.88,"192.0.2.4",(added_evidence,),{"model":"router"})
+        edge_id=stable_entity_id("link","twin-edge")
+        before_edge=NetworkEdge(edge_id,host_id,peer_id,"connects_to","observed",0.9,(before_evidence,),{})
+        after_edge=NetworkEdge(edge_id,host_id,peer_id,"routes_to","observed",0.91,(after_evidence,),{})
+        first=NetworkGraph("twin-before",(before_host,peer),(before_edge,),{"captured_at":"2026-12-29T09:00:00Z"})
+        second=NetworkGraph("twin-after",(after_host,peer,added),(after_edge,),{"captured_at":"2026-12-29T09:05:00Z"})
+        twin=build_temporal_twin([first,second])
+        self.assertEqual(twin["schema"],"spectrascan-temporal-network-twin")
+        self.assertEqual(twin["summary"]["snapshot_count"],2)
+        self.assertEqual(twin["summary"]["entity_track_count"],3)
+        host=next(item for item in twin["entities"] if item["id"]==host_id)
+        self.assertEqual((host["first_seen_index"],host["last_seen_index"]),(0,1))
+        self.assertEqual(host["observations"][1]["changed_fields"],["confidence","attributes"])
+        self.assertEqual(host["observations"][1]["evidence"][0]["source"],"twin-fixture")
+        self.assertEqual(host["observations"][1]["evidence"][0]["observed_at"],"2026-12-29T09:05:00Z")
+        edge=next(item for item in twin["relationships"] if item["id"]==edge_id)
+        self.assertEqual(edge["observations"][1]["changed_fields"],["relationship","confidence"])
+        self.assertEqual(twin["snapshots"][0]["observed_at"],"2026-12-29T09:00:00Z")
+
+    def test_temporal_twin_preserves_archive_order_and_does_not_invent_time(self):
+        first=self.graph("z-later")
+        second=self.graph("a-earlier")
+        twin=build_temporal_twin([first,second])
+        self.assertEqual([item["snapshot_id"] for item in twin["snapshots"]],["z-later","a-earlier"])
+        self.assertIsNone(twin["snapshots"][0]["observed_at"])
+        self.assertIsNone(twin["temporal_semantics"]["missing_timestamp"])
+        self.assertFalse(twin["temporal_semantics"]["interpolation"])
+
+    def test_temporal_twin_rejects_duplicate_snapshot_ids_and_record_overflow(self):
+        graph=self.graph("twin-limit")
+        with self.assertRaisesRegex(ValueError,"duplicate snapshot ID"):
+            build_temporal_twin([graph,graph])
+        with self.assertRaisesRegex(ValueError,"record limit"):
+            build_temporal_twin([graph],max_records=1)
+        with self.assertRaisesRegex(ValueError,"at most"):
+            build_temporal_twin([self.graph(str(index)) for index in range(52)])
+
 
 if __name__=="__main__": unittest.main()
