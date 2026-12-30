@@ -139,3 +139,143 @@ class SnapshotStore:
     def timeline(self)->tuple[SnapshotDiff,...]:
         ids=self.list()
         return tuple(compare_snapshots(self.load(a),self.load(b)) for a,b in zip(ids,ids[1:]))
+
+
+MAX_TWIN_SNAPSHOTS=51
+MAX_TWIN_RECORDS=250000
+
+def build_temporal_twin(snapshots: Iterable[Any], *, max_records: int = MAX_TWIN_RECORDS) -> dict[str, Any]:
+    """Build a read-only, provenance-preserving temporal model from ordered snapshots.
+
+    Snapshot order is retained as supplied. The function does not infer timestamps,
+    interpolate missing observations, or interpret absence as deletion/offline state.
+    """
+    if isinstance(max_records, bool) or not isinstance(max_records, int) or not 1 <= max_records <= MAX_TWIN_RECORDS:
+        raise ValueError(f"max_records must be between 1 and {MAX_TWIN_RECORDS}")
+    if isinstance(snapshots, (str, bytes, Mapping)):
+        raise ValueError("snapshots must be an ordered iterable of snapshot records")
+    try:
+        raw_snapshots = list(snapshots)
+    except TypeError as exc:
+        raise ValueError("snapshots must be an ordered iterable of snapshot records") from exc
+    if len(raw_snapshots) > MAX_TWIN_SNAPSHOTS:
+        raise ValueError(f"temporal twin supports at most {MAX_TWIN_SNAPSHOTS} snapshots")
+
+    snapshot_rows: list[dict[str, Any]] = []
+    entities: dict[str, dict[str, Any]] = {}
+    relationships: dict[str, dict[str, Any]] = {}
+    seen_snapshot_ids: set[str] = set()
+    record_observations = 0
+    evidence_records = 0
+
+    def snapshot_time(graph: NetworkGraph) -> Optional[str]:
+        for key in ("observed_at", "captured_at", "created_at", "generated_at", "timestamp"):
+            value = graph.metadata.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
+                return str(value)
+        return None
+
+    def add_track(
+        tracks: dict[str, dict[str, Any]],
+        record: Any,
+        index: int,
+        snapshot_id: str,
+        observed_at: Optional[str],
+        fields: tuple[str, ...],
+        category: str,
+    ) -> None:
+        nonlocal record_observations, evidence_records
+        record_observations += 1
+        if record_observations > max_records:
+            raise ValueError(f"temporal twin record limit reached ({max_records})")
+        previous = tracks.get(record.id)
+        values = {field: getattr(record, field) for field in fields}
+        changed_fields: list[str] = []
+        if previous is not None:
+            last = previous["observations"][-1]
+            changed_fields = [
+                field for field in fields
+                if _canonical(last["record"].get(field)) != _canonical(values[field])
+            ]
+        evidence = [item.to_dict() for item in record.evidence]
+        evidence_records += len(evidence)
+        observation = {
+            "snapshot_index": index,
+            "snapshot_id": snapshot_id,
+            "snapshot_observed_at": observed_at,
+            "changed_fields": changed_fields,
+            "record": values,
+            "evidence": evidence,
+        }
+        if previous is None:
+            tracks[record.id] = {
+                "id": record.id,
+                "category": category,
+                "first_seen_index": index,
+                "first_seen_snapshot_id": snapshot_id,
+                "last_seen_index": index,
+                "last_seen_snapshot_id": snapshot_id,
+                "observations": [observation],
+            }
+        else:
+            if previous["category"] != category:
+                raise ValueError(f"stable ID {record.id!r} changed record category")
+            previous["last_seen_index"] = index
+            previous["last_seen_snapshot_id"] = snapshot_id
+            previous["observations"].append(observation)
+
+    previous_graph: Optional[NetworkGraph] = None
+    for index, raw in enumerate(raw_snapshots):
+        graph = _graph(raw)
+        if graph.snapshot_id in seen_snapshot_ids:
+            raise ValueError(f"duplicate snapshot ID in temporal twin: {graph.snapshot_id!r}")
+        seen_snapshot_ids.add(graph.snapshot_id)
+        observed_at = snapshot_time(graph)
+        node_evidence = sum(len(node.evidence) for node in graph.nodes)
+        edge_evidence = sum(len(edge.evidence) for edge in graph.edges)
+        snapshot_rows.append({
+            "snapshot_index": index,
+            "snapshot_id": graph.snapshot_id,
+            "observed_at": observed_at,
+            "entity_count": len(graph.nodes),
+            "relationship_count": len(graph.edges),
+            "evidence_count": node_evidence + edge_evidence,
+            "observed_entity_count": sum(node.classification == "observed" for node in graph.nodes),
+            "inferred_entity_count": sum(node.classification == "inferred" for node in graph.nodes),
+            "observed_relationship_count": sum(edge.classification == "observed" for edge in graph.edges),
+            "inferred_relationship_count": sum(edge.classification == "inferred" for edge in graph.edges),
+        })
+        for node in graph.nodes:
+            add_track(entities, node, index, graph.snapshot_id, observed_at,
+                      ("kind", "label", "classification", "confidence", "identity", "attributes"), "entity")
+        for edge in graph.edges:
+            add_track(relationships, edge, index, graph.snapshot_id, observed_at,
+                      ("source", "target", "relationship", "classification", "confidence", "attributes"),
+                      "relationship")
+        previous_graph = graph
+
+    def ordered_tracks(tracks: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        return [tracks[key] for key in sorted(tracks)]
+
+    return {
+        "schema": "spectrascan-temporal-network-twin",
+        "version": "1.0.0",
+        "temporal_semantics": {
+            "snapshot_order": "input_order",
+            "identity": "stable_record_id",
+            "absence": "not_observed_in_snapshot",
+            "missing_timestamp": None,
+            "interpolation": False,
+        },
+        "snapshots": snapshot_rows,
+        "entities": ordered_tracks(entities),
+        "relationships": ordered_tracks(relationships),
+        "summary": {
+            "snapshot_count": len(snapshot_rows),
+            "entity_track_count": len(entities),
+            "relationship_track_count": len(relationships),
+            "record_observations": record_observations,
+            "evidence_records": evidence_records,
+            "max_records": max_records,
+        },
+    }
