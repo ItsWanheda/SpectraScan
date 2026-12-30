@@ -3,6 +3,7 @@ function renderInventory(){const list=$("inventory");list.replaceChildren();cons
  dispatchWorkbench("selection",item?.id||null);
  renderInventory();
  draw();
+ if(typeof focusSelection==="function")focusSelection(item);
  showTab("details");
  if(window.matchMedia("(max-width: 820px)").matches){
   $("right").classList.add("mobile-open");
