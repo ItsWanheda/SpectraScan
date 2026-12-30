@@ -478,6 +478,7 @@ async def discover_hosts(
     scan_timeout: float = 120.0,
     rate_per_second: float = 200.0,
     adaptive: bool = True,
+    shared_rate_limiter: Any = None,
     event_callback: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
 ) -> DiscoveryResult:
     """Perform bounded TCP-connect host discovery inside an explicit IP/CIDR scope.
@@ -510,7 +511,7 @@ async def discover_hosts(
     if not isinstance(adaptive, bool):
         raise ValueError("adaptive must be boolean")
     from .scan_engine import AdaptiveConcurrency, RateLimiter
-    rate_limiter = RateLimiter(rate_per_second, max(1, min(4096, concurrency)))
+    rate_limiter = shared_rate_limiter or RateLimiter(rate_per_second, max(1, min(4096, concurrency)))
     controller = AdaptiveConcurrency(min_concurrency, concurrency, min(concurrency, max(min_concurrency, 32)))
     try:
         selected_ports = tuple(sorted(set(ports)))
@@ -526,7 +527,7 @@ async def discover_hosts(
     addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
     for value in scope:
         network = ipaddress.ip_network(value)
-        addresses.extend(network.hosts())
+        addresses.extend((network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts())
     addresses = sorted(set(addresses), key=lambda address: (address.version, int(address)))
     if not addresses:
         raise ValueError("discovery scope contains no usable host addresses")
