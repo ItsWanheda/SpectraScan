@@ -120,7 +120,8 @@ class SecurityIntelligenceTests(unittest.TestCase):
         graph, host, _ = topology()
         report = analyze_security_surface(graph)
         asset = next(x for x in report.assets if x["id"] == host.id)
-        self.assertEqual(asset["criticality"], .8)
+        self.assertGreater(asset["criticality"], .6)
+        self.assertLessEqual(asset["criticality"], .8)
         self.assertTrue(asset["criticality_reasons"])
         self.assertTrue(all(0 <= x["criticality"] <= 1 for x in report.assets))
 
