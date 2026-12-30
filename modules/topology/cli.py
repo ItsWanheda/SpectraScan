@@ -60,7 +60,7 @@ def _validate(args):
     if not isinstance(targets,list) or not targets: raise ValueError("config.targets must be a non-empty array")
     if not isinstance(config.get("ports","22,80,443"),str): raise ValueError("config.ports must be a comma-separated string or ranges")
     ports=_ports(config.get("ports","22,80,443"))
-    for key in ("expected_services","vulnerability_intelligence"):
+    for key in ("expected_services","firewall_rules","vulnerability_intelligence"):
         if key in config and (not isinstance(config[key],list) or any(not isinstance(x,dict) for x in config[key])): raise ValueError(f"config.{key} must be an array of objects")
     if "asset_criticality" in config and not isinstance(config["asset_criticality"],dict): raise ValueError("config.asset_criticality must be an object")
     if isinstance(args.scan_timeout,bool) or not 1<=args.scan_timeout<=3600: raise ValueError("--scan-timeout must be between 1 and 3600 seconds")
@@ -76,7 +76,7 @@ def _validate(args):
         paths=config.get("segmentation_paths",[])
         if not isinstance(paths,list): raise ValueError("segmentation_paths must be an array")
         seg=tuple(test_segmentation_paths(paths,auth,timeout=args.timeout,cancel_event=cancel)) if paths else ()
-        report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}))
+        report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),firewall_rules=config.get("firewall_rules",()),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}))
         fmt=args.format or ("json" if Path(args.output).suffix.lower()==".json" else "html")
         path=export_validation_report(report,args.output,format=fmt,overwrite=args.overwrite)
         print(f"Validation complete: {path}")
