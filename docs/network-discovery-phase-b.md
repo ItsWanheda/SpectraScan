@@ -1,0 +1,34 @@
+# Phase B — Advanced network discovery
+
+Phase B adds deterministic discovery primitives on top of the Phase A topology contract. It does not change the 2.6.0 report schema or silently expand scan scope.
+
+## Capabilities
+
+- IPv4 and IPv6 address normalization and DNS A/AAAA resolution.
+- Interface enumeration through optional psutil, then Scapy (already a project dependency), with a standard-library name-only fallback.
+- Interface metadata, MAC addresses, address families, prefix lengths and derived subnets where the provider exposes them.
+- Linux IPv4 and IPv6 default-gateway parsing from /proc route tables. Other operating systems return no guessed gateway; their route provider can be added independently.
+- Conservative, explainable device classification. Unknown is the default.
+- Evidence and confidence carried into the canonical graph; heuristic classifications are represented as inferred relationships.
+- Explicit CIDR/IP scope validation with a hard address-count limit.
+
+## Safety and scope
+
+normalize_scope() requires explicit targets and rejects scopes larger than its configured limit (4096 by default). It never discovers adjacent networks or widens a target. discover_local() only reads local interface and routing metadata; it does not send packets. Active host observations can be supplied through DiscoveryObservation after an authorized discovery operation.
+
+## API sketch
+
+    from modules.topology.discovery import discover_local, build_topology
+    facts = discover_local()
+    graph = build_topology(facts, snapshot_id="local-snapshot")
+    print(graph.to_json())
+
+For deterministic tests and platform adapters, inject an interface provider into collect_interfaces() and a route-file reader into collect_gateways(). The parsers parse_linux_ipv4_routes() and parse_linux_ipv6_routes() accept fixture text and do not read the host filesystem.
+
+## Known platform boundary
+
+The first gateway provider is Linux /proc. Windows and BSD/macOS gateway providers are intentionally not guessed from incomplete information. Interface enumeration degrades gracefully when optional metadata providers are absent. The discovery model is platform-neutral so those providers can be added without changing graph consumers.
+
+## Regression coverage
+
+tests/test_topology_discovery.py covers IPv4/IPv6 addressing, independent Linux route fixtures, scope bounds, A/AAAA resolution, interface provider normalization, conservative classification, validation and evidence-backed topology conversion.
