@@ -6,6 +6,7 @@ Phase D turns Phase A–C topology and intelligence data into a self-contained, 
 
 - A dependency-free, self-contained HTML workbench with a perspective 3D topology scene. No CDN, external font, JavaScript package, WebGL driver, or network connection is required.
 - Interactive camera rotation, zoom, pan, reset, label visibility, and relationship visibility.
+- Four deterministic layout modes: hierarchical (tiered network layers), radial, network-clustered, and force-directed. Force-directed layout uses recorded graph relationships; above 1,200 entities it safely falls back to the scalable clustered layout to avoid quadratic browser work.
 - Perspective node rendering with stable deterministic placement across reloads.
 - Observed versus inferred visual semantics, type-aware node colors, relationship lines, selection highlighting, and depth cues.
 - Searchable inventory with entity-type and evidence-classification filters.
@@ -75,6 +76,7 @@ The CLI accepts the canonical `spectrascan-network-topology` schema version 1.0.
 | Search | Press `/` or use the inventory search |
 | Reset camera | Click Reset view or press `R` |
 | Fullscreen | Click Fullscreen or press `F` |
+| Change layout | Select Hierarchical, Radial, Network clusters, or Force-directed |
 | Clear selection | Press `Escape` |
 
 On narrow screens, use the Inventory control to open the entity drawer. Selecting an entity opens the evidence inspector.
@@ -91,10 +93,11 @@ On narrow screens, use the Inventory control to open the entity drawer. Selectin
 
 ## Validation
 
-The independent Phase D suite is `tests/test_topology_viewer.py`:
+The viewer regression suite is `tests/test_topology_viewer.py`. Real Chromium viewport and interaction coverage is in `tests/test_topology_viewer_browser.py`:
 
 ```bash
 python -m unittest discover -s tests -p "test_topology_viewer.py" -v
+python -m pytest -q tests/test_topology_viewer_browser.py
 ```
 
 The Phase D GitHub Actions workflow runs only the Phase D viewer regression suite on Python 3.10–3.12 and Linux/Windows, compiles the viewer module, checks embedded JavaScript syntax, and runs Bandit. It does not use the Phase B or Phase C suites as the Phase D acceptance suite.
