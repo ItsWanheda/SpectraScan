@@ -38,9 +38,13 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
         script = (
             "import json, resource; "
             "from modules.resource_limits import apply_process_memory_limit; "
-            "original_hard = resource.getrlimit(resource.RLIMIT_AS)[1]; "
+            "data_id = getattr(resource, 'RLIMIT_DATA', None); "
+            "original = {'RLIMIT_AS': resource.getrlimit(resource.RLIMIT_AS)[1], "
+            "'RLIMIT_DATA': resource.getrlimit(data_id)[1] if data_id is not None else None}; "
             "result = apply_process_memory_limit(4096); "
-            "soft, hard = resource.getrlimit(resource.RLIMIT_AS); "
+            "resource_id = getattr(resource, result['resource']); "
+            "soft, hard = resource.getrlimit(resource_id); "
+            "original_hard = original[result['resource']]; "
             "unlimited = (resource.RLIM_INFINITY, -1); "
             "hard_unchanged = hard == original_hard or (hard in unlimited and original_hard in unlimited); "
             "print(json.dumps({'result': result, 'soft': soft, 'hard': hard, "
@@ -54,9 +58,15 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
             check=False,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn('"backend": "RLIMIT_AS"', completed.stdout)
+        result = json.loads(completed.stdout.strip().splitlines()[-1])
+        self.assertIn(result["result"]["backend"], {"RLIMIT_AS", "RLIMIT_DATA"})
+        self.assertEqual(result["result"]["resource"], result["result"]["backend"])
+        self.assertIn(result["result"]["enforcement_scope"],
+                      {"address_space", "data_segment_only"})
+        if sys.platform == "darwin" and result["result"]["backend"] == "RLIMIT_DATA":
+            self.assertEqual(result["result"]["enforcement_scope"], "data_segment_only")
+        self.assertTrue(result["hard_unchanged"])
         self.assertIn('"hard":', completed.stdout)
-        self.assertIn('"hard_unchanged": true', completed.stdout)
 
     def test_windows_job_object_limit_is_installed_in_a_child_process(self):
         import subprocess

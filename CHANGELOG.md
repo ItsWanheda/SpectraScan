@@ -4,6 +4,7 @@
 
 ### Fixed — cross-platform and workbench integration
 - Normalize POSIX unlimited-address-space sentinels before applying resource limits, preserving the inherited hard limit on Darwin and other POSIX runtimes.
+- Add an explicit macOS `RLIMIT_DATA` fallback when a useful `RLIMIT_AS` ceiling is rejected because of the process's reserved virtual address space; expose the narrower enforcement scope in the API result and documentation.
 - Correct case-insensitive normalization of caller-supplied MAC OUI prefixes.
 - Keep active-validation security-intelligence fixtures aligned with the required versioned report, authorization provenance and audit events.
 - Consume bounded metadata-only traffic events in the live 3D workbench and allow traffic-only signal playback.
