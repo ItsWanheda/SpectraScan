@@ -29,6 +29,19 @@
 
 ---
 
+## 🧭 SpectraScan 3.0.0 development — Network Intelligence
+
+The `feat/network-intelligence-3.0.0` branch contains the staged network-intelligence work:
+- **Phase A:** evidence-preserving topology schema and stable graph entities.
+- **Phase B:** bounded IPv4/IPv6 discovery and topology construction.
+- **Phase C:** explainable service/device intelligence and findings.
+- **Phase D:** offline interactive 3D topology investigation workbench.
+- **Phase E:** historical snapshot diffs, confidence-weighted graph paths, and an immutable local snapshot archive.
+
+Phase E is available through the Python API in `modules.topology`. See [Phase E documentation](docs/topology-history-phase-e.md) and the dedicated [Phase E CI workflow](.github/workflows/phase-e.yml). This development work does not change the separate 2.6.0 snapshot.
+
+---
+
 ## 📖 About SpectraScan
 
 SpectraScan is a modular reconnaissance and network-enumeration framework designed to make common security assessment workflows easier to run, inspect, and extend.
