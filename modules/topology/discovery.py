@@ -871,9 +871,10 @@ def build_topology(result: DiscoveryResult, *, snapshot_id: str) -> NetworkGraph
                                          "classification_reason": reason, "discovery_method": observation.method},
                            observation.confidence)
         if classification != "unknown":
-            device_id = add_node("device", f"{stable_identity}:{classification}",
+            device_id = add_node("device", f"{host_id}:{classification}",
                                  observation.hostname or classification, evidence[0],
-                                 {"device_type": classification, "classification_confidence": score}, score,
+                                 {"device_type": classification, "classification_confidence": score,
+                                  "addresses": [observation.address]}, score,
                                  classification="inferred")
             edge_id = stable_entity_id("deviceof", f"{host_id}:{device_id}")
             add_edge(NetworkEdge(edge_id, host_id, device_id, "classified_as",
