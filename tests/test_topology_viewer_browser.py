@@ -914,7 +914,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(summary["entity_track_count"], 3)
                 self.assertEqual(summary["relationship_track_count"], 2)
                 self.assertIn("First observed", page.locator("#digitalTwinPane").inner_text())
-                self.assertIn("Timeline host", page.locator("#digitalTwinPane").inner_text().lower())
+                self.assertIn("timeline-host", page.locator("#digitalTwinPane").inner_text().lower())
                 page.locator(".digital-twin-record").filter(has_text="timeline-host").click()
                 detail = page.locator("#digitalTwinSelection").inner_text()
                 self.assertIn("baseline observation", detail)
@@ -926,6 +926,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                                  "k27-baseline")
                 self.assertTrue(page.locator("#digitalTwinPane").is_visible())
                 self.assertIn("Not yet observed", page.locator("#digitalTwinPane").inner_text())
+                page.locator(".digital-twin-record").filter(has_text="stable-peer").click()
                 self.assertIn("Timestamp not supplied", page.locator("#digitalTwinSelection").inner_text())
                 self.assertFalse(errors, errors)
             finally:
@@ -955,8 +956,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
                     self.assertGreater(dimensions["width"], 0)
                     self.assertLessEqual(dimensions["scroll"], dimensions["width"])
-                    page.locator("#digitalTwinTimeSlider").fill("0")
-                    page.locator("#digitalTwinTimeSlider").dispatch_event("change")
+                    page.locator("#digitalTwinTimeSlider").evaluate("(el) => { el.value = '0'; el.dispatchEvent(new Event('change', {bubbles: true})); }")
                     self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                      "k27-baseline")
                     self.assertFalse(errors, errors)
