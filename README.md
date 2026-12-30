@@ -37,6 +37,8 @@ The `feat/network-intelligence-3.0.0` branch contains the staged network-intelli
 - **Phase C:** explainable service/device intelligence and findings.
 - **Phase D:** offline interactive 3D topology investigation workbench.
 - **Phase E:** historical snapshot diffs, confidence-weighted graph paths, and an immutable local snapshot archive.
+- **Phase G:** offline behavioural anomaly detection, threat-indicator correlation, risk scoring and an investigation workbench.
+- **Phase H:** approval-gated response planning, firewall intelligence, dependency-aware containment, remediation tracking and defensive validation.
 
 Phase E is available through the Python API in `modules.topology`. See [Phase E documentation](docs/topology-history-phase-e.md) and the dedicated [Phase E CI workflow](.github/workflows/phase-e.yml). This development work does not change the separate 2.6.0 snapshot.
 
