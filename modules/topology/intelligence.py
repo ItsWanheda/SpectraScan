@@ -77,6 +77,33 @@ class ServiceObservation:
             raise ValueError("service evidence must contain ObservationEvidence")
         object.__setattr__(self, "evidence", tuple(self.evidence))
 @dataclass(frozen=True)
+class ServiceDependencyObservation:
+    source_address: str
+    source_port: int
+    target_address: str
+    target_port: int
+    confidence: float = 0.6
+    classification: str = "inferred"
+    evidence: tuple[ObservationEvidence, ...] = ()
+    def __post_init__(self):
+        try:
+            ipaddress.ip_address(self.source_address.split("%", 1)[0])
+            ipaddress.ip_address(self.target_address.split("%", 1)[0])
+        except (AttributeError, ValueError) as exc:
+            raise ValueError("dependency endpoints must be IP addresses") from exc
+        for port in (self.source_port, self.target_port):
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                raise ValueError("dependency ports must be integers in 1..65535")
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not 0 <= self.confidence <= 1:
+            raise ValueError("dependency confidence must be between 0 and 1")
+        if self.classification not in {"observed", "inferred"}:
+            raise ValueError("dependency classification must be observed or inferred")
+        if not isinstance(self.evidence, (tuple, list)) or any(not isinstance(e, ObservationEvidence) for e in self.evidence):
+            raise ValueError("dependency evidence must contain ObservationEvidence")
+        if self.classification == "observed" and not self.evidence:
+            raise ValueError("observed dependencies require evidence")
+        object.__setattr__(self, "evidence", tuple(self.evidence))
+@dataclass(frozen=True)
 class IntelligenceFinding:
     id: str
     code: str
@@ -154,11 +181,14 @@ def _fingerprint(observation: DiscoveryObservation, vendor: Optional[str] = None
 def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                     services: Iterable[ServiceObservation] = (),
                     vendor_by_address: Optional[Mapping[str, str]] = None,
-                    mac_by_address: Optional[Mapping[str, str]] = None) -> IntelligenceReport:
+                    mac_by_address: Optional[Mapping[str, str]] = None,
+                    dependencies: Iterable[ServiceDependencyObservation] = ()) -> IntelligenceReport:
     """Build explainable intelligence from supplied observations; no active probes."""
     if not isinstance(discovery, DiscoveryResult): raise ValueError("discovery must be DiscoveryResult")
     supplied = tuple(services)
     if any(not isinstance(s, ServiceObservation) for s in supplied): raise ValueError("services must contain ServiceObservation")
+    dependency_rows = tuple(dependencies)
+    if any(not isinstance(d, ServiceDependencyObservation) for d in dependency_rows): raise ValueError("dependencies must contain ServiceDependencyObservation")
     vendors = dict(vendor_by_address or {})
     macs = dict(mac_by_address or {})
     if any(not isinstance(k,str) or not isinstance(v,str) or len(v)>120 for k,v in vendors.items()):
@@ -236,6 +266,15 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 findings.append(_finding("overlapping_subnets","medium","Overlapping network ranges",
                     f"{pair[0]} overlaps {pair[1]}; confirm whether this is intentional address-space design.",
                     0.98,(),evidence))
+    for dependency in dependency_rows:
+        source_id = stable_entity_id("service", f"{dependency.source_address}:tcp:{dependency.source_port}")
+        target_id = stable_entity_id("service", f"{dependency.target_address}:tcp:{dependency.target_port}")
+        if source_id not in nodes or target_id not in nodes:
+            raise ValueError("dependency endpoints must exist in supplied service observations")
+        evidence = dependency.evidence or (ObservationEvidence("service dependency analysis", "caller-supplied dependency correlation", details={"source": f"{dependency.source_address}:{dependency.source_port}", "target": f"{dependency.target_address}:{dependency.target_port}"}),)
+        edge_id = stable_entity_id("depends", f"{source_id}:{target_id}")
+        if edge_id not in edges:
+            edges[edge_id] = NetworkEdge(edge_id, source_id, target_id, "depends_on_service", dependency.classification, dependency.confidence, evidence)
     # Conflicting service observations are retained and surfaced rather than silently resolved.
     seen={}
     for item in supplied:
@@ -265,11 +304,11 @@ def analyze_network(discovery: DiscoveryResult, *, snapshot_id: str,
                 break
     graph=NetworkGraph(snapshot_id,tuple(nodes.values()),tuple(edges.values()),
         {**dict(base.metadata),"intelligence_version":"1.0.0","fingerprinted_devices":len(fingerprints),
-         "service_observations":len(service_intel),"finding_count":len(findings)})
+         "service_observations":len(service_intel),"service_dependencies":len(dependency_rows),"finding_count":len(findings)})
     return IntelligenceReport(graph,tuple(service_intel),tuple(findings),fingerprints,tuple(overlaps))
 
 def _finding(code,severity,title,description,confidence,entities,evidence):
     return IntelligenceFinding(stable_entity_id("finding",f"{code}:{'|'.join(entities)}:{title}"),
         code,severity,title,description,confidence,tuple(entities),tuple(evidence),"inferred")
 
-__all__=["ServiceObservation","ServiceIntel","IntelligenceFinding","IntelligenceReport","analyze_network"]
+__all__=["ServiceObservation","ServiceDependencyObservation","ServiceIntel","IntelligenceFinding","IntelligenceReport","analyze_network"]
