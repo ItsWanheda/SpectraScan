@@ -138,6 +138,16 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                             f"page_errors={errors!r}, details={details_text!r}",
                         )
                         self.assertIn("mobile-lab-host", details_text)
+                        self.assertIn("Device inspector", details_text)
+                        self.assertTrue(page.locator("#detailsPane [data-inspector-tab=summary]").get_attribute("aria-selected") == "true")
+                        page.locator("#detailsPane [data-inspector-tab=network]").click()
+                        self.assertTrue(page.locator("#detailsPane [data-inspector-content=network]").is_visible())
+                        self.assertIn("192.0.2.20", page.locator("#detailsPane [data-inspector-content=network]").text_content())
+                        page.locator("#detailsPane [data-inspector-tab=services]").click()
+                        self.assertIn("https", page.locator("#detailsPane [data-inspector-content=services]").text_content())
+                        page.locator("#detailsPane [data-inspector-tab=security]").click()
+                        self.assertIn("Synthetic high-risk fixture", page.locator("#detailsPane [data-inspector-content=security]").text_content())
+                        page.locator("#detailsPane [data-inspector-tab=summary]").click()
                         if width <= 820:
                             self.assertIn("mobile-open",
                                           page.locator("#right").get_attribute("class"))
