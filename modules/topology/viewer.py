@@ -178,7 +178,8 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 .dashboard-row time,.dashboard-severity{flex:none;color:var(--ss-color-text-muted);font-size:10px}
 .dashboard-empty{padding:16px;border:1px dashed var(--ss-color-border);border-radius:6px;color:var(--ss-color-text-muted);font-size:11px}
 @media(max-width:1050px){.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-columns{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:560px){.top-actions #attackSurfaceToggle{display:none}.dashboard-pane{padding:14px 10px}.dashboard-head{display:block}.dashboard-actions{margin-top:12px}.dashboard-grid{gap:8px}.dashboard-card{padding:12px}.dashboard-health{grid-template-columns:minmax(0,1fr)}.dashboard-row{display:block}.dashboard-row time{display:block;margin-top:5px}}
+@media(max-width:820px){.top-actions #attackSurfaceToggle{display:none}}
+@media(max-width:560px){.dashboard-pane{padding:14px 10px}.dashboard-head{display:block}.dashboard-actions{margin-top:12px}.dashboard-grid{gap:8px}.dashboard-card{padding:12px}.dashboard-health{grid-template-columns:minmax(0,1fr)}.dashboard-row{display:block}.dashboard-row time{display:block;margin-top:5px}}
 
 
 /* K24 — evidence-grounded network intelligence dashboard. */
