@@ -241,8 +241,9 @@ class AgentCoordinator:
                 elif kind == "result":
                     task_id = payload.get("task_id")
                     assignment = self._assignments.get(task_id)
-                    if assignment is None or assignment["agent_id"] != agent_id:
-                        raise PermissionError("result does not match an active agent task")
+                    if (assignment is None or assignment["agent_id"] != agent_id
+                            or assignment["leased_at"] is None):
+                        raise PermissionError("result does not match an active leased agent task")
                     if task_id in self._results:
                         raise PermissionError("duplicate task result")
                     result = payload.get("result")
