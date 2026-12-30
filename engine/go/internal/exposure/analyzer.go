@@ -5,6 +5,7 @@ package exposure
 import (
  "crypto/sha256"
  "encoding/hex"
+ "encoding/json"
  "fmt"
  "net/netip"
  "regexp"
@@ -45,18 +46,23 @@ func Analyze(report discovery.Report, feed Feed) (Report,error) {
  if len(feed.Vulnerabilities)>MaxVulnerabilities { return Report{},fmt.Errorf("vulnerability feed exceeds %d records",MaxVulnerabilities) }
  out:=Report{Schema:SchemaVersion,SnapshotID:report.SnapshotID,Status:report.Status,Assets:[]Asset{},Findings:[]Finding{},Metadata:Metadata{Engine:"spectrascan-go-engine",Correlation:"exact product and version string match against confirmed service fingerprints only",Limitations:[]string{"Vulnerability matches are unverified leads, not confirmed vulnerabilities.","Address class describes the target address; it does not prove Internet reachability.","TCP connection results prove reachability only from the authorized scanner vantage point.","No exploit, credential test, packet capture, or remediation is performed.","Missing or ambiguous product/version evidence is not guessed."}}}
  rows:=make([]Vulnerability,0,len(feed.Vulnerabilities))
+ seenFeed:=map[string]bool{}
  for i,v:=range feed.Vulnerabilities { v.CVE=strings.ToUpper(strings.TrimSpace(v.CVE));v.Product=strings.TrimSpace(v.Product);v.Version=strings.TrimSpace(v.Version);v.Severity=strings.ToLower(strings.TrimSpace(v.Severity));v.Source=strings.TrimSpace(v.Source)
   if !cvePattern.MatchString(v.CVE)||v.Product==""||len(v.Product)>200||v.Version==""||len(v.Version)>100||v.Source==""||len(v.Source)>300{return Report{},fmt.Errorf("vulnerability record %d has invalid CVE, product, version, or source",i)}
-  switch v.Severity{case "critical","high","medium","low","unknown":default:return Report{},fmt.Errorf("vulnerability %s has unsupported severity",v.CVE)};rows=append(rows,v)
+  switch v.Severity{case "critical","high","medium","low","unknown":default:return Report{},fmt.Errorf("vulnerability %s has unsupported severity",v.CVE)};key:=feedKey(v);if !seenFeed[key]{rows=append(rows,v);seenFeed[key]=true}
  }
  sort.Slice(rows,func(i,j int)bool{a,b:=rows[i],rows[j];if a.CVE!=b.CVE{return a.CVE<b.CVE};if a.Product!=b.Product{return a.Product<b.Product};return a.Version<b.Version})
  matched:=map[string]bool{}
- for _,host:=range report.Targets { if _,err:=netip.ParseAddr(host.Address);err!=nil{continue}
+ seenHosts:=map[string]bool{}
+ for _,host:=range report.Targets { parsedAddress,err:=netip.ParseAddr(host.Address);if err!=nil{return Report{},fmt.Errorf("invalid target address %q",host.Address)};canonicalAddress:=parsedAddress.Unmap().String();if seenHosts[canonicalAddress]{return Report{},fmt.Errorf("duplicate target address %s",canonicalAddress)};seenHosts[canonicalAddress]=true
+  connectedPorts:=map[uint16]bool{}
+  seenPorts:=map[uint16]string{}
+  for _,response:=range host.TCPResponses { if response.Port==0{return Report{},fmt.Errorf("target %s contains port zero",host.Address)};if response.State!="connected"&&response.State!="refused"{return Report{},fmt.Errorf("target %s has unsupported TCP state %q",host.Address,response.State)};if prior,ok:=seenPorts[response.Port];ok{return Report{},fmt.Errorf("target %s contains duplicate TCP observations for port %d (%s and %s)",host.Address,response.Port,prior,response.State)};seenPorts[response.Port]=response.State;if response.State=="connected"{connectedPorts[response.Port]=true} }
   asset:=Asset{Address:host.Address,Hostname:host.Hostname,AddressClass:classifyAddress(host.Address),Classification:"observed",DeviceType:host.DeviceProfile.DeviceType,OSFamily:host.DeviceProfile.OSFamily,ProfileClassification:"inferred"}
   for _,response:=range host.TCPResponses { if response.State!="connected"{continue};asset.ConfirmedOpenPorts++;out.Summary.ConfirmedOpenPorts++
    out.Findings=append(out.Findings,newFinding("open_tcp_port",host.Address,response.Port,"","","","not_evaluated","TCP connection succeeded from the authorized scanner vantage point.",[]Evidence{{Source:"spectrascan_go_discovery",Method:"tcp_connect_response",Details:map[string]any{"port":response.Port,"state":"connected","vantage":"authorized_scanner"}}}))
   }
-  for _,svc:=range host.Services { if !svc.Confirmed{continue};asset.ConfirmedServices++;out.Summary.ConfirmedServices++
+  for _,svc:=range host.Services { if !svc.Confirmed{continue};if svc.Port==0||!connectedPorts[svc.Port]{continue};if svc.Transport!=""&&svc.Transport!="tcp"{continue};asset.ConfirmedServices++;out.Summary.ConfirmedServices++
    status:=svc.ExposureStatus;if status!="expected"&&status!="unexpected"{status="not_evaluated"}
    ev:=[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"address":host.Address,"port":svc.Port,"service":svc.Service,"fingerprint":svc.Fingerprint,"confidence":svc.Confidence}}}
    code,summary:="confirmed_service","Confirmed service response observed from the authorized validation runner."
@@ -64,13 +70,13 @@ func Analyze(report discovery.Report, feed Feed) (Report,error) {
    out.Findings=append(out.Findings,newFinding(code,host.Address,svc.Port,svc.Service,"","",status,summary,ev))
    if svc.TLS!=nil{for _,f:=range svc.TLS.Findings{if strings.TrimSpace(f)==""{continue};out.Findings=append(out.Findings,newFinding("tls_configuration_observation",host.Address,svc.Port,svc.Service,"","",status,"TLS configuration observation: "+f,[]Evidence{{Source:"spectrascan_go_discovery",Method:"tls_handshake",Details:map[string]any{"version":svc.TLS.Version,"cipher_suite":svc.TLS.CipherSuite,"chain_verified":svc.TLS.ChainVerified,"finding":f}}}));out.Summary.TLSConfigurationFindings++}}
    haystack:=strings.ToLower(svc.Service+" "+svc.Fingerprint)
-   for _,v:=range rows{if !containsExact(haystack,strings.ToLower(v.Product))||!containsExact(haystack,strings.ToLower(v.Version)){continue};matched[v.CVE]=true
+   for _,v:=range rows{if !containsExact(haystack,strings.ToLower(v.Product))||!containsExact(haystack,strings.ToLower(v.Version)){continue};matched[feedKey(v)]=true
     out.Findings=append(out.Findings,newFinding("suspected_version_correlation",host.Address,svc.Port,svc.Service,v.CVE,v.Severity,status,"Confirmed fingerprint text matches supplied product/version text; CVE applicability is unverified.",[]Evidence{{Source:"spectrascan_go_discovery",Method:"confirmed_service_fingerprint",Details:map[string]any{"fingerprint":svc.Fingerprint,"port":svc.Port}},{Source:v.Source,Method:"exact_product_version_feed_match",Details:map[string]any{"cve":v.CVE,"product":v.Product,"version":v.Version,"severity":v.Severity}}}));out.Summary.VulnerabilityLeads++
    }
   }
   out.Assets=append(out.Assets,asset)
  }
- for _,v:=range rows{if !matched[v.CVE]{out.Summary.UnmatchedVulnerabilities++}}
+ for _,v:=range rows{if !matched[feedKey(v)]{out.Summary.UnmatchedVulnerabilities++}}
  if len(out.Findings)>MaxFindings{return Report{},fmt.Errorf("exposure findings exceed %d",MaxFindings)}
  sort.Slice(out.Assets,func(i,j int)bool{return out.Assets[i].Address<out.Assets[j].Address})
  sort.Slice(out.Findings,func(i,j int)bool{a,b:=out.Findings[i],out.Findings[j];if a.Target!=b.Target{return a.Target<b.Target};if a.Port!=b.Port{return a.Port<b.Port};if a.Code!=b.Code{return a.Code<b.Code};return a.ID<b.ID})
@@ -85,4 +91,5 @@ func classifyAddress(raw string)string{
 }
 func containsExact(haystack,needle string)bool{if needle==""{return false};start:=0;for{ i:=strings.Index(haystack[start:],needle);if i<0{return false};i+=start;left:=i==0||!isWord(haystack[i-1]);end:=i+len(needle);right:=end==len(haystack)||!isWord(haystack[end]);if left&&right{return true};start=i+1;if start>=len(haystack){return false}}}
 func isWord(c byte)bool{return c>='a'&&c<='z'||c>='0'&&c<='9'||c=='_'||c=='.'||c=='-'}
-func newFinding(code,target string,port uint16,service,cve,severity,status,summary string,evidence []Evidence)Finding{sum:=sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s",code,target,port,service,cve)));confidence:=1.0;class:="observed";if code=="suspected_version_correlation"{confidence=.65;class="inferred"};return Finding{ID:"exposure:"+hex.EncodeToString(sum[:])[:24],Code:code,Classification:class,Confidence:confidence,Target:target,Port:port,Service:service,CVE:cve,Severity:severity,ExposureStatus:status,Summary:summary,Evidence:evidence}}
+func feedKey(v Vulnerability)string{return strings.Join([]string{v.CVE,v.Product,v.Version,v.Severity,v.Source},"\x00")}
+func newFinding(code,target string,port uint16,service,cve,severity,status,summary string,evidence []Evidence)Finding{payload,_:=json.Marshal(evidence);sum:=sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s",code,target,port,service,cve,summary,string(payload))));confidence:=1.0;class:="observed";if code=="suspected_version_correlation"{confidence=.65;class="inferred"};return Finding{ID:"exposure:"+hex.EncodeToString(sum[:])[:24],Code:code,Classification:class,Confidence:confidence,Target:target,Port:port,Service:service,CVE:cve,Severity:severity,ExposureStatus:status,Summary:summary,Evidence:evidence}}

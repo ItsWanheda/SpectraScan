@@ -36,3 +36,32 @@ func TestAnalyzeDeterministicIDsAndOrdering(t *testing.T){
  if len(a.Findings)!=len(b.Findings){t.Fatal("finding count changed")}
  for i:=range a.Findings{if a.Findings[i].ID!=b.Findings[i].ID{t.Fatal("finding IDs are not deterministic")}}
 }
+
+func TestAnalyzeRequiresConnectedPortForConfirmedService(t *testing.T) {
+ report:=baseReport()
+ report.Targets[0].TCPResponses=nil
+ got,err:=Analyze(report,Feed{Version:"1.0"})
+ if err!=nil{t.Fatal(err)}
+ if got.Summary.ConfirmedServices!=0||len(got.Findings)!=0{t.Fatalf("service without connected port was trusted: %+v",got)}
+}
+func TestAnalyzeRejectsDuplicatePortEvidence(t *testing.T) {
+ report:=baseReport()
+ report.Targets[0].TCPResponses=append(report.Targets[0].TCPResponses,discovery.TCPResponse{Port:443,State:"connected"})
+ if _,err:=Analyze(report,Feed{Version:"1.0"});err==nil{t.Fatal("expected duplicate port evidence rejection")}
+}
+func TestAnalyzeTLSFindingIDsIncludeDistinctEvidence(t *testing.T) {
+ report:=baseReport()
+ report.Targets[0].Services[0].TLS.Findings=[]string{"legacy_tls_version","weak_cipher"}
+ got,err:=Analyze(report,Feed{Version:"1.0"})
+ if err!=nil{t.Fatal(err)}
+ ids:=map[string]bool{}
+ for _,finding:=range got.Findings{if finding.Code=="tls_configuration_observation"{if ids[finding.ID]{t.Fatalf("TLS finding ID collision: %+v",finding)};ids[finding.ID]=true}}
+ if len(ids)!=2{t.Fatalf("expected two distinct TLS findings, got %d",len(ids))}
+}
+func TestAnalyzeDeduplicatesIdenticalFeedRecords(t *testing.T) {
+ report:=baseReport()
+ row:=Vulnerability{CVE:"CVE-2024-12345",Product:"nginx",Version:"1.24.0",Severity:"high",Source:"feed"}
+ got,err:=Analyze(report,Feed{Version:"1.0",Vulnerabilities:[]Vulnerability{row,row}})
+ if err!=nil{t.Fatal(err)}
+ if got.Summary.VulnerabilityLeads!=1{t.Fatalf("duplicate feed row produced duplicate lead: %+v",got.Summary)}
+}
