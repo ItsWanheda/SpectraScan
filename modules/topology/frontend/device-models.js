@@ -7,7 +7,7 @@ function createDeviceModelCatalog(THREE){
  const sphere=(r,segments=10)=>new THREE.SphereGeometry(r,segments,7);
  const definitions={
   router:()=>[add("body",box(.68,.23,.46)),add("antenna",cyl(.018,.018,.32),[-.23,.25,0],[1,1,1],2),add("antenna",cyl(.018,.018,.32),[.23,.25,0],[1,1,1],2),add("led",sphere(.025),[.2,.04,.235],[1,1,1],1)],
-  switch:()=>[add("body",box(.82,.19,.48)),...Array.from({length:5},(_,i)=>add("port",box(.075,.055,.018),[-.29+i*.145,-.015,.25],[1,1,1],1)),...Array.from({length:3},(_,i)=>add("led",sphere(.018),[-.28+i*.08,.075,.25],[1,1,1],2)],
+  switch:()=>[add("body",box(.82,.19,.48)),...Array.from({length:5},(_,i)=>add("port",box(.075,.055,.018),[-.29+i*.145,-.015,.25],[1,1,1],1)),...Array.from({length:3},(_,i)=>add("led",sphere(.018),[-.28+i*.08,.075,.25],[1,1,1],2))],
   firewall:()=>[add("body",box(.68,.3,.48)),add("shield",new THREE.OctahedronGeometry(.17,0),[0,.27,0],[1,1,1],2),add("port",box(.08,.06,.02),[-.2,-.04,.25],[1,1,1],1),add("port",box(.08,.06,.02),[0,-.04,.25],[1,1,1],1),add("port",box(.08,.06,.02),[.2,-.04,.25],[1,1,1],1)],
   server:()=>[add("cabinet",box(.54,.82,.42)),...Array.from({length:4},(_,i)=>add("bay",box(.4,.12,.018),[0,-.28+i*.18,.22],[1,1,1],1)),...Array.from({length:4},(_,i)=>add("led",sphere(.018),[.19,-.28+i*.18,.24],[1,1,1],2)],
   workstation:()=>[add("screen",box(.62,.42,.075),[0,.15,0]),add("stand",cyl(.035,.045,.22),[0,-.17,0],[1,1,1],1),add("base",box(.3,.035,.2),[0,-.29,0],[1,1,1],1),add("screen-glow",box(.52,.32,.012),[0,.15,.045],[1,1,1],2)],
