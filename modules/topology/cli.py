@@ -49,10 +49,13 @@ def build_parser():
     v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
     d=sub.add_parser("discover",help="Discover an explicitly scoped network and publish live workbench events")
     d.add_argument("--scope",action="append",required=True,help="Authorized IP/CIDR scope; repeatable")
-    d.add_argument("--ports",default="22,80,443",help="TCP ports to probe")
-    d.add_argument("--timeout",type=float,default=0.6)
-    d.add_argument("--concurrency",type=int,default=64)
-    d.add_argument("--scan-timeout",type=float,default=120.0)
+    d.add_argument("--profile",choices=("quiet","balanced","fast"),default="balanced",
+                   help="Validated discovery profile; explicit options below override profile values")
+    d.add_argument("--ports",help="TCP ports to probe; defaults to the selected profile")
+    d.add_argument("--timeout",type=float,help="Per-port connect timeout; defaults to the selected profile")
+    d.add_argument("--concurrency",type=int,help="Maximum concurrent hosts; defaults to the selected profile")
+    d.add_argument("--rate",type=float,help="Global probe start rate per second; defaults to the selected profile")
+    d.add_argument("--scan-timeout",type=float,help="Whole scan deadline; defaults to the selected profile")
     d.add_argument("--events-host",default="127.0.0.1",help="SSE bind address (non-loopback requires --events-token)")
     d.add_argument("--events-port",type=int,default=8765)
     d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
@@ -256,7 +259,13 @@ def _archive(args):
 def _discover(args):
     from .discovery import build_topology, discover_hosts, discover_local, merge_discovery_results
     from .event_stream import DiscoveryEventHub, DiscoveryEventServer
-    ports = _ports(args.ports)
+    from .scan_engine import PROFILES
+    profile = PROFILES[getattr(args, "profile", "balanced")]
+    ports = _ports(args.ports) if getattr(args, "ports", None) else profile.ports
+    timeout = getattr(args, "timeout", None) or profile.connect_timeout
+    concurrency = getattr(args, "concurrency", None) or profile.max_concurrency
+    scan_timeout = getattr(args, "scan_timeout", None) or profile.scan_timeout
+    rate_per_second = getattr(args, "rate", None) or profile.rate_per_second
     hub = DiscoveryEventHub()
     server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
     stream_url = server.start()
@@ -271,8 +280,9 @@ def _discover(args):
         print(f"Open this workbench while discovery runs: {workbench_path}")
     async def run():
         local = discover_local()
-        active = await discover_hosts(args.scope, ports=ports, timeout=args.timeout,
-                                      concurrency=args.concurrency, scan_timeout=args.scan_timeout,
+        active = await discover_hosts(args.scope, ports=ports, timeout=timeout,
+                                      concurrency=concurrency, scan_timeout=scan_timeout,
+                                      rate_per_second=rate_per_second,
                                       event_callback=hub.publish)
         return merge_discovery_results(local, active)
     try:
