@@ -264,13 +264,17 @@ def build_security_relationship_graph(
                  confidence=row.get("confidence"), evidence=evidence,
                  attributes={"origin": "security_intelligence", **{k: v for k, v in row.items() if k not in {"id", "source", "target", "relationship", "classification", "confidence", "evidence"}}})
 
-    # Explicit identity references embedded in topology attributes.
+    # Explicit identity references embedded in topology attributes. Keep an
+    # exact-value index so an identity record can reuse that same identity node.
+    identity_ids_by_reference: dict[str, str] = {}
     for asset in graph.nodes:
         for field, relationship in _IDENTITY_FIELDS.items():
             value = asset.attributes.get(field)
             if not isinstance(value, str) or not value.strip() or len(value) > 512:
                 continue
-            identity_id = stable_entity_id("identity", f"{field}:{value.strip()}")
+            identity_reference = value.strip()
+            identity_id = stable_entity_id("identity", f"{field}:{identity_reference}")
+            identity_ids_by_reference.setdefault(identity_reference, identity_id)
             evidence = _evidence(
                 [e.to_dict() for e in asset.evidence],
                 fallback_source="topology snapshot",
@@ -308,7 +312,8 @@ def build_security_relationship_graph(
         if not isinstance(external_id, str) or not external_id.strip() or len(external_id) > 512:
             unresolved["identity_records"] += 1
             continue
-        identifier = stable_entity_id("identity", external_id.strip())
+        identifier = identity_ids_by_reference.get(external_id.strip()) or stable_entity_id("identity", external_id.strip())
+        identity_ids_by_reference.setdefault(external_id.strip(), identifier)
         evidence = _evidence(row.get("evidence"), fallback_source="identity record",
                              fallback_method="explicit identity record",
                              fallback_details={"identity_reference": external_id.strip()})
