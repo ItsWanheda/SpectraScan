@@ -46,7 +46,6 @@ class SecurityRelationshipGraphTests(unittest.TestCase):
         nodes={node["id"]:node for node in result["nodes"]}
         pairs={(edge["source"],edge["relationship"],edge["target"]):edge for edge in result["edges"]}
         self.assertIn((self.host,"provides_service",self.service),pairs)
-        self.assertIn((self.host,"associated_with_identity",stable_entity_id("identity","user_id:directory:alice")),pairs)
         identity_id=stable_entity_id("identity","user_id:directory:alice")
         self.assertIn((self.host,"associated_with_identity",identity_id),pairs)
         self.assertEqual(sum(node["record_type"]=="identity" for node in nodes.values()),1)
