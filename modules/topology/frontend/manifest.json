@@ -95,6 +95,16 @@
       ]
     },
     {
+      "id": "advanced-filters",
+      "path": "advanced-filters.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "dashboard"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -116,7 +126,8 @@
         "router",
         "layout",
         "dashboard",
-        "commands"
+        "commands",
+        "advanced-filters"
       ]
     }
   ]
