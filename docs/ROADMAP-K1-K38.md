@@ -232,6 +232,19 @@ K20 Relationship Visualization is implemented on `feat/network-intelligence-3.0.
 
 See `docs/relationship-visualization-k20.md` for classification, visual semantics, interaction and lifecycle details.
 
+## K21 execution record (2026-12-30)
+
+K21 Advanced 3D Camera and Interaction is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added eased camera transitions for fit, reset and selection focus, with a bounded zoom range and visible-topology fit behavior.
+- Added damped orbit inertia, wheel-delta normalization, Shift/middle-button panning, and cancellation-safe pointer lifecycle handling.
+- Added keyboard navigation: arrow keys orbit, Shift+Arrow pans, Page Up/Down zoom, Home fits the visible topology, and existing +/- shortcuts remain available.
+- Selecting an inventory node frames that node; selecting a relationship frames its endpoint midpoint. Double-click and right-click gestures select/focus the item under the pointer.
+- Preserved the shared camera state for the Three.js renderer and 2D fallback. These operations change presentation only and do not modify topology evidence.
+- Updated accessible canvas instructions and added browser regression coverage for keyboard orbit, selection focus, reset behavior and page errors. Added `docs/camera-interaction-k21.md`.
+
+**Status: implementation committed; K21 remains open until the dedicated Chromium suite and required Linux/Windows regression gates pass.** Context gestures are selection/focus actions only; no destructive or unsupported context action is implied.
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:
