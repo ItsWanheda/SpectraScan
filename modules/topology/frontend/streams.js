@@ -11,7 +11,7 @@ function connectDiscoveryStream(){const endpoint=discoveryStatus.stream_url;if(t
    if(!edge||typeof edge.id!=="string"||!/^([a-z][a-z0-9_-]{0,31}):[a-f0-9]{24}$/.test(edge.id)||!["observed","inferred"].includes(edge.classification)||typeof edge.relationship!=="string"||!Array.isArray(edge.evidence)||!nodeById.has(edge.source)||!nodeById.has(edge.target)||edges.some(existing=>existing.id===edge.id))continue;
    edges.push(edge);if(edge.classification==="observed")hasObservedSignals=true;adj.get(edge.source)?.push({edge,other:edge.target});adj.get(edge.target)?.push({edge,other:edge.source});
   }
-  points=makePositions(currentLayout);renderInventory();renderOverview();renderDashboard();draw();
+  points=makePositions(currentLayout);renderInventory();renderOverview();renderDashboard();renderAttackSurface();draw();
   if(signalsEnabled&&hasObservedSignals)animateSignals();
   $("stageSub").textContent="Live discovery · "+nodes.length+" entities";
  }catch(_error){$("stageSub").textContent="Live discovery · asset event rejected";}
