@@ -1,0 +1,39 @@
+name: Phase H Network Defense and Remediation Gate
+on:
+  push:
+    branches: ["feat/network-intelligence-3.0.0"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: spectrascan-phase-h-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  phase-h:
+    name: Phase H tests (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m compileall -q modules/topology/defense.py tests/test_topology_defense.py
+      - run: python -m unittest discover -s tests -p "test_topology_defense.py" -v
+      - name: Existing topology regression suites
+        run: |
+          python -m unittest discover -s tests -p "test_topology_intelligence.py" -v
+          python -m unittest discover -s tests -p "test_topology_investigation.py" -v
+          python -m unittest discover -s tests -p "test_topology_history.py" -v
+          python -m unittest discover -s tests -p "test_topology_threat.py" -v
+      - name: Install Bandit
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: python -m pip install --disable-pip-version-check bandit
+      - name: Static security scan
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: bandit -r modules/topology -ll
