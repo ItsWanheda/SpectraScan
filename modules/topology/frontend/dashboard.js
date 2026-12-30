@@ -25,8 +25,8 @@ function renderDashboard(){
  findingsPanel.append(findingList);cols.append(health,findingsPanel);root.append(cols);
  const activity=make("section","dashboard-section");activity.style.maxWidth="1500px";activity.style.margin="14px auto 0";activity.append(make("h2","","Recent evidence activity"));
  const records=[];
- for(const item of [...nodes,...edges])for(const ev of Array.isArray(item.evidence)?item.evidence:[]){const raw=ev.observed_at||ev.timestamp||ev.details?.timestamp||ev.details?.observed_at;records.push({title:item.label||item.relationship||item.id,kind:item.kind||"relationship",source:ev.method||ev.source||"Evidence observation",raw,time:raw?Date.parse(raw):NaN});}
- for(const f of findings){const raw=f.observed_at||f.created_at||f.updated_at;if(raw)records.push({title:f.title||f.id,kind:"security finding",source:String(f.severity||"unknown")+" severity",raw,time:Date.parse(raw)});}
+ for(const item of [...filteredNodes,...filteredEdges])for(const ev of Array.isArray(item.evidence)?item.evidence:[]){const raw=ev.observed_at||ev.timestamp||ev.details?.timestamp||ev.details?.observed_at;records.push({title:item.label||item.relationship||item.id,kind:item.kind||"relationship",source:ev.method||ev.source||"Evidence observation",raw,time:raw?Date.parse(raw):NaN});}
+ for(const f of filteredFindings){const raw=f.observed_at||f.created_at||f.updated_at;if(raw)records.push({title:f.title||f.id,kind:"security finding",source:String(f.severity||"unknown")+" severity",raw,time:Date.parse(raw)});}
  records.sort((a,b)=>(Number.isFinite(b.time)?b.time:-Infinity)-(Number.isFinite(a.time)?a.time:-Infinity));
  const list=make("div","dashboard-list");if(!records.length)list.append(make("div","dashboard-empty","No timestamped evidence activity is available in this snapshot."));
  for(const item of records.slice(0,8)){const row=make("div","dashboard-row"),main=make("span","dashboard-row-main");main.append(make("strong","",item.title),make("small","",item.kind+" · "+item.source));row.append(main,make("time","",item.raw||"Timestamp not supplied"));list.append(row);}
