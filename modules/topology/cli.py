@@ -1,0 +1,110 @@
+"""Clear command-line interface for SpectraScan topology validation."""
+from __future__ import annotations
+import argparse
+import json
+import signal
+import sys
+import threading
+from pathlib import Path
+from .phase_j import AuthorizationScope, validate_services, test_segmentation_paths, build_validation_report, export_validation_report
+
+def _json_file(path, limit=16*1024*1024):
+    p=Path(path)
+    if p.is_symlink() or not p.is_file() or p.stat().st_size>limit: raise ValueError(f"input must be a regular file no larger than {limit} bytes")
+    try: value=json.loads(p.read_text(encoding="utf-8"))
+    except (OSError,UnicodeError,json.JSONDecodeError) as exc: raise ValueError(f"cannot read JSON input: {p}") from exc
+    if not isinstance(value,dict): raise ValueError("JSON input root must be an object")
+    return value
+
+def _ports(value):
+    out=set()
+    for part in value.split(","):
+        part=part.strip()
+        if not part: raise ValueError("empty port entry")
+        if "-" in part:
+            bits=part.split("-")
+            if len(bits)!=2 or not all(x.isdigit() for x in bits): raise ValueError(f"invalid port range: {part}")
+            start,end=map(int,bits)
+            if start<1 or end>65535 or end<start or end-start>255: raise ValueError(f"port range is invalid or exceeds 256 ports: {part}")
+            out.update(range(start,end+1))
+        elif part.isdigit() and 1<=int(part)<=65535: out.add(int(part))
+        else: raise ValueError(f"invalid TCP port: {part}")
+    if not out or len(out)>256: raise ValueError("select between 1 and 256 TCP ports")
+    return tuple(sorted(out))
+
+def build_parser():
+    p=argparse.ArgumentParser(prog="spectrascan topology",description="SpectraScan 3.x topology and authorized active validation",allow_abbrev=False)
+    sub=p.add_subparsers(dest="command",required=True)
+    v=sub.add_parser("validate",help="Run explicitly authorized TCP/TLS and segmentation validation",allow_abbrev=False)
+    v.add_argument("--config",required=True,help="JSON job file: targets, ports, segmentation_paths and optional intelligence")
+    v.add_argument("--authorization",required=True,help="Signed-off authorization JSON with exact targets/CIDRs and expiry")
+    v.add_argument("-o","--output",default="spectrascan-validation.html",help="HTML or JSON report destination")
+    v.add_argument("--format",choices=("html","json"),help="Output format; inferred from .json or .html")
+    v.add_argument("--timeout",type=float,default=2.0,help="Per-connection timeout in seconds (0.05–15)")
+    v.add_argument("--concurrency",type=int,default=8,help="Maximum concurrent TCP probes (1–32)")
+    v.add_argument("--rate",type=float,default=4.0,help="Maximum probe start rate per second (0.1–100)")
+    v.add_argument("--no-tls",action="store_true",help="Skip TLS version and certificate checks")
+    v.add_argument("--overwrite",action="store_true",help="Replace an existing report")
+    w=sub.add_parser("3d",help="Build the interactive 3D workbench from topology plus optional phase reports")
+    w.add_argument("--topology",required=True,help="Canonical Phase A topology JSON")
+    w.add_argument("--reports",action="append",default=[],help="Additional Phase C–J JSON report; repeatable")
+    w.add_argument("-o","--output",default="spectrascan-3d-workbench.html",help="HTML output path")
+    w.add_argument("--overwrite",action="store_true",help="Replace an existing workbench")
+    return p
+
+def _validate(args):
+    config=_json_file(args.config)
+    auth=AuthorizationScope.load(args.authorization)
+    targets=config.get("targets")
+    if not isinstance(targets,list) or not targets: raise ValueError("config.targets must be a non-empty array")
+    ports=_ports(config.get("ports","22,80,443"))
+    cancel=threading.Event()
+    previous=signal.getsignal(signal.SIGINT)
+    def stop(_sig,_frame): cancel.set()
+    signal.signal(signal.SIGINT,stop)
+    try:
+        services=validate_services(targets,ports,auth,timeout=args.timeout,concurrency=args.concurrency,rate=args.rate,tls=not args.no_tls,cancel_event=cancel,expected_services=config.get("expected_services",()))
+        paths=config.get("segmentation_paths",[])
+        if not isinstance(paths,list): raise ValueError("segmentation_paths must be an array")
+        seg=tuple(test_segmentation_paths(paths,auth,timeout=args.timeout,cancel_event=cancel)) if paths else ()
+        report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}))
+        fmt=args.format or ("json" if Path(args.output).suffix.lower()==".json" else "html")
+        path=export_validation_report(report,args.output,format=fmt,overwrite=args.overwrite)
+        print(f"Validation complete: {path}")
+        print(f"TCP probes: {len(services)} | open: {sum(x.state=='open' for x in services)} | segmentation violations: {sum(x.violation for x in seg)} | vulnerability leads: {len(report.vulnerabilities)}")
+        return 0
+    finally:
+        signal.signal(signal.SIGINT,previous)
+
+def _workbench(args):
+    from .viewer import write_topology_html
+    topology=_json_file(args.topology,32*1024*1024)
+    if "topology" not in topology: topology={"topology":topology}
+    findings=list(topology.get("findings",[]))
+    reports=[]
+    for path in args.reports:
+        data=_json_file(path,32*1024*1024)
+        reports.append({"source":str(path),"schema":data.get("schema","unknown"),"data":data})
+        if data.get("schema")=="spectrascan-active-validation/1.0":
+            for item in data.get("vulnerabilities",[]):
+                findings.append({"id":"phase-j:"+str(item.get("cve","unknown"))+":"+str(item.get("target","")),"code":"active_vulnerability_exposure_lead","severity":item.get("severity","unknown"),"title":f"{item.get('cve','Potential vulnerability')} on {item.get('target')}:{item.get('port')}","description":item.get("limitations",""),"entities":[],"evidence":[item.get("evidence",{})],"confidence":0.5,"risk_score":0})
+            for item in data.get("segmentation",[]):
+                if item.get("violation"):
+                    findings.append({"id":"phase-j:segmentation:"+str(len(findings)),"code":"segmentation_policy_violation","severity":"high","title":f"Unexpected {item.get('observed')} connectivity: {item.get('source')} → {item.get('destination')}:{item.get('port')}","description":"Active TCP connectivity differed from the declared segmentation expectation.","entities":[],"evidence":[item.get("evidence",{})],"confidence":1.0,"risk_score":75})
+    topology["findings"]=findings
+    topology["phase_reports"]=reports
+    output=write_topology_html(topology,args.output,title="SpectraScan — Unified 3D Security Workbench",overwrite=args.overwrite)
+    print(f"3D workbench written: {output}")
+    print(f"Integrated reports: {len(reports)} | findings: {len(findings)}")
+    return 0
+
+def main(argv=None):
+    args=build_parser().parse_args(argv)
+    try:
+        return _validate(args) if args.command=="validate" else _workbench(args)
+    except (ValueError,PermissionError,OSError,InterruptedError) as exc:
+        print(f"error: {exc}",file=sys.stderr)
+        return 2
+
+if __name__=="__main__":
+    raise SystemExit(main())
