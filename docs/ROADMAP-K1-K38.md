@@ -357,3 +357,19 @@ A phase is complete only when:
 - The feature is read-only: it does not alter snapshots, create synthetic timestamps, infer deleted assets, or trigger discovery/probing.
 
 **K27 acceptance still requires:** deterministic offline bundle/syntax tests, Chromium browser tests, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K28 — Network Digital Twin execution record
+
+**Implementation state:** implemented on `feat/network-intelligence-3.0.0`; formal acceptance remains dependent on CI.
+
+- Added `build_temporal_twin` to the topology history domain and exported it from the package. It consolidates ordered snapshots into stable-ID entity and relationship tracks with first/last appearance, per-snapshot material versions, changed fields, classification, confidence, attributes and full supplied evidence provenance.
+- The viewer now builds a validated temporal twin from the historical archive plus the active topology when necessary, and validates its schema and bounds as part of the browser bootstrap contract.
+- Added the dedicated bookmarkable `#digital-twin` workspace, timepoint selector, range slider, snapshot keyframes, temporal inventory, evidence-backed version histories and load/inspect actions. Added desktop navigation, a mobile-accessible dashboard shortcut and command-palette navigation.
+- Historical versions are correlated by stable IDs only. The model preserves supplied observed/inferred/unidentified classifications and does not merge entities by label/address or promote inferred evidence.
+- Explicit snapshot metadata timestamps and evidence timestamps are preserved. Missing timestamps remain unavailable; archive order is retained but never converted into a fabricated date. Absence is not interpreted as deletion, offline state or loss of reachability.
+- Added a 51-snapshot bound (50 archived plus active when absent) and a 250,000 record-observation aggregation cap. The viewer's existing 32 MiB input ceiling remains enforced.
+- Added Python regression coverage for identity continuity, first/last observation, changed node/relationship fields, provenance, timestamp semantics, archive order and validation limits. Added Chromium tests for the temporal inventory, record history, timepoint loading and responsive route.
+- No coordinate interpolation, traffic simulation, active probing, archive mutation, predictive behavior or unsupported historical services/findings are introduced.
+
+**K28 acceptance still requires:** deterministic offline bundle/syntax tests, Python and Chromium browser suites, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
