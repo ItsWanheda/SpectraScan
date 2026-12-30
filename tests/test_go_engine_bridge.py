@@ -7,7 +7,7 @@ import os
 import socket
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from modules.topology.event_stream import DiscoveryEventHub
@@ -50,7 +50,7 @@ def discovery_report(*, address="192.0.2.1", snapshot="go-k10-fixture"):
             "authorized_by": "SpectraScan integration test",
             "ticket": "TEST-K10-01",
             "purpose": "Loopback-only bridge integration fixture",
-            expires_at": "2035-01-01T00:00:00Z",
+            "expires_at": "2035-01-01T00:00:00Z",
             "approved_networks": [f"{address}/32"],
         },
         "requested_scopes": [f"{address}/32"],
