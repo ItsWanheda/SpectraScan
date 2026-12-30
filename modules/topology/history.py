@@ -111,11 +111,9 @@ class SnapshotStore:
         fd,tmp=tempfile.mkstemp(prefix=".snapshot-",suffix=".tmp",dir=self.directory)
         try:
             with os.fdopen(fd,"wb") as stream: stream.write(data); stream.flush(); os.fsync(stream.fileno())
-            try: os.link(tmp,target)
-            except FileExistsError: raise
-            except OSError:
-                out=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-                with os.fdopen(out,"wb") as stream,open(tmp,"rb") as source: stream.write(source.read()); stream.flush(); os.fsync(stream.fileno())
+            # Publish the fully flushed file atomically and without replacing
+            # an existing path. Fail closed on filesystems without hard-link support.
+            os.link(tmp,target)
         finally:
             try: os.unlink(tmp)
             except FileNotFoundError: pass
