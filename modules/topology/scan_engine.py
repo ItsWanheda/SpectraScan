@@ -446,6 +446,8 @@ async def run_bounded(
     )
     concurrency = controller.current
     failures = 0
+    attempts: dict[str, int] = {}
+    exhausted: list[str] = []
     deadline = time.monotonic() + profile.scan_timeout
 
     def save_checkpoint() -> None:
@@ -482,6 +484,11 @@ async def run_bounded(
                     if isinstance(outcome, (KeyboardInterrupt, SystemExit, asyncio.CancelledError)):
                         raise outcome
                     batch_failures += 1
+                    attempts[address] = attempts.get(address, 0) + 1
+                    if attempts[address] <= 2:
+                        pending.append(address)
+                    else:
+                        exhausted.append(address)
                     continue
                 results.append(outcome)
                 completed.add(address)
@@ -498,6 +505,8 @@ async def run_bounded(
                     failures=batch_failures, completed=len(batch),
                 )
         save_checkpoint()
+        if exhausted:
+            raise RuntimeError(f"{len(exhausted)} target probes failed after three attempts")
     except (ScanCancelled, asyncio.CancelledError, asyncio.TimeoutError):
         save_checkpoint()
         raise
