@@ -113,6 +113,18 @@ def build_parser():
     a.add_argument("--topology",required=True,help="Canonical topology JSON snapshot")
     a.add_argument("--history-dir",required=True,help="Local snapshot archive directory")
     w.add_argument("--overwrite",action="store_true",help="Replace an existing workbench")
+    sec=sub.add_parser("security",help="Correlate attack surface, verified reachability and security intelligence",allow_abbrev=False)
+    sec.add_argument("--topology",required=True,help="Canonical topology JSON")
+    sec.add_argument("--validation",help="Authorized active-validation JSON with TCP reachability evidence")
+    sec.add_argument("--vulnerability-intelligence",help="JSON object containing a vulnerabilities array")
+    sec.add_argument("--indicators",help="JSON object containing an indicators array")
+    sec.add_argument("--communications",help="JSON object containing a communications array")
+    sec.add_argument("--communication-baseline",help="Prior behavioral baseline JSON")
+    sec.add_argument("--previous-topology",help="Prior canonical topology JSON for security drift")
+    sec.add_argument("--suppressions",help="JSON object containing auditable suppression rules")
+    sec.add_argument("-o","--output",default="spectrascan-security-intelligence.html")
+    sec.add_argument("--format",choices=("html","json"))
+    sec.add_argument("--overwrite",action="store_true")
     return p
 
 def _validate(args):
@@ -580,6 +592,92 @@ def _capture(args):
         hub.close()
         server.close()
 
+
+def _security_graph(payload):
+    from .models import NetworkGraph, NetworkNode, NetworkEdge, ObservationEvidence
+    raw = payload.get("topology", payload)
+    if not isinstance(raw, dict):
+        raise ValueError("topology payload must contain an object")
+    def evidence(rows):
+        if not isinstance(rows, list):
+            raise ValueError("topology evidence must be an array")
+        return tuple(ObservationEvidence(
+            str(item.get("source", "imported topology")),
+            str(item.get("method", "imported evidence")),
+            item.get("observed_at"),
+            item.get("details", {}),
+        ) for item in rows if isinstance(item, dict))
+    nodes = tuple(NetworkNode(
+        item["id"], item["kind"], item["label"],
+        item.get("classification", "observed"), item.get("confidence"),
+        item.get("identity"), evidence(item.get("evidence", [])),
+        item.get("attributes", {}),
+    ) for item in raw.get("nodes", []))
+    edges = tuple(NetworkEdge(
+        item["id"], item["source"], item["target"], item["relationship"],
+        item.get("classification", "observed"), item.get("confidence"),
+        evidence(item.get("evidence", [])), item.get("attributes", {}),
+    ) for item in raw.get("edges", []))
+    return NetworkGraph(raw.get("snapshot_id", "imported-security-snapshot"),
+                        nodes, edges, raw.get("metadata", {}))
+
+
+def _security(args):
+    from .threat import ThreatIndicator, CommunicationObservation
+    from .security_intelligence import (
+        SuppressionRule, analyze_security_surface,
+        export_security_intelligence_report,
+    )
+    topology = _security_graph(_json_file(args.topology, 32 * 1024 * 1024))
+    previous = _security_graph(_json_file(args.previous_topology, 32 * 1024 * 1024)) if args.previous_topology else None
+    validation = _json_file(args.validation, 32 * 1024 * 1024) if args.validation else None
+    def rows(path, key):
+        if not path:
+            return []
+        data = _json_file(path, 16 * 1024 * 1024)
+        value = data.get(key, [])
+        if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+            raise ValueError(f"{path} must contain a {key} array of objects")
+        return value
+    indicators = []
+    for item in rows(args.indicators, "indicators"):
+        evidence = tuple(
+            __import__("modules.topology.models", fromlist=["ObservationEvidence"]).ObservationEvidence(
+                str(x.get("source", "imported indicator")), str(x.get("method", "feed")),
+                x.get("observed_at"), x.get("details", {}))
+            for x in item.get("evidence", []) if isinstance(x, dict))
+        indicators.append(ThreatIndicator(
+            item["indicator_type"], item["value"], item["source"],
+            item.get("confidence", .5), item.get("first_seen"), item.get("last_seen"),
+            item.get("expires_at"), item.get("reference"), evidence))
+    communications = [CommunicationObservation(
+        item["source"], item["destination"], item["timestamp"],
+        item.get("protocol", "tcp"), item.get("destination_port"),
+        item.get("bytes_sent", 0), item.get("dns_query"), ())
+        for item in rows(args.communications, "communications")]
+    baseline = _json_file(args.communication_baseline) if args.communication_baseline else None
+    suppressions = [SuppressionRule(**item) for item in rows(args.suppressions, "suppressions")]
+    feed = rows(args.vulnerability_intelligence, "vulnerabilities")
+    report = analyze_security_surface(
+        topology, validation=validation, vulnerability_intelligence=feed,
+        indicators=indicators, communications=communications,
+        communication_baseline=baseline, previous_graph=previous,
+        suppressions=suppressions)
+    fmt = args.format or ("json" if Path(args.output).suffix.lower() == ".json" else "html")
+    target = Path(args.output)
+    if target.is_symlink():
+        raise ValueError("security report destination must not be a symlink")
+    if target.exists() and not args.overwrite:
+        raise FileExistsError(str(target))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = report.to_json() if fmt == "json" else report.to_html()
+    with target.open("w" if args.overwrite else "x", encoding="utf-8", newline="\n") as stream:
+        stream.write(data)
+    print(f"Security intelligence report written: {target}")
+    print(f"Assets: {len(report.assets)} | relationships: {len(report.relationships)} | "
+          f"open findings: {len(report.findings)} | suppressed: {len(report.suppressed_findings)}")
+    return 0
+
 def main(argv=None):
     args=build_parser().parse_args(argv)
     try:
@@ -590,6 +688,7 @@ def main(argv=None):
         if args.command=="agent-worker": return _agent_worker_command(args)
         if args.command=="schedule": return _schedule(args)
         if args.command=="archive": return _archive(args)
+        if args.command=="security": return _security(args)
         return _workbench(args)
     except KeyboardInterrupt:
         print("operation interrupted; configured persistent state was retained", file=sys.stderr)
