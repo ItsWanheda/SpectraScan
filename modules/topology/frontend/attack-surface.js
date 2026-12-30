@@ -112,7 +112,7 @@ function renderAttackSurface(){
  head.append(intro,actions);root.append(head);
  const externalVerified=records.filter(row=>row.externalVerified).length;
  const metrics=[["Service records",records.length,"Matching imported observations"],
-  ["Observed reachable",records.filter(row=>row.reachable).length,"Reported open or reachable state"],
+  ["Reported reachable",records.filter(row=>row.reachable).length,"Open or reachable state supplied by the report"],
   ["External-facing labels",records.filter(row=>row.externalLabel).length,"Explicit classification; vantage may be unknown"],
   ["External vantage verified",externalVerified,"Reachable record plus explicit external vantage evidence"],
   ["Evidence-backed leads",uniqueQualified.length,"Linked findings with attached evidence"],
