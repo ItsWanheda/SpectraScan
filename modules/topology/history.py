@@ -152,14 +152,16 @@ def build_temporal_twin(snapshots: Iterable[Any], *, max_records: int = MAX_TWIN
     """
     if isinstance(max_records, bool) or not isinstance(max_records, int) or not 1 <= max_records <= MAX_TWIN_RECORDS:
         raise ValueError(f"max_records must be between 1 and {MAX_TWIN_RECORDS}")
-    if isinstance(snapshots, (str, bytes, Mapping)):
+    if isinstance(snapshots, (str, bytes, Mapping, set, frozenset)):
         raise ValueError("snapshots must be an ordered iterable of snapshot records")
+    raw_snapshots: list[Any] = []
     try:
-        raw_snapshots = list(snapshots)
+        for raw in snapshots:
+            if len(raw_snapshots) >= MAX_TWIN_SNAPSHOTS:
+                raise ValueError(f"temporal twin supports at most {MAX_TWIN_SNAPSHOTS} snapshots")
+            raw_snapshots.append(raw)
     except TypeError as exc:
         raise ValueError("snapshots must be an ordered iterable of snapshot records") from exc
-    if len(raw_snapshots) > MAX_TWIN_SNAPSHOTS:
-        raise ValueError(f"temporal twin supports at most {MAX_TWIN_SNAPSHOTS} snapshots")
 
     snapshot_rows: list[dict[str, Any]] = []
     entities: dict[str, dict[str, Any]] = {}
