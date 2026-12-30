@@ -69,6 +69,7 @@ def build_parser():
     d.add_argument("--events-port",type=int,default=8765)
     d.add_argument("--events-token",help="Bearer token required for non-loopback SSE access")
     d.add_argument("--workbench",help="Write a live 3D HTML workbench before scanning so it can connect to SSE")
+    d.add_argument("--history-dir",help="Optional immutable Python SnapshotStore archive for this discovery graph")
     d.add_argument("-o","--output",default="spectrascan-topology.json")
     d.add_argument("--overwrite",action="store_true")
     s=sub.add_parser("schedule",help="Run restart-safe recurring discovery and immutable snapshot collection")
@@ -489,6 +490,10 @@ def _discover(args):
         temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
         temporary.replace(destination)
         print(f"Topology snapshot written: {destination}")
+        if getattr(args, "history_dir", None):
+            from .history import SnapshotStore
+            archived = SnapshotStore(args.history_dir).save(graph)
+            print(f"Immutable topology snapshot archived: {archived}")
         if args.workbench:
             from .viewer import write_topology_html
             write_topology_html(payload, args.workbench, overwrite=True)
