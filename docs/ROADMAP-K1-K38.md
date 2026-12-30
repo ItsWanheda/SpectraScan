@@ -66,7 +66,7 @@
 - K8 source is present on `feat/network-intelligence-3.0.0`. Go Engine workflow run `52778873481` completed its Ubuntu and Windows jobs successfully; the queued macOS job is not a roadmap blocker.
 - K9 adds profiling-ready benchmarks and measured hot-path coverage for discovery, scope expansion, event generation/encoding, device profiling, reachability, segmentation and exposure correlation.
 - K9 optimizes indexed discovery result collection, bounded concurrent reverse-DNS enrichment, package-level compiled fingerprint expressions, logarithmic sorting of expanded target addresses, and product/version-indexed vulnerability matching.
-- K9 remains open until Linux and Windows CI, race tests, static analysis and benchmark execution pass on the resulting commit. Benchmark numbers are diagnostic and are not compared to unstable shared-runner thresholds.
+- K9 phase gate passed on workflow run `52781409934`: Ubuntu and Windows jobs succeeded; Ubuntu unit tests, `go vet`, diagnostic benchmarks, CLI diagnostics and the race detector all passed. Windows unit tests, `go vet` and CLI diagnostics passed. macOS remained queued and is non-blocking under the project gate. Benchmark numbers are recorded as baselines, not cross-runner performance claims.
 
 ## Current implementation reconciliation
 
