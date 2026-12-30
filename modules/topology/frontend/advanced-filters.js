@@ -73,7 +73,8 @@ function renderAdvancedFilters(){
   chip.append(label,remove);chips.append(chip);
  });
  const counts=advancedFilterCounts();
- const describe=(label,matching,total)=>label+" "+matching+" matching / "+(total-matching)+" excluded / "+total+" total";\n summary.textContent=advancedFilterConditions.length+" conditions · "+advancedFilterLogic.toUpperCase()+" · "+[describe("Assets",counts.filtered.assets,counts.total.assets),describe("Relationships",counts.filtered.relationships,counts.total.relationships),describe("Services",counts.filtered.services,counts.total.services),describe("Findings",counts.filtered.findings,counts.total.findings)].join(" · ");
+ const describe=(label,matching,total)=>label+" "+matching+" matching / "+(total-matching)+" excluded / "+total+" total";
+ summary.textContent=advancedFilterConditions.length+" conditions · "+advancedFilterLogic.toUpperCase()+" · "+[describe("Assets",counts.filtered.assets,counts.total.assets),describe("Relationships",counts.filtered.relationships,counts.total.relationships),describe("Services",counts.filtered.services,counts.total.services),describe("Findings",counts.filtered.findings,counts.total.findings)].join(" · ");
  const current=preset.value;preset.replaceChildren(new Option("Saved presets",""));
  for(const item of advancedFilterPresets)preset.add(new Option(item.name,item.id));
  if(advancedFilterPresets.some(item=>item.id===current))preset.value=current;
