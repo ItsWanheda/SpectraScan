@@ -262,10 +262,14 @@ def _discover(args):
     from .scan_engine import PROFILES
     profile = PROFILES[getattr(args, "profile", "balanced")]
     ports = _ports(args.ports) if getattr(args, "ports", None) else profile.ports
-    timeout = getattr(args, "timeout", None) or profile.connect_timeout
-    concurrency = getattr(args, "concurrency", None) or profile.max_concurrency
-    scan_timeout = getattr(args, "scan_timeout", None) or profile.scan_timeout
-    rate_per_second = getattr(args, "rate", None) or profile.rate_per_second
+    timeout_arg = getattr(args, "timeout", None)
+    concurrency_arg = getattr(args, "concurrency", None)
+    scan_timeout_arg = getattr(args, "scan_timeout", None)
+    rate_arg = getattr(args, "rate", None)
+    timeout = profile.connect_timeout if timeout_arg is None else timeout_arg
+    concurrency = profile.max_concurrency if concurrency_arg is None else concurrency_arg
+    scan_timeout = profile.scan_timeout if scan_timeout_arg is None else scan_timeout_arg
+    rate_per_second = profile.rate_per_second if rate_arg is None else rate_arg
     hub = DiscoveryEventHub()
     server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
     stream_url = server.start()
