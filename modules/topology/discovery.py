@@ -548,9 +548,7 @@ async def discover_hosts(
                 DiscoveryResult(observations=(observation,), networks=scope),
                 snapshot_id="live-discovery",
             ).to_dict()
-            await emit("asset", {"node": next((node for node in incremental["nodes"]
-                                                if node["kind"] == "host"), None),
-                                 "edges": incremental["edges"]})
+            await emit("asset", {"nodes": incremental["nodes"], "edges": incremental["edges"]})
         await emit("progress", {"status": "running", "progress": {
             "completed": completed, "total": len(addresses),
             "percent": round(completed * 100 / len(addresses), 1)}})
