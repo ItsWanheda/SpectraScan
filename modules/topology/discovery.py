@@ -411,34 +411,32 @@ def collect_gateways(*, system: Optional[str] = None,
             if route_text is not None:
                 routes.extend(parser(route_text))
     if not routes:
-        # Scapy exposes the platform routing tables on Windows, macOS and
-        # BSD as well as Linux. Treat it as a fallback, never invent a route.
+        # Scapy exposes platform routing tables on Windows, macOS and BSD.
+        scapy_conf = None
         try:
-            from scapy.all import conf  # type: ignore[import-not-found]
-            for row in getattr(conf.route, "routes", ()):
+            from scapy.all import conf as scapy_conf  # type: ignore[import-not-found]
+        except (ImportError, OSError, RuntimeError, AttributeError):
+            scapy_conf = None
+        if scapy_conf is not None:
+            for row in getattr(scapy_conf.route, "routes", ()):
                 if len(row) < 5:
                     continue
                 network, mask, gateway, interface = row[:4]
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     if int(network) == 0 and int(mask) == 0 and gateway and gateway != "0.0.0.0":
                         metric = int(row[5]) if len(row) > 5 else None
                         routes.append(GatewayRoute(str(gateway), socket.AF_INET,
                                                    str(interface), metric=metric))
-                except (ValueError, TypeError):
-                    continue
-            for row in getattr(conf.route6, "routes", ()):
+            route6 = getattr(scapy_conf, "route6", None)
+            for row in getattr(route6, "routes", ()):
                 if len(row) < 5:
                     continue
                 destination, prefix, gateway, interface = row[:4]
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     if str(destination) in {"::", "::/0"} and int(prefix) == 0 and gateway and gateway != "::":
                         metric = int(row[5]) if len(row) > 5 else None
                         routes.append(GatewayRoute(str(gateway), socket.AF_INET6,
                                                    str(interface), metric=metric))
-                except (ValueError, TypeError):
-                    continue
-        except (ImportError, OSError, RuntimeError, AttributeError):
-            pass
     unique = {(r.gateway, r.family, r.interface): r for r in routes}
     return tuple(sorted(unique.values(), key=lambda r: (r.family, r.metric or 0, r.gateway)))
 
