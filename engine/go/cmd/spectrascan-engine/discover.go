@@ -93,7 +93,7 @@ func runDiscover(ctx context.Context,args []string,stdout,stderr io.Writer) int 
 	data=append(data,'\n')
 	if *eventsOutputPath!="" {
   if *eventsOutputPath==*outputPath { fmt.Fprintln(stderr,"events output must differ from report output");return 2 }
-  eventData,eventErr:=encodeEventsJSONL(report.Events)
+  eventData,eventErr:=discovery.EncodeEventsJSONL(report.Events)
   if eventErr!=nil { fmt.Fprintf(stderr,"encode event timeline: %v\n",eventErr);return 1 }
   if eventErr=writeReport(*eventsOutputPath,eventData,*overwrite);eventErr!=nil { fmt.Fprintf(stderr,"write event timeline: %v\n",eventErr);return 1 }
  }

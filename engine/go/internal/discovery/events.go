@@ -77,3 +77,7 @@ func encodeEventsJSONL(events []NetworkEvent)([]byte,error) {
  for _,event:=range events{line,err:=json.Marshal(event);if err!=nil{return nil,fmt.Errorf("marshal event %s: %w",event.EventID,err)};out=append(out,line...);out=append(out,'\n')}
  return out,nil
 }
+
+// EncodeEventsJSONL exposes the stable event interchange encoding to the CLI
+// and future Python bridge adapters.
+func EncodeEventsJSONL(events []NetworkEvent) ([]byte,error) { return encodeEventsJSONL(events) }

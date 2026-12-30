@@ -25,7 +25,7 @@ func TestWriteReportDoesNotOverwriteByDefault(t *testing.T){
 }
 func TestEncodeEventsJSONLIsWrittenAtomically(t *testing.T){
  path:=filepath.Join(t.TempDir(),"events.jsonl")
- data,err:=encodeEventsJSONL([]discovery.NetworkEvent{{EventID:"event-1",EventType:"host_reachability_observed",Target:"192.0.2.1"}})
+ data,err:=discovery.EncodeEventsJSONL([]discovery.NetworkEvent{{EventID:"event-1",EventType:"host_reachability_observed",Target:"192.0.2.1"}})
  if err!=nil{t.Fatal(err)}
  if err:=writeReport(path,data,false);err!=nil{t.Fatal(err)}
  if err:=writeReport(path,data,false);err==nil{t.Fatal("event file overwritten without explicit permission")}
