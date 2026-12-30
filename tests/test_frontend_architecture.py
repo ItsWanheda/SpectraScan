@@ -11,7 +11,7 @@ class FrontendArchitectureTests(unittest.TestCase):
  def test_deterministic_private_bundle(self):
   a=build_frontend_bundle();self.assertEqual(a,build_frontend_bundle())
   self.assertTrue(a.startswith("/* SpectraScan frontend bundle 1.0.0"));self.assertIn('(function () {\n"use strict";',a)
-  self.assertTrue(a.rstrip().endswith("})();"));self.assertEqual(a.count("/* module:"),19)
+  self.assertTrue(a.rstrip().endswith("})();"));self.assertEqual(a.count("/* module:"),20)
   self.assertIn("function createWorkbenchLayout",a);self.assertIn("function renderDashboard",a);self.assertIn("function initCommandPalette",a);self.assertIn("function initAdvancedFilters",a);self.assertIn("function createThreeEngine",a);self.assertIn("function createDeviceModelCatalog",a);self.assertIn("function relationshipCategory",a);self.assertIn("relationshipIsDirected",a);self.assertIn("InstancedMesh",a);self.assertIn("THREE.WebGLRenderer",a);self.assertIn("function renderDeviceInspector",a);self.assertIn("data-inspector-tab",a);self.assertIn("function renderAttackSurface",a);self.assertIn("External vantage verified",a);self.assertIn("attack-surface",a)
  def _manifest(self,r,mods,entry):
   (r/"manifest.json").write_text(json.dumps({"schema":"spectrascan-frontend-manifest","version":"1.0.0","delivery":"single-inline-classic-script","wrapper":"strict-iife","entrypoint":entry,"modules":mods}),encoding="utf-8")
