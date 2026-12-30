@@ -240,6 +240,38 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_k16_dashboard_is_data_driven_and_routes_to_workbench(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                self.assertEqual(page.evaluate("location.hash"), "#dashboard")
+                self.assertTrue(page.locator("#dashboardPane").is_visible())
+                self.assertTrue(page.locator("#workspace").evaluate("(el) => el.classList.contains('dashboard-active')"))
+                self.assertGreaterEqual(page.locator("#dashboardPane .dashboard-card").count(), 8)
+                values = page.locator("#dashboardPane").inner_text()
+                self.assertIn("Assets & entities", values)
+                self.assertIn("Relationships", values)
+                self.assertIn("Security findings", values)
+                self.assertIn("Directional flows", values)
+                self.assertIn("Synthetic high-risk fixture", values)
+                self.assertIn("browser-layout-current", values)
+                page.locator("#dashboardPane [data-action='findings']").click()
+                self.assertEqual(page.evaluate("location.hash"), "#findings")
+                self.assertTrue(page.locator("#findingsPane").is_visible())
+                page.locator("#dashboardToggle").click()
+                self.assertEqual(page.evaluate("location.hash"), "#dashboard")
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_frontend_router_state_store_and_lifecycle(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
@@ -251,7 +283,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.set_content(_html(),wait_until="domcontentloaded")
                 page.wait_for_timeout(100)
                 self.assertEqual(page.locator("html").get_attribute("data-workbench-state"),"ready",f"Browser errors: {errors!r}")
-                self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"details")
+                self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"dashboard")
                 page.locator('[data-tab="history"]').click()
                 self.assertEqual(page.evaluate("location.hash"),"#history")
                 self.assertEqual(page.locator("html").get_attribute("data-active-panel"),"history")

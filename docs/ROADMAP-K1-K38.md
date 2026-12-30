@@ -155,6 +155,17 @@ K14 is closed at implementation commit `c0d8dc11e227865a0a779990e87dc4aeb6e9f4ef
 
 **K15 implementation is committed; CI validation is pending.**
 
+## K16 execution record (2026-12-30)
+
+- Added a data-driven operational dashboard as the workbench landing route, occupying the main workspace rather than the narrow inspector. Dashboard and Topology are available from the global header; existing investigation routes remain intact.
+- Added metrics for entities, relationships, services, open services, findings, critical/high findings, evidence records, directional flows, historical snapshots and imported analysis reports. Metric cards navigate to the corresponding investigation view.
+- Added collection health for report status, live-stream state, snapshot identity and reported completion time. Imported snapshot state is not represented as an active scan.
+- Added severity-prioritized findings and recent evidence activity from supplied timestamps only. Missing timestamps remain explicitly unavailable; no timestamps or scan status are invented.
+- Added a separate dashboard frontend module and live refresh integration for discovery, asset, traffic and completion stream events. The deterministic offline bundle now contains 13 modules.
+- Added Chromium coverage for dashboard landing, populated metrics, finding priority and navigation between dashboard and findings. Implementation details: docs/dashboard-k16.md.
+
+**K16 implementation is committed; CI validation is pending.**
+
 ## Current implementation reconciliation
 
 Some supporting capabilities were implemented before their canonical roadmap phase. They remain useful, but they do not redefine the phase names:

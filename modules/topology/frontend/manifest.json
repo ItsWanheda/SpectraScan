@@ -86,6 +86,15 @@
       ]
     },
     {
+      "id": "dashboard",
+      "path": "dashboard.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels"
+      ]
+    },
+    {
       "id": "interactions",
       "path": "interactions.js",
       "depends_on": [
@@ -96,7 +105,8 @@
         "streams",
         "lifecycle",
         "router",
-        "layout"
+        "layout",
+        "dashboard"
       ]
     }
   ]

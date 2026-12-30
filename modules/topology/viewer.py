@@ -150,6 +150,36 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
  .left.mobile-open,.right.mobile-open{border:2px solid CanvasText}
 }
 
+/* K16 dashboard surface */
+.stage.dashboard-active{overflow:hidden}
+.stage.dashboard-active #scene,.stage.dashboard-active .stage-top,.stage.dashboard-active #minimap,.stage.dashboard-active .legend,.stage.dashboard-active #hud{display:none}
+.dashboard-pane{position:absolute;inset:0;z-index:2;overflow:auto;padding:clamp(16px,2.4vw,34px);background:var(--ss-color-canvas)}
+.dashboard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 auto 22px;max-width:1500px}
+.dashboard-title{font-size:clamp(22px,2.5vw,30px);font-weight:760;margin:4px 0}
+.dashboard-subtitle{color:var(--ss-color-text-muted);font-size:12px}
+.dashboard-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dashboard-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1500px;margin:0 auto 18px}
+.dashboard-card{min-width:0;padding:16px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface);text-align:left;cursor:pointer}
+.dashboard-card strong{display:block;font-size:clamp(23px,2.2vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+.dashboard-card span,.dashboard-card small{display:block;margin-top:7px;color:var(--ss-color-text-muted);font-size:11px}
+.dashboard-card small{font-size:10px}.dashboard-card:hover{border-color:var(--ss-color-focus);background:var(--ss-color-surface-raised)}
+.dashboard-columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:14px;max-width:1500px;margin:0 auto}
+.dashboard-section{min-width:0;padding:16px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.dashboard-section h2{font-size:13px;margin:0 0 13px}
+.dashboard-health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dashboard-health-item{padding:11px;border-radius:6px;background:var(--ss-color-surface-raised);min-width:0}
+.dashboard-health-item span{display:block;color:var(--ss-color-text-muted);font-size:10px;margin-bottom:5px}
+.dashboard-health-item strong{font-size:12px;overflow-wrap:anywhere}
+.dashboard-list{display:grid;gap:8px}
+.dashboard-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--ss-color-border);background:transparent;border-radius:0;width:100%;text-align:left}
+.dashboard-row:last-child{border-bottom:0}.dashboard-row-main{min-width:0}
+.dashboard-row-main strong{display:block;font-size:12px;overflow-wrap:anywhere}
+.dashboard-row-main small{display:block;margin-top:4px;color:var(--ss-color-text-muted);font-size:10px}
+.dashboard-row time,.dashboard-severity{flex:none;color:var(--ss-color-text-muted);font-size:10px}
+.dashboard-empty{padding:16px;border:1px dashed var(--ss-color-border);border-radius:6px;color:var(--ss-color-text-muted);font-size:11px}
+@media(max-width:1050px){.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.dashboard-pane{padding:14px 10px}.dashboard-head{display:block}.dashboard-actions{margin-top:12px}.dashboard-grid{gap:8px}.dashboard-card{padding:12px}.dashboard-health{grid-template-columns:minmax(0,1fr)}.dashboard-row{display:block}.dashboard-row time{display:block;margin-top:5px}}
+
 </style>
 </head>
 <body>
@@ -158,7 +188,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <div class="layout">
 <div class="layout-scrim" id="layoutScrim" hidden></div>
@@ -174,6 +204,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
   <div class="foot" id="inventoryCount"></div>
 </aside>
 <main class="stage" id="workspace" aria-label="Topology workspace">
+  <section id="dashboardPane" class="dashboard-pane" aria-label="Operational dashboard" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to rotate, scroll to zoom, click a node for evidence and details." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="layoutMode" aria-label="Topology layout"><option value="layered">Hierarchical layout</option><option value="radial">Radial layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>

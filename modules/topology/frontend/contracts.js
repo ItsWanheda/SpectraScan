@@ -1,5 +1,5 @@
 // Browser structural boundary. Python remains the full schema authority.
-const FRONTEND_PANEL_ROUTES=Object.freeze(["details","findings","traffic","history","phases","overview"]);
+const FRONTEND_PANEL_ROUTES=Object.freeze(["dashboard","details","findings","traffic","history","phases","overview"]);
 const FRONTEND_CONTRACTS=Object.freeze({schema:"spectrascan-workbench-bootstrap",version:"1.0",assertBootstrap(data){
  const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
  if(!record(data)||!record(data.topology))throw new TypeError("Workbench bootstrap/topology must be objects.");

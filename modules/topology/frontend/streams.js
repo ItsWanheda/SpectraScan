@@ -1,6 +1,6 @@
 function connectDiscoveryStream(){const endpoint=discoveryStatus.stream_url;if(typeof endpoint!=="string"||!endpoint)return;const streamLabel=discoveryStatus.stream_type==="traffic"?"Live traffic":"Live discovery";let url;try{url=new URL(endpoint,window.location.href);}catch(_error){return;}if(!["http:","https:"].includes(url.protocol)||(url.origin!==window.location.origin&&!(window.location.protocol==="file:"&&["127.0.0.1","localhost","[::1]"].includes(url.hostname)))||typeof EventSource==="undefined")return;const stream=new EventSource(url.href,{withCredentials:false});
  lifecycle.trackEventSource(stream);
- dispatchWorkbench("stream","connecting");$("stageSub").textContent=streamLabel+" · connecting";stream.addEventListener("progress",event=>{try{const update=JSON.parse(event.data);Object.assign(discoveryStatus,update);dispatchWorkbench("stream","active");$("stageSub").textContent="Live discovery · "+String(update.status||"running")+" · "+String(update.progress?.percent??update.percent??0)+"%";renderOverview();}catch(_error){$("stageSub").textContent="Live discovery · invalid progress event";}});stream.addEventListener("asset",event=>{
+ dispatchWorkbench("stream","connecting");$("stageSub").textContent=streamLabel+" · connecting";stream.addEventListener("progress",event=>{try{const update=JSON.parse(event.data);Object.assign(discoveryStatus,update);dispatchWorkbench("stream","active");$("stageSub").textContent="Live discovery · "+String(update.status||"running")+" · "+String(update.progress?.percent??update.percent??0)+"%";renderOverview();renderDashboard();}catch(_error){$("stageSub").textContent="Live discovery · invalid progress event";}});stream.addEventListener("asset",event=>{
  try{
   const update=JSON.parse(event.data),incomingNodes=Array.isArray(update.nodes)?update.nodes:(update.node?[update.node]:[]);
   for(const node of incomingNodes){
@@ -11,7 +11,7 @@ function connectDiscoveryStream(){const endpoint=discoveryStatus.stream_url;if(t
    if(!edge||typeof edge.id!=="string"||!/^([a-z][a-z0-9_-]{0,31}):[a-f0-9]{24}$/.test(edge.id)||!["observed","inferred"].includes(edge.classification)||typeof edge.relationship!=="string"||!Array.isArray(edge.evidence)||!nodeById.has(edge.source)||!nodeById.has(edge.target)||edges.some(existing=>existing.id===edge.id))continue;
    edges.push(edge);if(edge.classification==="observed")hasObservedSignals=true;adj.get(edge.source)?.push({edge,other:edge.target});adj.get(edge.target)?.push({edge,other:edge.source});
   }
-  points=makePositions(currentLayout);renderInventory();renderOverview();draw();
+  points=makePositions(currentLayout);renderInventory();renderOverview();renderDashboard();draw();
   if(signalsEnabled&&hasObservedSignals)animateSignals();
   $("stageSub").textContent="Live discovery · "+nodes.length+" entities";
  }catch(_error){$("stageSub").textContent="Live discovery · asset event rejected";}
@@ -30,9 +30,9 @@ stream.addEventListener("traffic",event=>{
    accepted++;
   }
   if(trafficFlows.length>20000)trafficFlows.splice(0,trafficFlows.length-20000);
-  renderTraffic();draw();
+  renderTraffic();renderDashboard();draw();
   if(signalsEnabled&&trafficFlows.length)animateSignals();
   $("stageSub").textContent="Live traffic · "+trafficFlows.length+" flow records"+(accepted?" · "+accepted+" updated":"");
  }catch(_error){$("stageSub").textContent="Live traffic · invalid flow event";}
 });
-stream.addEventListener("complete",event=>{try{Object.assign(discoveryStatus,JSON.parse(event.data));}catch(_error){}stream.close();dispatchWorkbench("stream","complete");renderOverview();$("stageSub").textContent=(discoveryStatus.stream_type==="traffic"?"Traffic capture complete · ":"Discovery complete · ")+nodes.length+" entities";});stream.onerror=()=>{dispatchWorkbench("stream","interrupted");$("stageSub").textContent=streamLabel+" · connection interrupted";};}
+stream.addEventListener("complete",event=>{try{Object.assign(discoveryStatus,JSON.parse(event.data));}catch(_error){}stream.close();dispatchWorkbench("stream","complete");renderOverview();renderDashboard();$("stageSub").textContent=(discoveryStatus.stream_type==="traffic"?"Traffic capture complete · ":"Discovery complete · ")+nodes.length+" entities";});stream.onerror=()=>{dispatchWorkbench("stream","interrupted");$("stageSub").textContent=streamLabel+" · connection interrupted";};}
