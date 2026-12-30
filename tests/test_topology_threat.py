@@ -83,4 +83,13 @@ class PhaseGTests(unittest.TestCase):
         report=analyze_threats(g,observations=current,baseline=baseline)
         self.assertIn("host_activity_surge",{x.code for x in report.findings})
 
+    def test_multi_signal_correlation_creates_compromise_lead_not_verdict(self):
+        g,*_=graph()
+        baseline=build_behavioral_baseline([flow("10.0.0.20",443)])
+        report=analyze_threats(g,indicators=[ThreatIndicator("ip","10.0.0.10","analyst-feed",.9)],
+                               observations=[flow("8.8.8.8",8443)],baseline=baseline)
+        finding=next(x for x in report.findings if x.code=="potentially_compromised_infrastructure")
+        self.assertEqual(finding.classification,"heuristic_lead")
+        self.assertTrue(any("does not confirm compromise" in x for x in finding.reasons))
+
 if __name__=="__main__": unittest.main()
