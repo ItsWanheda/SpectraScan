@@ -8,7 +8,7 @@ import pytest
 from modules.topology.scan_engine import (
     AdaptiveConcurrency, AgentAuthenticator, AgentRegistration, CancellationToken,
     CheckpointStore, IdentityCandidate, PROFILES, RateLimiter, RecurringSchedule,
-    ScanCancelled, ScanProfile, correlate_identities, run_bounded, validate_scope,
+    ScanCancelled, ScanProfile, RecurringSnapshotCollector, correlate_identities, run_bounded, validate_scope,
 )
 
 
