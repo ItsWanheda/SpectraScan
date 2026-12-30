@@ -70,12 +70,14 @@ class SecurityIntelligenceTests(unittest.TestCase):
 
     def test_imported_cve_requires_exact_open_service_version(self):
         graph, host, service = topology()
+        validation_report = validation()
+        validation_report["services"] = [
+            {"target": "192.0.2.10", "address": "192.0.2.10", "port": 443,
+             "state": "open", "service": "https", "fingerprint": "nginx 1.24.0",
+             "banner": "nginx/1.24.0"}]
+        validation_report["vulnerabilities"] = []
         report = analyze_security_surface(
-            graph, validation={"services": [
-                {"target": "192.0.2.10", "address": "192.0.2.10", "port": 443,
-                 "state": "open", "service": "https", "fingerprint": "nginx 1.24.0",
-                 "banner": "nginx/1.24.0"}],
-                "vulnerabilities": []},
+            graph, validation=validation_report,
             vulnerability_intelligence=[{"product": "nginx", "detected_version": "1.24.0",
                                          "id": "CVE-2099-0003", "severity": "high",
                                          "ports": [443], "cvss_score": 8.1}])

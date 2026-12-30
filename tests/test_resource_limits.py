@@ -41,8 +41,10 @@ class TestProcessMemoryLimitValidation(unittest.TestCase):
             "original_hard = resource.getrlimit(resource.RLIMIT_AS)[1]; "
             "result = apply_process_memory_limit(4096); "
             "soft, hard = resource.getrlimit(resource.RLIMIT_AS); "
+            "unlimited = (resource.RLIM_INFINITY, -1); "
+            "hard_unchanged = hard == original_hard or (hard in unlimited and original_hard in unlimited); "
             "print(json.dumps({'result': result, 'soft': soft, 'hard': hard, "
-            "'hard_unchanged': hard == original_hard}))"
+            "'hard_unchanged': hard_unchanged}))"
         )
         completed = subprocess.run(
             [sys.executable, "-c", script],

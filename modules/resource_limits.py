@@ -34,21 +34,23 @@ def _apply_posix(limit_bytes: int) -> Dict[str, object]:
         raise MemoryLimitError("this platform does not expose RLIMIT_AS")
     try:
         soft, hard = resource.getrlimit(resource.RLIMIT_AS)
-        candidates = [limit_bytes]
         infinity = resource.RLIM_INFINITY
-        if soft != infinity:
+        # Some POSIX runtimes (including Darwin builds) expose RLIM_INFINITY as
+        # a negative value from getrlimit while the Python constant uses the
+        # platform's unsigned representation. Treat either representation as
+        # unlimited, then pass the canonical constant back to setrlimit.
+        soft_unlimited = soft == infinity or soft < 0
+        hard_unlimited = hard == infinity or hard < 0
+        candidates = [limit_bytes]
+        if not soft_unlimited:
             candidates.append(soft)
-        if hard != infinity:
+        if not hard_unlimited:
             candidates.append(hard)
         effective = min(candidates)
         # Lower only the soft limit. Reducing the hard limit is irreversible for
-        # this process and is rejected by some POSIX implementations (notably
-        # macOS) when the current soft limit is above the requested ceiling.
-        # Preserve the inherited hard limit while ensuring the new soft limit
-        # never exceeds it.
-        if hard != infinity:
-            effective = min(effective, hard)
-        resource.setrlimit(resource.RLIMIT_AS, (effective, hard))
+        # this process; preserve it exactly (including an unlimited sentinel).
+        hard_for_set = infinity if hard_unlimited else hard
+        resource.setrlimit(resource.RLIMIT_AS, (effective, hard_for_set))
         applied_soft, applied_hard = resource.getrlimit(resource.RLIMIT_AS)
     except (OSError, ValueError) as exc:
         raise MemoryLimitError(f"unable to apply RLIMIT_AS: {type(exc).__name__}") from exc

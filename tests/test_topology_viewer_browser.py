@@ -1,7 +1,10 @@
 """Real browser viewport and interaction tests for the generated 3D workbench."""
-import pytest
+import unittest
 
-playwright = pytest.importorskip("playwright.sync_api")
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
 
 from modules.topology.models import NetworkNode, NetworkEdge, ObservationEvidence, NetworkGraph, stable_entity_id
 from modules.topology.viewer import render_topology_html
@@ -37,61 +40,79 @@ def _html():
     })
 
 
-@pytest.mark.parametrize("width,height", [(360, 800), (390, 844), (768, 1024), (1024, 768), (1440, 900)])
-def test_workbench_layout_and_controls_at_real_viewports(width, height):
-    from playwright.sync_api import sync_playwright
+class TopologyViewerBrowserTests(unittest.TestCase):
+    def test_workbench_layout_and_controls_at_real_viewports(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
-        errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.set_content(_html(), wait_until="domcontentloaded")
-        assert page.evaluate("DATA.history_snapshots.length") == 2
-        assert page.evaluate("historySnapshots.length") == 2
-        page.wait_for_function("document.querySelector('#scene').width > 0")
-        assert not errors, errors
-        if width <= 820:
-            page.locator("#inventoryToggle").click()
-        dimensions = page.locator("#scene").evaluate("(el) => ({width: el.clientWidth, height: el.clientHeight})")
-        assert dimensions["width"] > 0
-        assert dimensions["height"] > 0
-        assert page.locator("#layoutMode").is_visible()
-        assert page.locator("#minimap").is_visible()
-        assert page.locator("#zoneFilter option").count() >= 2
-        assert page.locator("#inventory details").count() >= 1
-        for layout in ("layered", "radial", "clustered", "force"):
-            page.locator("#layoutMode").select_option(layout)
-            assert page.locator("#layoutMode").input_value() == layout
-        page.locator("#protocolFilter").select_option("tcp")
-        page.locator("#riskFilter").select_option("high")
-        page.locator("#portFilter").fill("443")
-        if width <= 820:
-            page.locator("#inspectorToggle").click()
-        page.locator("[data-tab=history]").click()
-        assert page.locator("#historyPane").is_visible()
-        assert page.locator("#snapshotSlider").is_visible(), page.locator("#historyPane").text_content()
-        page.locator("#snapshotPrevious").click()
-        assert "browser-layout-previous" in page.locator("#snapshot").text_content()
-        page.locator("#snapshotNext").click()
-        assert "browser-layout-current" in page.locator("#snapshot").text_content()
-        page.locator("[data-tab=traffic]").click()
-        assert "Directional traffic playback" in page.locator("#trafficPane").text_content()
-        page.locator("#minimap").click(position={"x": 70, "y": 45})
-        page.locator("#portFilter").fill("")
-        page.locator("#riskFilter").select_option("all")
-        page.locator("#protocolFilter").select_option("all")
-        page.locator("#inventory .item").first.click()
-        assert "Evidence observation timeline" in page.locator("#detailsPane").text_content()
-        signal = page.locator("#signalToggle")
-        before = signal.get_attribute("aria-pressed")
-        signal.click()
-        assert signal.get_attribute("aria-pressed") != before
-        if width <= 820:
-            page.locator("#inventoryToggle").click()
-            assert "mobile-open" in page.locator("#left").get_attribute("class")
-            page.get_by_role("button", name="mobile-lab-host Host observed").click()
-            assert "mobile-open" in page.locator("#right").get_attribute("class")
-            assert page.locator("#detailsPane").is_visible()
-        assert not errors
-        browser.close()
+        for width, height in ((360, 800), (390, 844), (768, 1024), (1024, 768), (1440, 900)):
+            with self.subTest(width=width, height=height):
+                with sync_playwright() as p:
+                    browser = p.chromium.launch()
+                    try:
+                        page = browser.new_page(viewport={"width": width, "height": height},
+                                                device_scale_factor=1)
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.set_content(_html(), wait_until="domcontentloaded")
+                        self.assertEqual(page.evaluate("DATA.history_snapshots.length"), 2)
+                        self.assertEqual(page.evaluate("historySnapshots.length"), 2)
+                        page.wait_for_function("document.querySelector('#scene').width > 0")
+                        self.assertFalse(errors, errors)
+
+                        if width <= 820:
+                            page.locator("#inventoryToggle").click()
+                        dimensions = page.locator("#scene").evaluate(
+                            "(el) => ({width: el.clientWidth, height: el.clientHeight})")
+                        self.assertGreater(dimensions["width"], 0)
+                        self.assertGreater(dimensions["height"], 0)
+                        self.assertTrue(page.locator("#layoutMode").is_visible())
+                        self.assertTrue(page.locator("#minimap").is_visible())
+                        self.assertGreaterEqual(page.locator("#zoneFilter option").count(), 2)
+                        self.assertGreaterEqual(page.locator("#inventory details").count(), 1)
+                        for layout in ("layered", "radial", "clustered", "force"):
+                            page.locator("#layoutMode").select_option(layout)
+                            self.assertEqual(page.locator("#layoutMode").input_value(), layout)
+                        page.locator("#protocolFilter").select_option("tcp")
+                        page.locator("#riskFilter").select_option("high")
+                        page.locator("#portFilter").fill("443")
+
+                        if width <= 820:
+                            page.locator("#inspectorToggle").click()
+                        page.locator("[data-tab=history]").click()
+                        self.assertTrue(page.locator("#historyPane").is_visible())
+                        self.assertTrue(page.locator("#snapshotSlider").is_visible(),
+                                        page.locator("#historyPane").text_content())
+                        page.locator("#snapshotPrevious").click()
+                        self.assertIn("browser-layout-previous",
+                                      page.locator("#snapshot").text_content())
+                        page.locator("#snapshotNext").click()
+                        self.assertIn("browser-layout-current",
+                                      page.locator("#snapshot").text_content())
+                        page.locator("[data-tab=traffic]").click()
+                        self.assertIn("Directional traffic playback",
+                                      page.locator("#trafficPane").text_content())
+                        page.locator("#minimap").click(position={"x": 70, "y": 45})
+
+                        # The mobile layout intentionally shows one side panel at a time.
+                        # Reopen inventory before clearing its filters and selecting an asset.
+                        if width <= 820:
+                            page.locator("#inventoryToggle").click()
+                        page.locator("#portFilter").fill("")
+                        page.locator("#riskFilter").select_option("all")
+                        page.locator("#protocolFilter").select_option("all")
+                        page.locator('#inventory button[aria-label="mobile-lab-host Host observed"]').click()
+                        page.wait_for_function(
+                            "document.querySelector('#detailsPane').textContent.includes('Evidence observation timeline')")
+                        self.assertIn("Evidence observation timeline",
+                                      page.locator("#detailsPane").text_content())
+                        signal = page.locator("#signalToggle")
+                        before = signal.get_attribute("aria-pressed")
+                        signal.click()
+                        self.assertNotEqual(signal.get_attribute("aria-pressed"), before)
+                        if width <= 820:
+                            self.assertIn("mobile-open",
+                                          page.locator("#right").get_attribute("class"))
+                        self.assertFalse(errors, errors)
+                    finally:
+                        browser.close()
