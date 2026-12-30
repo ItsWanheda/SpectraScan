@@ -95,6 +95,15 @@
       ]
     },
     {
+      "id": "commands",
+      "path": "commands.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels"
+      ]
+    },
+    {
       "id": "interactions",
       "path": "interactions.js",
       "depends_on": [
@@ -106,7 +115,8 @@
         "lifecycle",
         "router",
         "layout",
-        "dashboard"
+        "dashboard",
+        "commands"
       ]
     }
   ]
