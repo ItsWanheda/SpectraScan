@@ -29,8 +29,9 @@ type Segment struct {
  ResponsiveHostCount int `json:"responsive_host_count"`
  ConfirmedTCPPorts int `json:"confirmed_tcp_ports"`
  ConfirmedServices int `json:"confirmed_services"`
+ ObservedL2Neighbors int `json:"observed_l2_neighbors"`
 }
-type Membership struct { Host string `json:"host"`; SegmentID string `json:"segment_id"`; Classification string `json:"classification"`; Method string `json:"method"` }
+type Membership struct { Host string `json:"host"`; SegmentID string `json:"segment_id"`; Classification string `json:"classification"`; Method string `json:"method"`; InterfaceName string `json:"interface_name,omitempty"`; MACAddress string `json:"mac_address,omitempty"`; EvidenceMethod string `json:"evidence_method,omitempty"` }
 type Relationship struct { FirstSegment string `json:"first_segment"`; SecondSegment string `json:"second_segment"`; Relationship string `json:"relationship"`; Classification string `json:"classification"` }
 type Report struct {
  Schema string `json:"schema"`; SnapshotID string `json:"snapshot_id"`; Status string `json:"status"`
@@ -41,6 +42,7 @@ type Summary struct {
  Segments int `json:"segments"`; Hosts int `json:"hosts"`; ResponsiveHosts int `json:"responsive_hosts"`
  HostsWithoutPrefixMapping int `json:"hosts_without_prefix_mapping"`; OverlappingPrefixes int `json:"overlapping_prefixes"`
  IPv4Segments int `json:"ipv4_segments"`; IPv6Segments int `json:"ipv6_segments"`
+ ObservedL2Memberships int `json:"observed_l2_memberships"`
 }
 
 // Analyze maps observed targets to explicitly requested IP prefixes and
@@ -87,8 +89,10 @@ func Analyze(input discovery.Report) (Report,error) {
   if len(bestIDs)==0{out.Summary.HostsWithoutPrefixMapping++;continue}
   for _,id:=range bestIDs{idx:=segmentIndex[id];segment:=&out.Segments[idx];segment.HostCount++;if responsive{segment.ResponsiveHostCount++}
    segment.ConfirmedTCPPorts+=len(connectedPorts);for _,svc:=range host.Services{if svc.Confirmed&&connectedPorts[svc.Port]{segment.ConfirmedServices++}}
+   membership:=Membership{Host:address.String(),SegmentID:id,Classification:"inferred",Method:"longest_matching_ip_prefix"}
+   if segment.Kind=="local_interface"{membership.InterfaceName=segment.InterfaceName;if hostHasARPReply(host,segment.InterfaceName){membership.Classification="observed";membership.Method="direct_arp_reply_on_local_interface";membership.EvidenceMethod="arp_reply";membership.MACAddress=host.MACAddress;segment.ObservedL2Neighbors++;out.Summary.ObservedL2Memberships++}}
    if len(out.Memberships)>=MaxMemberships{return Report{},fmt.Errorf("segmentation report exceeds %d memberships",MaxMemberships)}
-   out.Memberships=append(out.Memberships,Membership{Host:address.String(),SegmentID:id,Classification:"inferred",Method:"longest_matching_ip_prefix"})
+   out.Memberships=append(out.Memberships,membership)
   }
  }
  if len(out.Memberships)>MaxMemberships{return Report{},fmt.Errorf("segmentation report exceeds %d memberships",MaxMemberships)}
@@ -114,3 +118,9 @@ func parseScope(raw string)(netip.Prefix,error){
 }
 func countConnected(in []discovery.TCPResponse)int{n:=0;for _,p:=range in{if p.State=="connected"{n++}};return n}
 func digest(value string)string{sum:=sha256.Sum256([]byte(value));return hex.EncodeToString(sum[:])[:24]}
+
+func hostHasARPReply(host discovery.HostResult,interfaceName string)bool{
+ if interfaceName==""{return false}
+ for _,evidence:=range host.Evidence{if evidence.Method!="arp_reply"{continue};observedInterface,ok:=evidence.Details["interface"].(string);if ok&&observedInterface==interfaceName{return true}}
+ return false
+}

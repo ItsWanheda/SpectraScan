@@ -2,6 +2,7 @@ package segmentation
 
 import (
  "testing"
+ "github.com/itswanheda/spectrascan/engine/go/internal/contracts"
  "github.com/itswanheda/spectrascan/engine/go/internal/discovery"
 )
 func TestAnalyzeMapsHostsToLongestMatchingPrefix(t *testing.T){
@@ -32,4 +33,18 @@ func TestAnalyzeReportsSameAndNestedPrefixRelationships(t *testing.T) {
  in:=discovery.Report{Schema:"spectrascan-discovery/1.0",SnapshotID:"s5",Status:"completed",RequestedScopes:[]string{"10.0.0.0/8","10.1.0.0/16"},Interfaces:[]discovery.InterfaceInfo{{Name:"eth0",Index:2,Addresses:[]discovery.InterfaceAddress{{Address:"10.1.0.1",Prefix:"10.1.0.0/16"}}}}}
  got,err:=Analyze(in);if err!=nil{t.Fatal(err)}
  if got.Summary.OverlappingPrefixes!=3{t.Fatalf("expected same-prefix and nested-prefix relationships (3), got %+v",got.Summary)}
+}
+
+func TestAnalyzePromotesOnlyMatchingDirectARPReplyToObservedL2Membership(t *testing.T) {
+ in:=discovery.Report{Schema:"spectrascan-discovery/1.0",SnapshotID:"s6",Status:"completed",RequestedScopes:[]string{"192.168.10.0/24"},Interfaces:[]discovery.InterfaceInfo{{Name:"eth0",Index:1,Addresses:[]discovery.InterfaceAddress{{Address:"192.168.10.2",Prefix:"192.168.10.0/24"}}}},Targets:[]discovery.HostResult{{Address:"192.168.10.25",Status:"responsive",MACAddress:"02:00:00:00:00:25",Evidence:[]contracts.EvidenceRecord{{Source:"spectrascan_go_discovery",Method:"arp_reply",Details:map[string]any{"interface":"eth0"}}}}}}
+ got,err:=Analyze(in);if err!=nil{t.Fatal(err)}
+ if got.Summary.ObservedL2Memberships!=1{t.Fatalf("expected one observed L2 membership, got %+v",got.Summary)}
+ var found bool;for _,m:=range got.Memberships{if m.InterfaceName=="eth0"{found=true;if m.Classification!="observed"||m.EvidenceMethod!="arp_reply"||m.MACAddress!="02:00:00:00:00:25"{t.Fatalf("incorrect ARP provenance: %+v",m)}}}
+ if !found{t.Fatal("expected interface membership")}
+}
+func TestAnalyzeDoesNotTreatNeighborCacheAsLiveL2Proof(t *testing.T) {
+ in:=discovery.Report{Schema:"spectrascan-discovery/1.0",SnapshotID:"s7",Status:"completed",RequestedScopes:[]string{"192.168.20.0/24"},Interfaces:[]discovery.InterfaceInfo{{Name:"eth0",Index:1,Addresses:[]discovery.InterfaceAddress{{Address:"192.168.20.2",Prefix:"192.168.20.0/24"}}}},Targets:[]discovery.HostResult{{Address:"192.168.20.25",Status:"neighbor_cache_only",MACAddress:"02:00:00:00:00:25",Evidence:[]contracts.EvidenceRecord{{Source:"operating_system_neighbor_table",Method:"neighbor_cache",Details:map[string]any{"proves_current_reachability":false}}}}}}
+ got,err:=Analyze(in);if err!=nil{t.Fatal(err)}
+ if got.Summary.ObservedL2Memberships!=0{t.Fatal("neighbor cache was incorrectly promoted to observed L2 reachability")}
+ for _,m:=range got.Memberships{if m.Classification!="inferred"{t.Fatalf("unexpected membership classification: %+v",m)}}
 }

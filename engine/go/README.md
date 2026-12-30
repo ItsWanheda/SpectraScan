@@ -30,7 +30,7 @@ K7 adds a deterministic, evidence-backed scanner-to-endpoint reachability graph:
 go run ./cmd/spectrascan-engine reachability --input ./reports/discovery.json --output ./reports/reachability.json
 ```
 
-K8 adds IP-prefix segmentation intelligence:
+K8 adds IP-prefix segmentation intelligence, with direct ARP replies distinguished from inferred prefix membership:
 
 ```sh
 go run ./cmd/spectrascan-engine segmentation --input ./reports/discovery.json --output ./reports/segmentation.json
