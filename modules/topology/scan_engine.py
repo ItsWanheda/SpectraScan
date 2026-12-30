@@ -617,9 +617,13 @@ class PersistentRecurringSnapshotCollector:
         token = cancellation or CancellationToken()
         archived: list[Path] = []
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.lock_path.is_symlink():
+            raise ValueError("schedule lock must not be a symlink")
         try:
             fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
+            if self.lock_path.is_symlink():
+                raise ValueError("schedule lock must not be a symlink")
             try:
                 owner_pid = int(self.lock_path.read_text(encoding="ascii").strip())
                 os.kill(owner_pid, 0)
