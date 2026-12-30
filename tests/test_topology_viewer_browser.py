@@ -132,13 +132,18 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                             f"page_errors={errors!r}, details={details_text!r}",
                         )
                         self.assertIn("mobile-lab-host", details_text)
+                        if width <= 820:
+                            self.assertIn("mobile-open",
+                                          page.locator("#right").get_attribute("class"))
+                            # The inspector is a full-width mobile overlay. Close it before
+                            # interacting with stage controls that sit underneath the panel.
+                            page.locator("#inspectorToggle").click()
+                            self.assertNotIn("mobile-open",
+                                             page.locator("#right").get_attribute("class"))
                         signal = page.locator("#signalToggle")
                         before = signal.get_attribute("aria-pressed")
                         signal.click()
                         self.assertNotEqual(signal.get_attribute("aria-pressed"), before)
-                        if width <= 820:
-                            self.assertIn("mobile-open",
-                                          page.locator("#right").get_attribute("class"))
                         self.assertFalse(errors, errors)
                     finally:
                         browser.close()
