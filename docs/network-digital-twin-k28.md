@@ -32,7 +32,7 @@ The desktop top navigation, dashboard shortcut (including mobile) and command pa
 
 - At most 51 temporal snapshots are represented: up to 50 archived snapshots plus the active topology when it is not already present in the archive.
 - The core aggregation rejects more than 250,000 record observations rather than silently returning an incomplete twin.
-- The viewer's existing 32 MiB serialized input ceiling remains in force.
+- The viewer preserves its 32 MiB normalized input ceiling and separately caps the generated browser bootstrap (including temporal tracks and evidence copies) at 64 MiB.
 - This is an evidence-backed state model, not a packet simulator, physics model or predictive network simulator. It does not interpolate coordinates, invent missing timestamps, simulate traffic, probe hosts or mutate snapshots.
 - Historical service, finding and traffic state is not fabricated from topology entities. These appear as historical twin data only when represented in the supplied topology model.
 
