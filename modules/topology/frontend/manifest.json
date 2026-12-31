@@ -189,6 +189,16 @@
       ]
     },
     {
+      "id": "investigation-workspace",
+      "path": "investigation-workspace.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "security-graph"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -216,7 +226,8 @@
         "attack-paths",
         "history-timeline",
         "digital-twin",
-        "security-graph"
+        "security-graph",
+        "investigation-workspace"
       ]
     }
   ]
