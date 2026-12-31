@@ -160,12 +160,15 @@ class DiscoveryEventServer:
                     self.send_error(403)
                     return
                 channel = hub.subscribe()
+                # SSE responses are close-delimited; close the HTTP/1.1
+                # connection after the terminal event so clients can finish.
+                self.close_connection = True
                 self.send_response(200)
                 if origin and allowed_origin:
                     self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache, no-store")
-                self.send_header("Connection", "keep-alive")
+                self.send_header("Connection", "close")
                 self.send_header("X-Accel-Buffering", "no")
                 self.send_header("Vary", "Origin")
                 self.end_headers()
