@@ -55,11 +55,11 @@ def test_event_stream_rejects_missing_or_invalid_bearer_token():
         server.close()
 
 
-def test_non_loopback_event_stream_requires_explicit_strong_token():
+def test_non_loopback_event_stream_is_rejected_without_tls():
     hub = DiscoveryEventHub()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="loopback"):
         DiscoveryEventServer(hub, host="192.0.2.10")
-    with pytest.raises(ValueError):
-        DiscoveryEventServer(hub, host="192.0.2.10", token="short")
-    server = DiscoveryEventServer(hub, host="192.0.2.10", token="t" * 32)
-    assert server.token == "t" * 32
+    with pytest.raises(ValueError, match="loopback"):
+        DiscoveryEventServer(hub, host="192.0.2.10", token="t" * 32)
+    with pytest.raises(ValueError, match="loopback"):
+        DiscoveryEventServer(hub, host="0.0.0.0", token="t" * 32)
