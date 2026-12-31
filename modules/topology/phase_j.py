@@ -82,16 +82,23 @@ class AuthorizationScope:
         if not isinstance(raw, Mapping) or raw.get("authorized") is not True:
             raise ValueError("an explicit authorization record with authorized=true is required")
         owner, ticket = raw.get("authorized_by"), raw.get("ticket")
-        if not isinstance(owner, str) or not owner.strip() or not isinstance(ticket, str) or not ticket.strip():
-            raise ValueError("authorization must identify authorized_by and ticket")
+        purpose = raw.get("purpose", "authorized security validation")
+        for label, value, limit in (("authorized_by", owner, 120), ("ticket", ticket, 120),
+                                    ("purpose", purpose, 300)):
+            if (not isinstance(value, str) or not value.strip() or len(value) > limit
+                    or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+                raise ValueError(f"authorization {label} must be bounded non-empty text")
         targets, networks = raw.get("targets", []), raw.get("networks", [])
-        if not isinstance(targets, list) or not isinstance(networks, list) or len(targets) + len(networks) > MAX_TARGETS:
-            raise ValueError("authorization targets/networks must be bounded arrays")
+        if (not isinstance(targets, list) or not isinstance(networks, list)
+                or len(targets) + len(networks) > MAX_TARGETS
+                or any(not isinstance(value, str) for value in networks)):
+            raise ValueError("authorization targets/networks must be bounded string arrays")
         normalized_targets = tuple(sorted({_host(x) for x in targets}))
         normalized_networks = tuple(sorted({str(ipaddress.ip_network(x, strict=False)) for x in networks}))
         if not normalized_targets and not normalized_networks:
             raise ValueError("authorization must include exact targets or CIDR networks")
-        return cls(owner.strip(), ticket.strip(), _utc(raw.get("expires_at")), normalized_targets, normalized_networks, str(raw.get("purpose", "authorized security validation"))[:300])
+        return cls(owner.strip(), ticket.strip(), _utc(raw.get("expires_at")),
+                   normalized_targets, normalized_networks, purpose.strip())
 
     @classmethod
     def load(cls, path: str | Path) -> "AuthorizationScope":
