@@ -284,8 +284,13 @@ def _scapy_ipv4_prefix(mask: Any) -> int:
         raise ValueError("invalid Scapy IPv4 netmask") from exc
     if not 0 <= mask_value <= 0xFFFFFFFF:
         raise ValueError("Scapy IPv4 netmask is outside the 32-bit range")
-    dotted_mask = str(ipaddress.IPv4Address(mask_value))
-    return ipaddress.IPv4Network(("0.0.0.0", dotted_mask)).prefixlen
+    # A valid network mask has contiguous one bits followed by zero bits.
+    # Checking the inverted mask avoids constructing a network with the
+    # unspecified address (which static security scanners interpret as a bind).
+    inverted = mask_value ^ 0xFFFFFFFF
+    if inverted & (inverted + 1):
+        raise ValueError("Scapy IPv4 netmask is not contiguous")
+    return 32 - inverted.bit_count()
 
 
 def derive_networks(interfaces: Iterable[NetworkInterface], *, include_link_local: bool = False) -> tuple[str, ...]:
