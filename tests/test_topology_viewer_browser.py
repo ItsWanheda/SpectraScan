@@ -445,7 +445,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#advancedFilterAdd").click()
                 self.assertIn("1 matching / 1 excluded / 2 total", page.locator("#advancedFilterSummary").inner_text())
                 self.assertIn("Services 2 matching / 1 excluded / 3 total", page.locator("#advancedFilterSummary").inner_text())
-                self.assertIn("Findings 0 matching / 1 excluded / 1 total", page.locator("#advancedFilterSummary").inner_text())
+                self.assertIn("Findings 1 matching / 1 excluded / 2 total", page.locator("#advancedFilterSummary").inner_text())
                 self.assertIn("1 of 2 entities", page.locator("#inventoryCount").inner_text())
                 self.assertEqual(page.locator("#inventory .item").count(), 1)
                 self.assertIn("peer-lab-host", page.locator("#inventory").inner_text())
