@@ -45,7 +45,8 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Latest stable release | [`3.0.0`](https://github.com/ItsWanheda/SpectraScan/releases/tag/v3.0.0) |\n| 🧰 Legacy supported line | `2.6.x` (maintenance and security fixes) |
+| 🏷️ Latest stable release | [`3.0.0`](https://github.com/ItsWanheda/SpectraScan/releases/tag/v3.0.0) |
+| 🧰 Legacy supported line | `2.6.x` (maintenance and security fixes) |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
