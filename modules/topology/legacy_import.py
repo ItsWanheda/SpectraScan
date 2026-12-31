@@ -164,6 +164,51 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
                     evidence=(device_evidence,),
                 ))
 
+    # Import explicitly declared network segments and connect only hosts whose
+    # addresses are actually members of the supplied CIDR. Do not infer a subnet
+    # from an address alone.
+    for report_index, report in enumerate(report_list):
+        inventory = report.get("network_inventory")
+        topology = report.get("network_topology")
+        segment_rows = _records(report.get("segments"))
+        if isinstance(inventory, Mapping):
+            segment_rows += _records(inventory.get("segments"))
+        if isinstance(topology, Mapping):
+            segment_rows += _records(topology.get("segments"))
+        for segment_index, segment in enumerate(segment_rows):
+            if not isinstance(segment, Mapping):
+                continue
+            raw_network = segment.get("cidr") or segment.get("network") or segment.get("subnet")
+            if not isinstance(raw_network, str):
+                continue
+            try:
+                network = ipaddress.ip_network(raw_network.strip(), strict=False)
+            except ValueError:
+                continue
+            network_text = str(network)
+            evidence = _evidence(
+                str(report.get("module") or report.get("tool") or "legacy network inventory"),
+                "explicit-network-segment-import",
+                {"report_index": report_index, "segment_index": segment_index,
+                 "record": dict(segment)},
+            )
+            label = str(segment.get("name") or segment.get("label") or network_text)[:300]
+            segment_id = add_node(
+                "subnet", network_text, label, evidence,
+                {"cidr": network_text, "vlan": segment.get("vlan", segment.get("vlan_id")),
+                 "gateway": segment.get("gateway"), "legacy_segment": True},
+            )
+            for node in tuple(nodes.values()):
+                if node.kind != "host":
+                    continue
+                try:
+                    address = ipaddress.ip_address(node.identity or "")
+                except ValueError:
+                    continue
+                if address.version == network.version and address in network:
+                    add_edge(segment_id, node.id, "contains", evidence,
+                             {"cidr": network_text})
+
     for report_index, report in enumerate(report_list):
         for index, row in enumerate(_records(report.get("relationships")) + _records(report.get("connections"))):
             if not isinstance(row, Mapping):
