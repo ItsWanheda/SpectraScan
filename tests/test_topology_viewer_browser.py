@@ -485,7 +485,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#dashboardToggle").click()
                 self.assertIn("1 reported open · 3 total", page.locator("#dashboardPane").inner_text())
 
-                page.evaluate("""() => { window.prompt = (message) => message.includes("Save") ? "HTTPS exposure review" : "HTTPS review renamed"; }""")
+                page.evaluate("""() => { window.prompt = (message) => message.includes("Rename") ? "HTTPS review renamed" : "HTTPS exposure review"; }""")
                 page.locator("#advancedPresetSave").click()
                 self.assertEqual(page.locator("#advancedPresetSelect option").count(), 2)
                 page.locator("#advancedFilterClear").click()
