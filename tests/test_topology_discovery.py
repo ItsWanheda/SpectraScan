@@ -8,7 +8,7 @@ from modules.topology.discovery import (
     DiscoveryObservation, DiscoveryResult, GatewayRoute, InterfaceAddress, NetworkInterface,
     build_topology, classify_device, collect_interfaces, derive_networks,
     normalize_scope, parse_linux_ipv4_routes, parse_linux_ipv6_routes,
-    resolve_host_addresses, discover_hosts, merge_discovery_results,
+    resolve_host_addresses, discover_hosts, merge_discovery_results, _scapy_ipv4_prefix,
 )
 from modules.topology.models import ObservationEvidence
 
@@ -22,6 +22,15 @@ class NetworkDiscoveryTests(unittest.TestCase):
         ))
         self.assertEqual(derive_networks((interface,)), ("192.0.2.0/24", "2001:db8:1::/64"))
         self.assertEqual(len(derive_networks((interface,), include_link_local=True)), 3)
+
+    def test_scapy_integer_ipv4_netmask_is_converted_to_prefix(self):
+        self.assertEqual(_scapy_ipv4_prefix(4294967040), 24)
+        self.assertEqual(_scapy_ipv4_prefix(4294901760), 16)
+        self.assertEqual(_scapy_ipv4_prefix(0xFFFFFFFF), 32)
+        with self.assertRaises(ValueError):
+            _scapy_ipv4_prefix(0xFFFFFF00 | 0x00000001)
+        with self.assertRaises(ValueError):
+            _scapy_ipv4_prefix(0x100000000)
 
     def test_interface_provider_is_normalized_and_sorted(self):
         def provider():
