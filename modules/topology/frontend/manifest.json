@@ -241,6 +241,18 @@
       ]
     },
     {
+      "id": "performance",
+      "path": "performance.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "advanced-filters",
+        "three-engine",
+        "ui-advanced"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -273,7 +285,8 @@
         "investigation-assistant",
         "remediation-workspace",
         "collaboration",
-        "ui-advanced"
+        "ui-advanced",
+        "performance"
       ]
     }
   ]

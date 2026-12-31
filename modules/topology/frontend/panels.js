@@ -107,7 +107,7 @@ function showTab(tab,options={}){
  if(!options.fromRouter&&panelRouter.current()!==route){panelRouter.navigate(route);return;}
  activeTab=route;dispatchWorkbench("panel",route);
  for(const button of document.querySelectorAll("[data-tab]"))button.classList.toggle("active",button.dataset.tab===route);
- for(const [id,pane] of [["details","detailsPane"],["findings","findingsPane"],["traffic","trafficPane"],["history","historyPane"],["phases","phasesPane"],["overview","overviewPane"],["dashboard","dashboardPane"],["attack-surface","attackSurfacePane"],["attack-paths","attackPathsPane"],["digital-twin","digitalTwinPane"],["security-graph","securityGraphPane"],["investigation","investigationPane"],["investigation-assistant","investigationAssistantPane"],["remediation","remediationPane"],["collaboration","collaborationPane"],["ui-advanced","uiAdvancedPane"]])$(pane).hidden=id!==route;
+ for(const [id,pane] of [["details","detailsPane"],["findings","findingsPane"],["traffic","trafficPane"],["history","historyPane"],["phases","phasesPane"],["overview","overviewPane"],["dashboard","dashboardPane"],["attack-surface","attackSurfacePane"],["attack-paths","attackPathsPane"],["digital-twin","digitalTwinPane"],["security-graph","securityGraphPane"],["investigation","investigationPane"],["investigation-assistant","investigationAssistantPane"],["remediation","remediationPane"],["collaboration","collaborationPane"],["ui-advanced","uiAdvancedPane"],["performance","performancePane"]])$(pane).hidden=id!==route;
  $("workspace").classList.toggle("dashboard-active",route==="dashboard");
  $("workspace").classList.toggle("attack-surface-active",route==="attack-surface");
  $("workspace").classList.toggle("attack-paths-active",route==="attack-paths");
@@ -118,6 +118,7 @@ function showTab(tab,options={}){
  $("workspace").classList.toggle("remediation-active",route==="remediation");
  $("workspace").classList.toggle("collaboration-active",route==="collaboration");
  $("workspace").classList.toggle("ui-advanced-active",route==="ui-advanced");
+ $("workspace").classList.toggle("performance-active",route==="performance");
  if(route==="dashboard")renderDashboard();
  if(route==="attack-surface")renderAttackSurface();
  if(route==="attack-paths")renderAttackPaths();
@@ -128,5 +129,6 @@ function showTab(tab,options={}){
  if(route==="remediation")renderRemediationWorkspace();
  if(route==="collaboration")renderCollaborationWorkspace();
  if(route==="ui-advanced")renderUIAdvanced();
+ if(route==="performance"){renderPerformanceDashboard();performanceStartMonitor();}else if(typeof performanceStopMonitor==="function")performanceStopMonitor();
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));

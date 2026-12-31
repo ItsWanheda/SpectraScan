@@ -461,3 +461,15 @@ K34 adds a saved-view and accessible workspace-customization layer:
 - Saved view data is schema-validated and limited to 20 conditions/view, bounded text and local browser storage.
 
 **K34 implementation status:** source, docs and contract tests are committed. Browser accessibility checks, keyboard behavior and full regression gates remain to be run.
+
+
+## K35 — Performance Optimization execution record (2026-12-31)
+
+K35 adds large-inventory rendering controls and route-scoped runtime observability:
+
+- Replaces full inventory DOM rendering with a filter-revision cache, grouped data reuse, and accessible 180-record pagination.
+- For more than 4,000 visible entities, sorting uses a data-only Blob Web Worker when browser policy allows. Worker construction, posting or runtime errors use deterministic synchronous sorting; worker resources are disposed on workbench teardown.
+- Adds a #performance dashboard with a bounded 180-sample rolling p50/p95 animation-frame callback interval, loaded entity/relationship counts, renderer state, worker mode and optional browser memory/device hints.
+- Monitoring runs only while the performance route is open. Measurements are explicitly labelled as browser callback cadence, not GPU frame time or total process memory. Thresholds are observational, not certification benchmarks.
+
+**K35 implementation status:** source, docs and Python/Chromium contract coverage are committed. Browser execution, representative large-network profiling and full Linux/Windows regression gates remain to be run.
