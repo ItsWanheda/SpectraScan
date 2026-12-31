@@ -310,6 +310,11 @@ def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: Au
         out.append(SegmentationResult(source,destination,port,expected,observed,violation,{"method":"tcp_connect","destination_addresses":list(addresses),"duration_ms":round((time.monotonic()-started)*1000,2),"interpretation":"A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."}))
     return tuple(out)
 
+# This is a production API, not a pytest test function. Several test modules
+# import it directly, so prevent pytest from collecting the imported callable.
+test_segmentation_paths.__test__ = False
+
+
 def evaluate_firewall_expectations(paths: Iterable[Mapping[str,Any]], segmentation: Iterable[SegmentationResult]) -> tuple[Mapping[str,Any],...]:
     results=tuple(segmentation); out=[]
     for path,result in zip(paths,results):
