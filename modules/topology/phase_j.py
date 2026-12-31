@@ -328,6 +328,7 @@ def validate_services(
     timeout: float = 2.0, concurrency: int = 8, rate: float = 4.0,
     tls: bool = True, cancel_event: Optional[threading.Event] = None,
     expected_services: Iterable[Mapping[str, Any]] = (),
+    scan_deadline: Optional[float] = None,
 ) -> tuple[ProbeResult, ...]:
     hosts = tuple(dict.fromkeys(_host(x) for x in targets))
     port_list = tuple(sorted(set(ports)))
@@ -348,16 +349,24 @@ def validate_services(
     if (isinstance(rate, bool) or not isinstance(rate, (int, float)) or
             not math.isfinite(float(rate)) or not 0.1 <= float(rate) <= 100):
         raise ValueError("rate must be between 0.1 and 100 probes per second")
+    if (scan_deadline is not None and
+            (isinstance(scan_deadline, bool) or not isinstance(scan_deadline, (int, float))
+             or not math.isfinite(float(scan_deadline)))):
+        raise ValueError("scan_deadline must be a finite monotonic timestamp")
     expected_rows = tuple(expected_services)
-    if any(not isinstance(x, Mapping) or not isinstance(x.get("target"), str) or
-           isinstance(x.get("port"), bool) or not isinstance(x.get("port"), int) or
-           not 1 <= x["port"] <= 65535 for x in expected_rows):
-        raise ValueError("expected_services must contain target/port objects")
+    if len(expected_rows) > MAX_TESTS or any(
+        not isinstance(x, Mapping) or not isinstance(x.get("target"), str) or
+        isinstance(x.get("port"), bool) or not isinstance(x.get("port"), int) or
+        not 1 <= x["port"] <= 65535 for x in expected_rows
+    ):
+        raise ValueError("expected_services must contain at most 4096 target/port objects")
 
     cancel = cancel_event or threading.Event()
     expected = {(_host(x["target"]), x["port"]) for x in expected_rows}
     jobs = []
     for host in hosts:
+        if cancel.is_set():
+            break
         addresses = authorization.check(host)
         for address in addresses:
             for port in port_list:
@@ -368,10 +377,12 @@ def validate_services(
     remaining = (authorization.expires_at - datetime.now(timezone.utc)).total_seconds()
     if remaining <= 0:
         raise PermissionError("authorization record has expired")
-    deadline = time.monotonic() + remaining
-    expiry_timer = threading.Timer(remaining, cancel.set)
-    expiry_timer.daemon = True
-    expiry_timer.start()
+    authorization_deadline = time.monotonic() + remaining
+    deadline = min(authorization_deadline, float(scan_deadline)) if scan_deadline is not None else authorization_deadline
+    deadline_wait = max(0.0, deadline - time.monotonic())
+    deadline_timer = threading.Timer(deadline_wait, cancel.set)
+    deadline_timer.daemon = True
+    deadline_timer.start()
     results = []
     next_allowed = 0.0
     try:
@@ -404,13 +415,15 @@ def validate_services(
             for future in concurrent.futures.as_completed(futures):
                 if cancel.is_set():
                     for pending in futures:
-                        pending.cancel()
-                    break
+                        if not pending.done():
+                            pending.cancel()
+                if future.cancelled():
+                    continue
                 try:
                     result = future.result()
                 except InterruptedError:
                     cancel.set()
-                    break
+                    continue
                 is_expected = (result.target, result.port) in expected
                 if result.state == "open" and expected and not is_expected:
                     result = ProbeResult(
@@ -424,8 +437,9 @@ def validate_services(
                     )
                 results.append(result)
     finally:
-        expiry_timer.cancel()
-    if time.monotonic() >= deadline or datetime.now(timezone.utc) >= authorization.expires_at:
+        deadline_timer.cancel()
+    if (time.monotonic() >= authorization_deadline or
+            datetime.now(timezone.utc) >= authorization.expires_at):
         raise PermissionError("authorization expired during active validation")
     return tuple(sorted(results, key=lambda x: (x.target, x.port, x.address)))
 
