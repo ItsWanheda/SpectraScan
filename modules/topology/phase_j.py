@@ -58,8 +58,10 @@ def _host(value: str) -> str:
         value = parsed.hostname
     if value.startswith("[") and value.endswith("]"):
         value = value[1:-1]
+    if "%" in value:
+        raise ValueError("IPv6 zone identifiers are not supported by active validation")
     try:
-        return str(ipaddress.ip_address(value.split("%", 1)[0]))
+        return str(ipaddress.ip_address(value))
     except ValueError:
         pass
     name = value.rstrip(".").encode("idna").decode("ascii").lower()
@@ -142,9 +144,11 @@ class AuthorizationScope:
             if not isinstance(value, str):
                 raise ValueError("resolved addresses must be IP address strings")
             try:
-                address = str(ipaddress.ip_address(value.split("%", 1)[0]))
+                if "%" in value:
+                    raise ValueError("scoped IPv6 address")
+                address = str(ipaddress.ip_address(value))
             except ValueError as exc:
-                raise ValueError("DNS returned an invalid IP address") from exc
+                raise ValueError("DNS returned an unsupported or invalid IP address") from exc
             address_set.add(address)
             if len(address_set) > MAX_TARGETS:
                 raise PermissionError(f"target {host} resolved to more than {MAX_TARGETS} addresses")
