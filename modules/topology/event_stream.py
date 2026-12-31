@@ -44,6 +44,25 @@ class DiscoveryEventHub:
         with self._lock:
             self._subscribers.discard(channel)
 
+    @staticmethod
+    def _terminate_channel(channel: queue.Queue, status: str) -> None:
+        terminal = ("complete", {"status": status})
+        try:
+            channel.put_nowait(terminal)
+            return
+        except queue.Full:
+            pass
+        # A full queue must not leave its SSE handler alive forever. Discard
+        # one stale event to guarantee delivery of the terminal notification.
+        try:
+            channel.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            channel.put_nowait(terminal)
+        except queue.Full:
+            pass
+
     def publish(self, event: str, data: Mapping[str, Any]) -> None:
         if event not in {"progress", "asset", "traffic", "complete", "error"}:
             raise ValueError("unsupported discovery event type")
@@ -57,9 +76,11 @@ class DiscoveryEventHub:
             try:
                 channel.put_nowait((event, payload))
             except queue.Full:
-                # A slow browser must not block or exhaust the scanner.
+                # A slow browser must not block the scanner or leak an SSE
+                # handler after it has been removed from the subscriber set.
                 with self._lock:
                     self._subscribers.discard(channel)
+                self._terminate_channel(channel, "slow_consumer")
 
     def close(self) -> None:
         with self._lock:
@@ -67,10 +88,7 @@ class DiscoveryEventHub:
             channels = tuple(self._subscribers)
             self._subscribers.clear()
         for channel in channels:
-            try:
-                channel.put_nowait(("complete", {"status": "closed"}))
-            except queue.Full:
-                pass
+            self._terminate_channel(channel, "closed")
 
 
 class DiscoveryEventServer:
