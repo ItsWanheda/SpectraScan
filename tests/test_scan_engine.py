@@ -74,6 +74,23 @@ def test_agent_authentication_enforces_scope_expiry_and_replay() -> None:
     assert not auth.verify("edge-1", 1000, "another-nonce-123", payload, signature)
 
 
+def test_agent_authentication_rejects_exact_expiry_and_rechecks_under_lock() -> None:
+    clock = [999.0]
+    auth = AgentAuthenticator(clock=lambda: clock[0])
+    auth.register(AgentRegistration("edge-expiry", ("192.0.2.0/24",), ("tcp-connect",),
+                                    b"e" * 32, 1000.0))
+    payload = {"status": "complete"}
+    signature = auth.sign("edge-expiry", 999, "expiry-boundary-nonce", payload)
+    clock[0] = 1000.0
+    assert not auth.verify("edge-expiry", 999, "expiry-boundary-nonce", payload, signature)
+
+    # Expiry can occur after the initial check but before the nonce is committed.
+    clock_values = iter((999.0, 1000.0))
+    auth._clock = lambda: next(clock_values)
+    signature = auth.sign("edge-expiry", 999, "expiry-race-check-123", payload)
+    assert not auth.verify("edge-expiry", 999, "expiry-race-check-123", payload, signature)
+
+
 def test_agent_authentication_replay_cache_never_evicts_live_nonces() -> None:
     clock = [1000.0]
     auth = AgentAuthenticator(clock=lambda: clock[0])
