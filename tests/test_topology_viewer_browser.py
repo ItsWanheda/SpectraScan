@@ -901,6 +901,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.locator("#snapshotPrevious").click()
                     self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                      "k27-baseline")
+                    if width <= 820:
+                        page.locator("#inspectorToggle").click()
                     page.locator("#dashboardToggle").click()
                     page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Digital twin").click()
                     page.wait_for_selector("#digitalTwinSnapshotSelect")
