@@ -1,0 +1,12 @@
+{
+  "topology_schema": {
+    "name": "spectrascan-network-topology",
+    "version": "1.0.0"
+  },
+  "snapshot_id": "workbench-report-v1-fixture",
+  "nodes": [],
+  "edges": [],
+  "metadata": {
+    "description": "Empty base topology for exercising report-v1 ingestion. Imported reports populate this graph."
+  }
+}
