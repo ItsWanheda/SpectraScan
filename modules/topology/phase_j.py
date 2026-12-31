@@ -274,6 +274,12 @@ def _probe_one(
                         )
                     except OSError:
                         pass
+                    if cancel.is_set() or remaining_time() <= 0:
+                        raise InterruptedError("authorization expired during HTTP probe")
+                    stream_timeout = min(remaining_time(), 0.6)
+                    if stream_timeout <= 0:
+                        raise InterruptedError("authorization expired before HTTP response read")
+                    stream.settimeout(stream_timeout)
                 try:
                     banner = stream.recv(2048).decode("utf-8", "replace").strip()[:1024]
                 except (OSError, TimeoutError):
