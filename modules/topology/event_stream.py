@@ -79,10 +79,15 @@ class DiscoveryEventServer:
             address = ipaddress.ip_address(host)
         except ValueError as exc:
             raise ValueError("event server host must be an IP address") from exc
-        if not address.is_loopback and (not isinstance(token, str) or len(token) < 24):
+        if token is not None and (not isinstance(token, str) or len(token) < 24):
+            raise ValueError("event server token must contain at least 24 characters")
+        if not address.is_loopback and token is None:
             raise ValueError("non-loopback event server binding requires a token of at least 24 characters")
         if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
             raise ValueError("port must be between 0 and 65535")
+        # Loopback endpoints also need authentication: otherwise a hostile
+        # web page can read a local user's discovery stream through Origin:null.
+        token = token or secrets.token_urlsafe(32)
         self.hub, self.host, self.port, self.token = hub, host, port, token
         self._server: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
@@ -104,8 +109,11 @@ class DiscoveryEventServer:
                     return
                 supplied = parse_qs(parsed.query).get("token", [""])[0]
                 origin = self.headers.get("Origin", "")
-                allowed_origin = origin == "null" or origin in {"http://127.0.0.1", "http://localhost", "http://[::1]"}
-                if token is not None and not secrets.compare_digest(supplied, token):
+                allowed_origin = origin in {"http://127.0.0.1", "http://localhost", "http://[::1]"}
+                if origin and origin != "null" and not allowed_origin:
+                    self.send_error(403)
+                    return
+                if not secrets.compare_digest(supplied, token):
                     self.send_error(403)
                     return
                 channel = hub.subscribe()
