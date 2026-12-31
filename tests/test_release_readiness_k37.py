@@ -1,0 +1,18 @@
+"""K37 release-readiness checker regression tests."""
+import unittest
+from scripts.release_readiness import SEMVER, _project_version, check_release_readiness, ROOT
+class ReleaseReadinessK37Tests(unittest.TestCase):
+ def test_semver_parser_and_metadata_reader(self):
+  self.assertTrue(SEMVER.fullmatch("3.0.0"));self.assertTrue(SEMVER.fullmatch("3.0.0-rc.1"))
+  self.assertFalse(SEMVER.fullmatch("03.0.0"));self.assertFalse(SEMVER.fullmatch("3.0"))
+  self.assertEqual(_project_version('[project]\nname="spectrascan"\nversion = "3.0.0"\n\n[tool.uv]\npackage=false'),"3.0.0")
+ def test_current_repository_has_complete_release_preparation_inputs(self):
+  report=check_release_readiness(ROOT);failed=[item for item in report["checks"] if not item["ok"]]
+  self.assertTrue(report["ready"],failed);self.assertEqual(report["version"],"3.0.0")
+ def test_candidate_workflow_is_non_publishing_and_tag_release_is_separate(self):
+  candidate=(ROOT/".github"/"workflows"/"release-candidate.yml").read_text(encoding="utf-8")
+  official=(ROOT/".github"/"workflows"/"release.yml").read_text(encoding="utf-8")
+  self.assertIn("workflow_dispatch",candidate);self.assertIn("feat/network-intelligence-3.0.0",candidate)
+  self.assertNotIn("createRelease",candidate);self.assertNotIn("gh release",candidate);self.assertNotIn("contents: write",candidate)
+  self.assertIn('      - "v*"',official)
+if __name__=="__main__":unittest.main()

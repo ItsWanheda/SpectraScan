@@ -1,0 +1,131 @@
+name: SpectraScan 3.0.0 Release Candidate Preparation
+
+on:
+  push:
+    branches: ["feat/network-intelligence-3.0.0"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spectrascan-release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-validation:
+    name: Release readiness (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - run: uv lock --check
+      - run: uv sync --locked --group dev
+      - run: uv pip check
+      - name: Run release readiness report
+        run: uv run python scripts/release_readiness.py --json
+      - name: Compile sources and run full Python regression suite
+        run: |
+          uv run python -m compileall -q SpectraScan.py modules tests scripts
+          uv run python -m unittest discover -s tests -p "test_*.py" -v
+      - name: CLI and report-schema compatibility
+        run: |
+          uv run python SpectraScan.py --version
+          uv run python SpectraScan.py topology --help
+          uv run python SpectraScan.py topology validate --help
+          uv run python -c "import json; s=json.load(open('schemas/report-v1.schema.json', encoding='utf-8')); assert s.get('title') == 'SpectraScan Report'; assert s.get('properties', {}).get('report_schema')"
+
+  go-cross-platform-packages:
+    name: Go package ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    defaults:
+      run:
+        working-directory: engine/go
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: engine/go/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify module and package tooling
+        run: |
+          go mod verify
+          python -m unittest discover -s tools -p "test_*.py" -v
+      - name: Build twice, compare, package and checksum
+        shell: bash
+        run: |
+          VERSION="0.1.0-dev"
+          COMMIT="$GITHUB_SHA"
+          BINARY="spectrascan-engine"
+          if [ "$GOOS" = "windows" ]; then BINARY="spectrascan-engine.exe"; fi
+          mkdir -p dist/repro-a dist/repro-b dist/packages
+          LDFLAGS="-s -w -buildid= -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Version=$VERSION -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Commit=$COMMIT"
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-a/$BINARY" ./cmd/spectrascan-engine
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-b/$BINARY" ./cmd/spectrascan-engine
+          cmp "dist/repro-a/$BINARY" "dist/repro-b/$BINARY"
+          python tools/package.py --binary "dist/repro-a/$BINARY" --version "$VERSION" --commit "$COMMIT" --os "$GOOS" --arch "$GOARCH" --go-version "$(go env GOVERSION)" --output-dir dist/packages
+          rm -rf dist/repro-a dist/repro-b
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectrascan-3.0.0-rc-go-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: engine/go/dist/packages/*
+          if-no-files-found: error
+          retention-days: 14
+
+  source-archive:
+    name: Prepare source archive and checksums
+    runs-on: ubuntu-latest
+    needs: source-validation
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Archive validated source commit
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix=SpectraScan-3.0.0-rc/ HEAD > dist/SpectraScan-3.0.0-rc-source.tar.gz
+          cd dist
+          sha256sum SpectraScan-3.0.0-rc-source.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spectrascan-3.0.0-rc-source
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

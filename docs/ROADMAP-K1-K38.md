@@ -487,3 +487,17 @@ K36 adds a dedicated release-critical regression workflow and hardens local work
 - Hardened K32 imported task validation for the planning-only invariant, bounded evidence metadata, approvals, owner, due date and verification reference.
 
 **K36 implementation status:** workflow, contract tests, hardening changes and documentation are committed. The phase is not accepted until its full matrix passes on one exact commit SHA.
+
+
+## K37 — Release Preparation execution record (2026-12-31)
+
+K37 adds repeatable release-readiness checks and a non-publishing release-candidate workflow:
+
+- Added scripts/release_readiness.py to validate SemVer consistency across VERSION and pyproject.toml, required release assets and K32–K36 docs, frontend assembly/size limits, development-only README/changelog messaging, and separation between candidate and tag-publishing workflows.
+- Added optional full unittest execution and strict local branch/clean-worktree checks to the readiness tool.
+- Added a branch/manual release-candidate workflow with Python 3.10/3.12 Linux/Windows regression and CLI/schema checks.
+- Added six reproducible Go package builds for Linux/Windows/macOS on amd64/arm64, with build byte comparison, package checksums and short-lived workflow artifacts.
+- Added a source archive and SHA-256 manifest. Candidate artifacts are not public releases or signed attestations.
+- Updated README and CHANGELOG with K32–K37 capabilities and explicit development status.
+
+**K37 implementation status:** source, tests, docs and candidate workflow are committed. K36/K37 Actions gates, package reproducibility, source archive verification and the complete release-readiness report must pass on the final candidate SHA before K37 can be accepted. K38 final acceptance/publication remains separate.

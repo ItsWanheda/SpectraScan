@@ -1,6 +1,14 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization (development)
 
-> **Status:** The A–J implementation is present on the development branch, including the shared 3D workbench and explicitly authorized active validation. This is a development snapshot, not an official release. Publication requires all phase gates, the complete cross-platform regression matrix, browser validation, Bandit and dependency auditing to pass for the exact release commit. The legacy report schema remains unchanged.
+> **Status:** The A–J network-intelligence foundation and K32–K37 workbench/release-preparation milestones are present on the development branch. This is a development snapshot, not an official release. K32–K37 implementation commits do not constitute acceptance: all phase gates, cross-platform regression, Chromium validation, Bandit, dependency auditing and release-candidate packaging must pass for the exact release commit. The legacy report schema remains unchanged.
+
+### Added — K32–K37 investigation workbench and release preparation
+- Add evidence-linked remediation proposals with explicit status transitions, approval rationale, audit history, provenance retention and planning-only behavior.
+- Add case-linked comments, replies, role-labelled participants, local activity audit, portable room packages and same-browser-tab presence; no authenticated remote collaboration server is claimed.
+- Add named saved views, advanced filter restoration, configurable contrast/density/focus/reduced-motion settings and keyboard navigation.
+- Add bounded inventory pagination, cached grouping, optional Blob-worker sorting with synchronous fallback, and route-scoped browser performance telemetry.
+- Add a cross-platform security/regression workflow covering Python, Go authorization tests, Bandit, dependency audit and Chromium.
+- Add a deterministic release-readiness checker and non-publishing release-candidate workflow for source archives and six Go package targets.
 
 ### Fixed — cross-platform and workbench integration
 - Normalize POSIX unlimited-address-space sentinels before applying resource limits, preserving the inherited hard limit on Darwin and other POSIX runtimes.

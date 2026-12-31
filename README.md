@@ -43,8 +43,14 @@ The feat/network-intelligence-3.0.0 branch integrates the A–J network-intellig
 - **Phase H:** approval-gated defensive planning, firewall analysis, dependency-aware containment and remediation tracking.
 - **Phase I:** continuous security assurance, posture, compliance and control verification.
 - **Phase J:** explicitly authorized active service validation, TLS checks and segmentation tests.
+- **K32:** evidence-linked remediation planning, human approval workflow, impact references and audit history; all changes remain planning-only.
+- **K33:** case-linked collaboration records, comments, role labels and same-browser-tab presence. This offline viewer does not provide authenticated remote collaboration or cross-device synchronization.
+- **K34:** saved views, workspace preferences, keyboard workflows and accessibility controls.
+- **K35:** cached and paged large-network inventory, optional worker sorting and bounded performance telemetry.
+- **K36:** cross-platform security and regression gates for Python, Go authorization, Chromium, Bandit and dependency auditing.
+- **K37:** release readiness checks, reproducible Go package preparation and source/checksum artifacts. No release tag or public release is created by this workflow.
 
-The VERSION file, package metadata and CLI identify this branch as 3.0.0. It remains a development build until the complete cross-platform, browser, regression and security gates pass and an official GitHub Release is published. See the topology documentation, individual Phase A–J documents and CHANGELOG.md.
+The VERSION file, package metadata and CLI identify this branch as 3.0.0. It remains a development build and is not an official release until the complete cross-platform, browser, regression and security gates pass and an official GitHub Release is published. See the topology documentation, individual Phase A–J documents and CHANGELOG.md.
 ---
 
 ## 📖 About SpectraScan
