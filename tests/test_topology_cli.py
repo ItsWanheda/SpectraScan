@@ -36,6 +36,53 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(python_args.engine, "python")
         self.assertEqual(go_args.engine, "go")
 
+    def test_discover_does_not_follow_predictable_temporary_symlink(self):
+        from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
+
+        class FakeServer:
+            def __init__(self, hub, **_kwargs):
+                self.hub = hub
+            def start(self):
+                return "http://127.0.0.1:8765/events"
+            def close(self):
+                return None
+
+        async def fake_discover(targets, **_kwargs):
+            return DiscoveryResult(observations=(DiscoveryObservation(
+                "192.0.2.7", "responsive", "tcp-connect", 0.98),))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorization = root / "authorization.json"
+            authorization.write_text(json.dumps({
+                "authorized": True, "authorized_by": "test", "ticket": "CLI-SYMLINK-1",
+                "expires_at": "2099-01-01T00:00:00Z", "networks": ["192.0.2.0/24"],
+            }), encoding="utf-8")
+            output = root / "topology.json"
+            protected = root / "protected.txt"
+            protected.write_text("must remain unchanged", encoding="utf-8")
+            temporary_link = output.with_name(output.name + ".tmp")
+            try:
+                temporary_link.symlink_to(protected)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable")
+            args = build_parser().parse_args([
+                "discover", "--scope", "192.0.2.7/32", "--authorization", str(authorization),
+                "--profile", "quiet", "--ports", "443", "--timeout", "0.05",
+                "--concurrency", "1", "--min-concurrency", "1", "--scan-timeout", "5",
+                "--rate", "100", "-o", str(output),
+            ])
+            with (
+                patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer),
+                patch("modules.topology.discovery.discover_local", return_value=DiscoveryResult()),
+                patch("modules.topology.discovery.discover_hosts", fake_discover),
+            ):
+                self.assertEqual(_discover(args), 0)
+            self.assertEqual(protected.read_text(encoding="utf-8"), "must remain unchanged")
+            self.assertTrue(output.is_file())
+            self.assertTrue(temporary_link.is_symlink())
+
+
     def test_discovery_cli_checkpoints_and_resumes_real_runner(self):
         from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
         class FakeServer:
