@@ -176,9 +176,28 @@ class SecurityIntelligenceReport:
         return _HTML.replace("__REPORT__", data)
 
 
-def _validation_rows(validation: Any) -> tuple[list[Mapping[str, Any]], list[Mapping[str, Any]]]:
+def _normalize_scope_target(value: Any) -> str:
+    text = _bounded_text(value, "authorization scope target", 253)
+    candidate = text.split("%", 1)[0]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        host = text.rstrip(".").lower()
+        if not host or "/" in host or any(char.isspace() for char in host):
+            raise ValueError("authorization scope target is not a valid host or IP address")
+        try:
+            host.encode("idna")
+        except UnicodeError as exc:
+            raise ValueError("authorization scope target is not valid IDNA text") from exc
+        return host
+
+
+def _validation_rows(validation: Any) -> tuple[
+    list[Mapping[str, Any]], list[Mapping[str, Any]], set[str], tuple[Any, ...],
+    Optional[datetime], Optional[datetime]
+]:
     if validation is None:
-        return [], []
+        return [], [], set(), (), None, None
     payload = validation.to_dict() if hasattr(validation, "to_dict") else validation
     if not isinstance(payload, Mapping):
         raise ValueError("validation must be a validation report or mapping")
@@ -190,35 +209,128 @@ def _validation_rows(validation: Any) -> tuple[list[Mapping[str, Any]], list[Map
             not all(isinstance(authorization.get(key), str) and authorization.get(key).strip()
                     for key in ("authorized_by", "ticket", "expires_at"))):
         raise ValueError("active validation report is missing authorization provenance")
-    _utc(authorization["expires_at"], "validation authorization expires_at")
-    if not isinstance(audit, list) or not {"authorization_validated", "validation_completed"}.issubset(
-            {item.get("event") for item in audit if isinstance(item, Mapping)}):
-        raise ValueError("active validation report is missing required audit events")
+
+    started_at = _utc(payload.get("started_at"), "validation started_at")
+    completed_at = _utc(payload.get("completed_at"), "validation completed_at")
+    expires_at = _utc(authorization["expires_at"], "validation authorization expires_at")
+    if started_at is None or completed_at is None or completed_at < started_at:
+        raise ValueError("active validation report has an invalid time window")
+    if expires_at is None or completed_at > expires_at:
+        raise ValueError("active validation completed outside its authorization window")
+
     services = payload.get("services", [])
     vulnerabilities = payload.get("vulnerabilities", [])
-    if not isinstance(services, list) or not isinstance(vulnerabilities, list):
-        raise ValueError("validation services and vulnerabilities must be arrays")
-    if len(services) > MAX_ITEMS or len(vulnerabilities) > MAX_ITEMS:
+    segmentation = payload.get("segmentation", [])
+    if (not isinstance(services, list) or not isinstance(vulnerabilities, list)
+            or not isinstance(segmentation, list)):
+        raise ValueError("validation services, vulnerabilities and segmentation must be arrays")
+    if len(services) > MAX_ITEMS or len(vulnerabilities) > MAX_ITEMS or len(segmentation) > MAX_ITEMS:
         raise ValueError("validation input exceeds security analysis limits")
     if any(not isinstance(x, Mapping) for x in services + vulnerabilities):
         raise ValueError("validation entries must be objects")
-    return list(services), list(vulnerabilities)
+
+    if not isinstance(audit, list) or not audit or len(audit) > MAX_ITEMS:
+        raise ValueError("active validation report is missing required audit events")
+    if any(not isinstance(item, Mapping) for item in audit):
+        raise ValueError("active validation audit entries must be objects")
+    authorization_events = [item for item in audit if item.get("event") == "authorization_validated"]
+    completion_events = [item for item in audit if item.get("event") == "validation_completed"]
+    if (len(authorization_events) != 1 or len(completion_events) != 1
+            or audit[0] is not authorization_events[0]
+            or audit[-1] is not completion_events[0]):
+        raise ValueError("active validation audit events are missing, duplicated or out of order")
+    authorization_event = authorization_events[0]
+    completion_event = completion_events[0]
+    if (authorization_event.get("authorized_by") != authorization["authorized_by"]
+            or authorization_event.get("ticket") != authorization["ticket"]
+            or _utc(authorization_event.get("expires_at"), "audit authorization expires_at") != expires_at):
+        raise ValueError("active validation audit does not match its authorization record")
+
+    raw_targets = authorization_event.get("scope_targets")
+    raw_networks = authorization_event.get("scope_networks")
+    if (not isinstance(raw_targets, list) or not isinstance(raw_networks, list)
+            or len(raw_targets) > MAX_ITEMS or len(raw_networks) > MAX_ITEMS):
+        raise ValueError("active validation audit is missing a bounded authorization scope")
+    scope_targets = {_normalize_scope_target(value) for value in raw_targets}
+    scope_networks = []
+    for value in raw_networks:
+        text = _bounded_text(value, "authorization scope network", 128)
+        try:
+            network = ipaddress.ip_network(text, strict=False)
+        except ValueError as exc:
+            raise ValueError("active validation audit contains an invalid scope network") from exc
+        if network.network_address.is_unspecified or network.network_address.is_multicast:
+            raise ValueError("active validation audit contains a non-routable scope network")
+        scope_networks.append(network)
+    if not scope_targets and not scope_networks:
+        raise ValueError("active validation report has an empty authorization scope")
+
+    service_count = completion_event.get("service_probes")
+    segmentation_count = completion_event.get("segmentation_tests")
+    if (isinstance(service_count, bool) or not isinstance(service_count, int)
+            or service_count != len(services)
+            or isinstance(segmentation_count, bool) or not isinstance(segmentation_count, int)
+            or segmentation_count != len(segmentation)):
+        raise ValueError("active validation completion audit does not match report contents")
+    return (list(services), list(vulnerabilities), scope_targets, tuple(scope_networks),
+            started_at, completed_at)
 
 
-def _reachable_services(services: list[Mapping[str, Any]]) -> set[tuple[str, int]]:
+def _reachable_services(
+    services: list[Mapping[str, Any]], scope_targets: set[str], scope_networks: tuple[Any, ...],
+    started_at: Optional[datetime], completed_at: Optional[datetime],
+) -> set[tuple[str, int]]:
     reachable = set()
+    if started_at is None or completed_at is None:
+        return reachable
     for row in services:
         if row.get("state") != "open":
             continue
-        address, port = row.get("address"), row.get("port")
         try:
-            address = str(ipaddress.ip_address(str(address).split("%", 1)[0]))
-        except ValueError:
+            address_ip = ipaddress.ip_address(str(row.get("address")).split("%", 1)[0])
+            target = _normalize_scope_target(row.get("target"))
+        except (ValueError, TypeError):
             continue
-        if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535:
-            reachable.add((address, port))
-    return reachable
+        address = str(address_ip)
+        port = row.get("port")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            continue
+        try:
+            target_ip = ipaddress.ip_address(target)
+        except ValueError:
+            target_ip = None
+        if target_ip is not None and str(target_ip) != address:
+            continue
+        in_scope = target in scope_targets or any(
+            network.version == address_ip.version and address_ip in network
+            for network in scope_networks
+        )
+        if not in_scope:
+            continue
 
+        evidence = row.get("evidence")
+        if not isinstance(evidence, (list, tuple)):
+            continue
+        for item in evidence:
+            if not isinstance(item, Mapping) or item.get("method") != "tcp_connect":
+                continue
+            try:
+                evidence_address = str(ipaddress.ip_address(
+                    str(item.get("address")).split("%", 1)[0]))
+                evidence_port = item.get("port")
+                observed_at = _utc(item.get("observed_at"), "TCP evidence observed_at")
+                latency = item.get("latency_ms")
+            except (ValueError, TypeError):
+                continue
+            if (evidence_address != address or isinstance(evidence_port, bool)
+                    or not isinstance(evidence_port, int) or evidence_port != port
+                    or observed_at is None or not started_at <= observed_at <= completed_at
+                    or isinstance(latency, bool) or not isinstance(latency, (int, float))
+                    or not math.isfinite(float(latency)) or latency < 0):
+                continue
+            reachable.add((address, port))
+            break
+    return reachable
 
 def _configuration_drift(current: NetworkGraph, previous: Optional[NetworkGraph]) -> tuple[Mapping[str, Any], ...]:
     if previous is None:
@@ -262,8 +374,10 @@ def analyze_security_surface(
     if previous_graph is not None and not isinstance(previous_graph, NetworkGraph):
         raise ValueError("previous_graph must be a validated NetworkGraph")
     current_time = _utc(now, "now") if now else datetime.now(timezone.utc)
-    services, report_vulnerabilities = _validation_rows(validation)
-    reachable = _reachable_services(services)
+    services, report_vulnerabilities, scope_targets, scope_networks, validation_started, validation_completed = _validation_rows(validation)
+    reachable = _reachable_services(
+        services, scope_targets, scope_networks, validation_started, validation_completed
+    )
     feed = tuple(vulnerability_intelligence)
     indicators, communications = tuple(indicators), tuple(communications)
     rules = tuple(suppressions)
