@@ -80,8 +80,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   for(const flow of flowDescriptors){const a=positions.get(flow.sourceId),b=positions.get(flow.targetId);if(!a||!b)continue;active.push({flow,a,b});protocols[flow.protocol]=(protocols[flow.protocol]||0)+1;}
   let packetIndex=0,trailIndex=0,ringIndex=0;
   for(let i=0;i<active.length;i++){
-   const {flow,a,b}=active[i],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,length=Math.max(.001,Math.hypot(dx,dy,dz)),dir=new THREE.Vector3(dx/length,dy/length,dz/length);
-   packetQuaternion.setFromUnitVectors(packetAxis,dir);
+   const {flow,a,b}=active[i],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,length=Math.max(.001,Math.hypot(dx,dy,dz));flowDirection.set(dx/length,dy/length,dz/length);packetQuaternion.setFromUnitVectors(packetAxis,flowDirection);
    const speed=.23+Math.min(.42,Math.log10(Math.max(1,flow.packets))/12),pulse=(now*speed+flow.seed)%1,brightness=.72+Math.min(.28,Math.log10(Math.max(1,flow.bytes))/20);
    for(let copy=0;copy<PACKETS_PER_FLOW;copy++){
     if(packetIndex>=MAX_PACKET_INSTANCES)break;
