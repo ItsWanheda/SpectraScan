@@ -10,13 +10,14 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from modules.topology.event_stream import DiscoveryEventHub
+from modules.topology.event_stream import MAX_EVENT_BYTES, DiscoveryEventHub
 from modules.topology.go_engine import (
     BRIDGE_SCHEMA_VERSION,
     GO_DISCOVERY_SCHEMA,
     GoEngineAdapter,
     GoEngineConfig,
     GoEngineProtocolError,
+    _graph_event_batches,
     _parse_report,
     _prepare_authorized_scope,
 )
@@ -165,6 +166,30 @@ class FakeProcess:
 
 
 class GoEngineContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_large_topology_events_are_chunked_below_sse_limit(self):
+        class Row:
+            def __init__(self, value):
+                self.value = value
+            def to_dict(self):
+                return self.value
+
+        class Graph:
+            nodes = [Row({"id": f"node-{index}", "metadata": "n" * 15000})
+                     for index in range(90)]
+            edges = [Row({"id": f"edge-{index}", "metadata": "e" * 15000})
+                     for index in range(100)]
+
+        batches = list(_graph_event_batches(Graph()))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual(sum(len(nodes) for nodes, _ in batches), 90)
+        self.assertEqual(sum(len(edges) for _, edges in batches), 100)
+        for nodes, edges in batches:
+            payload = {"engine": "go", "snapshot_id": "snapshot-" + "x" * 64,
+                       "nodes": nodes, "edges": edges}
+            size = len(json.dumps(payload, ensure_ascii=False,
+                                  separators=(",", ":"), allow_nan=False).encode("utf-8"))
+            self.assertLessEqual(size, MAX_EVENT_BYTES)
+
     async def test_ipv4_scope_expansion_matches_go_network_broadcast_rules(self):
         approval = AuthorizationScope.from_mapping(authorization(networks=["192.0.2.0/24"]))
         scopes, targets, allowed, names = await _prepare_authorized_scope(
