@@ -1,0 +1,65 @@
+"""Security regression tests for the local discovery event stream."""
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.request import Request, urlopen
+
+import pytest
+
+from modules.topology.event_stream import DiscoveryEventHub, DiscoveryEventServer
+
+
+def _server():
+    server = DiscoveryEventServer(DiscoveryEventHub(), host="127.0.0.1", port=0)
+    url = server.start()
+    return server, url
+
+
+def test_loopback_event_stream_requires_generated_token_and_supports_local_file_origin():
+    server, url = _server()
+    try:
+        parsed = urlsplit(url)
+        token = parse_qs(parsed.query)["token"][0]
+        assert len(token) >= 24
+        server.hub.publish("complete", {"status": "closed"})
+        request = Request(url, headers={"Origin": "null"})
+        with urlopen(request, timeout=3) as response:
+            body = response.read()
+            assert response.headers["Access-Control-Allow-Origin"] == "null"
+        assert b"event: complete" in body
+        assert b'"status":"closed"' in body
+    finally:
+        server.close()
+
+
+def test_event_stream_rejects_untrusted_browser_origins():
+    server, url = _server()
+    try:
+        request = Request(url, headers={"Origin": "https://attacker.example"})
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=3)
+        assert error.value.code == 403
+    finally:
+        server.close()
+
+
+def test_event_stream_rejects_missing_or_invalid_bearer_token():
+    server, url = _server()
+    try:
+        parsed = urlsplit(url)
+        invalid_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path,
+                                  urlencode({"token": "x" * 32}), parsed.fragment))
+        with pytest.raises(HTTPError) as error:
+            urlopen(invalid_url, timeout=3)
+        assert error.value.code == 403
+    finally:
+        server.close()
+
+
+def test_non_loopback_event_stream_requires_explicit_strong_token():
+    hub = DiscoveryEventHub()
+    with pytest.raises(ValueError):
+        DiscoveryEventServer(hub, host="192.0.2.10")
+    with pytest.raises(ValueError):
+        DiscoveryEventServer(hub, host="192.0.2.10", token="short")
+    server = DiscoveryEventServer(hub, host="192.0.2.10", token="t" * 32)
+    assert server.token == "t" * 32
