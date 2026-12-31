@@ -148,7 +148,7 @@ function renderSecurityGraph(){
  const laneX={asset:20,service:255,identity:490,vulnerability:725,finding:960,threat_indicator:1195};
  for(const [lane,label] of SECURITY_GRAPH_LANES){
   const x=laneX[lane],rows=laneGroups.get(lane);
-  svg.append(securityGraphSvg("text",{x:x+88,y:30,class:"security-graph-lane-title"})).textContent=label;
+  const laneTitle=securityGraphSvg("text",{x:x+88,y:30,class:"security-graph-lane-title"});laneTitle.textContent=label;svg.append(laneTitle);
   rows.forEach((node,index)=>{
    const y=56+index*86;positions.set(node.id,{x:x+88,y:y+27,lane});
   });
