@@ -29,6 +29,19 @@ class PhaseJTests(unittest.TestCase):
         with self.assertRaises(PermissionError): expired.check("127.0.0.1")
         with self.assertRaises(PermissionError): scope().check("192.0.2.1")
 
+    def test_authorization_scope_bounds_dns_expansion_and_rejects_empty_results(self):
+        authorization = AuthorizationScope(
+            "SpectraScan test", "LAB-DNS-BOUND",
+            datetime.now(timezone.utc) + timedelta(hours=1),
+            ("example.com",), (),
+        )
+        addresses = tuple(f"10.0.{index // 256}.{index % 256}" for index in range(1, 258))
+        with self.assertRaises(PermissionError):
+            authorization.check("example.com", resolved=addresses)
+        with patch("modules.topology.phase_j.socket.getaddrinfo", return_value=[]):
+            with self.assertRaises(ValueError):
+                authorization.check("example.com")
+
     def test_service_probes_stop_at_authorization_expiry(self):
         authorization = AuthorizationScope(
             "SpectraScan test", "LAB-EXPIRY",
