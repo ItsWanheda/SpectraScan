@@ -13,7 +13,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   if(!window.WebGLRenderingContext){fail("WebGL is not supported by this browser.");return;}
   try{
    renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:"high-performance",preserveDrawingBuffer:false});
-   renderer.setPixelRatio(2);renderer.setClearColor(0x000000,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+   renderer.setPixelRatio(2);renderer.setClearColor(0x000000,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;if(deviceModels.metalTexture&&renderer.capabilities?.getMaxAnisotropy){deviceModels.metalTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());deviceModels.metalTexture.needsUpdate=true;}
    if("outputColorSpace" in renderer)renderer.outputColorSpace=THREE.SRGBColorSpace;
    scene=new THREE.Scene();scene.fog=new THREE.Fog(0x08121d,28,96);camera=new THREE.PerspectiveCamera(58,1,.1,2000);root=new THREE.Group();scene.add(root);nodeRoot=new THREE.Group();root.add(nodeRoot);
    scene.add(new THREE.HemisphereLight(0xdceeff,0x152333,1.55));
