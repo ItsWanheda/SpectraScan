@@ -55,6 +55,14 @@ def test_event_stream_rejects_missing_or_invalid_bearer_token():
         server.close()
 
 
+def test_event_hub_rejects_oversized_event_payloads():
+    from modules.topology.event_stream import MAX_EVENT_BYTES
+
+    hub = DiscoveryEventHub()
+    with pytest.raises(ValueError, match="byte limit"):
+        hub.publish("asset", {"blob": "x" * MAX_EVENT_BYTES})
+
+
 def test_event_hub_terminates_slow_subscribers_when_queue_fills():
     hub = DiscoveryEventHub(queue_size=8)
     channel = hub.subscribe()
