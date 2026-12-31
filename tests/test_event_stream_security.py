@@ -55,6 +55,28 @@ def test_event_stream_rejects_missing_or_invalid_bearer_token():
         server.close()
 
 
+def test_event_hub_terminates_slow_subscribers_when_queue_fills():
+    hub = DiscoveryEventHub(queue_size=8)
+    channel = hub.subscribe()
+    for index in range(9):
+        hub.publish("progress", {"index": index})
+    events = [channel.get_nowait()[0] for _ in range(channel.qsize())]
+    assert events[-1] == "complete"
+    assert "progress" in events
+
+
+def test_event_hub_close_delivers_terminal_event_even_when_queue_is_full():
+    hub = DiscoveryEventHub(queue_size=8)
+    channel = hub.subscribe()
+    for index in range(8):
+        hub.publish("progress", {"index": index})
+    hub.close()
+    events = [channel.get_nowait()[0] for _ in range(channel.qsize())]
+    assert events[-1] == "complete"
+    with pytest.raises(RuntimeError, match="closed"):
+        hub.publish("progress", {"index": 9})
+
+
 def test_event_stream_encodes_custom_tokens_in_url():
     token = "token+with/slash=" * 3
     hub = DiscoveryEventHub()
