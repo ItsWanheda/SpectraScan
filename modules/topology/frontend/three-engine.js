@@ -73,9 +73,9 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   if(flowDescriptors.length>MAX_TRAFFIC_FLOWS)flowDescriptors.length=MAX_TRAFFIC_FLOWS;
   lastFlowRef=rows;lastFlowSignature=signature;
  }
- function renderTraffic(flows,positions,enabled){
+ function renderTraffic(nodes,flows,positions,enabled){
   if(!packetMesh||!enabled||!Array.isArray(flows)||!flows.length){packetMesh.count=0;glowMesh.count=0;trailMesh.count=0;ringMesh.count=0;state.trafficFlows=Array.isArray(flows)?flows.length:0;state.trafficRenderedFlows=0;state.packetInstances=0;state.trafficProtocols={};return;}
-  refreshFlowDescriptors(lastFlowNodes||[],flows);
+  refreshFlowDescriptors(nodes,flows);
   const now=(window.performance&&window.performance.now?window.performance.now():Date.now())*.001,protocols={},active=[];
   for(const flow of flowDescriptors){const a=positions.get(flow.sourceId),b=positions.get(flow.targetId);if(!a||!b)continue;active.push({flow,a,b});protocols[flow.protocol]=(protocols[flow.protocol]||0)+1;}
   let packetIndex=0,trailIndex=0,ringIndex=0;
@@ -185,7 +185,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   }
   for(const [key,batch] of relationshipBatches)if(!retained.has(key)){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}relationshipBatches.delete(key);}
   root.rotation.set(0,0,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale,distance=12/Math.max(.35,zoom),pitch=rotationX,yaw=-rotationY;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*distance,py+Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance);camera.up.set(0,1,0);camera.lookAt(px,py,0);
-  renderTraffic(flowRows,positions,signalsEnabled);
+  renderTraffic(nodes,flowRows,positions,signalsEnabled);
   renderTraffic(flowRows,positions,signalsEnabled);
   renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=groupedEdges.size?Array.from(groupedEdges.values()).reduce((sum,group)=>sum+group.edges.length,0):0;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;state.modelParts=items.reduce((sum,item)=>sum+(item.info.parts||[]).filter(part=>part.lod<=item.lod).length,0);state.textureResolution=deviceModels.textureResolution||0;state.relationshipCategories=categoryCounts;state.directedEdges=directedEdges;state.relationshipDrawCalls=relationshipBatches.size;
  }
