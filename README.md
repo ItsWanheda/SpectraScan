@@ -10,7 +10,7 @@
   </a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
-  <img src="https://img.shields.io/badge/Snapshot-3.0.0-dev-blue.svg" alt="SpectraScan 3.0.0 development branch">
+  <img src="https://img.shields.io/badge/Version-3.0.0-blue.svg" alt="SpectraScan version 3.0.0">
   <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
@@ -29,7 +29,7 @@
 
 ---
 
-## 🧭 SpectraScan 3.0.0 development — Network Intelligence
+## 🧭 SpectraScan 3.0.0 — Network Intelligence
 
 The feat/network-intelligence-3.0.0 branch integrates the A–J network-intelligence work while preserving the original reconnaissance, protocol, OSINT, reporting and CLI modules:
 
@@ -48,9 +48,9 @@ The feat/network-intelligence-3.0.0 branch integrates the A–J network-intellig
 - **K34:** saved views, workspace preferences, keyboard workflows and accessibility controls.
 - **K35:** cached and paged large-network inventory, optional worker sorting and bounded performance telemetry.
 - **K36:** cross-platform security and regression gates for Python, Go authorization, Chromium, Bandit and dependency auditing.
-- **K37:** release readiness checks, reproducible Go package preparation and source/checksum artifacts. No release tag or public release is created by this workflow.
+- **K37:** release readiness checks, reproducible Go packages for Linux, Windows and macOS, source archives and SHA-256 checksum artifacts.
 
-The VERSION file, package metadata and CLI identify this branch as 3.0.0. It remains a development build and is not an official release until the complete cross-platform, browser, regression and security gates pass and an official GitHub Release is published. See the topology documentation, individual Phase A–J documents and CHANGELOG.md.
+SpectraScan 3.0.0 brings the A–J network-intelligence foundation and K32–K37 investigation workbench together in one offline-first release. The tagged-source workflow validates the exact release, builds reproducible Go packages for six platform targets, and publishes source and SHA-256 checksum assets. See the topology documentation, individual Phase A–J documents and CHANGELOG.md.
 ---
 
 ## 📖 About SpectraScan
@@ -69,7 +69,7 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Development version | `3.0.0` (not yet an official release) |
+| 🏷️ Release version | `3.0.0` |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
@@ -186,7 +186,7 @@ Set `SPECTRASCAN_HOME` to use a different directory.
 
 **SpectraScan 2.6.0 — Bug Bounty Workbench**
 
-This section records the earlier 2.6.0 Bug Bounty Workbench snapshot for historical context. It is not the active version represented by this branch. The current branch is version 3.0.0 and remains a development build until its release gates pass and an official GitHub Release is published.
+This section records the earlier 2.6.0 Bug Bounty Workbench snapshot for historical context. It is not the active version represented by this release; the current stable version is 3.0.0.
 
 ### Scan engine and reliability
 - ⏱️ Shared scan-wide deadlines and cooperative cancellation across supported scan workflows.
@@ -219,7 +219,7 @@ This section records the earlier 2.6.0 Bug Bounty Workbench snapshot for histori
 ### Compatibility and release status
 - Python **3.10 or newer** is required.
 - Linux, Windows, and macOS are covered by the project's cross-platform CI matrix.
-- `modules/brute_forcer.py` remains unchanged in this development scope.
+- `modules/brute_forcer.py` remains unchanged in the 3.0.0 release scope.
 - This branch records 3.0.0 in VERSION, pyproject.toml and the CLI; those identifiers do not by themselves make it an official release.
 - See [SECURITY.md](SECURITY.md) for supported release lines and the security-support policy, and [CHANGELOG.md](CHANGELOG.md) for the detailed change record.
 
@@ -593,11 +593,11 @@ The resolver-generated `uv.lock` pins the complete dependency graph for reproduc
 
 Automated tests do not replace integration testing. Validate protocol behavior against services in a controlled environment before relying on results in production assessments.
 
-## 🧭 SpectraScan 3.0.0 development branch
+## 🧭 SpectraScan 3.0.0 — Network Intelligence
 
-The current development line builds on the original SpectraScan modules rather than replacing them. The canonical Phase A topology schema is the shared evidence model; Phases B and C collect and interpret scoped discovery evidence; Phases D–I provide visualization, history, investigation, threat, defense and assurance; and Phase J adds time-limited, explicitly authorized active validation. Phase reports can be reviewed together in the unified offline 3D workbench. Active operations remain bounded and authorization-scoped; inferred relationships, heuristic risk leads and suspected vulnerability correlations retain those distinctions.
+The 3.0.0 release builds on the original SpectraScan modules rather than replacing them. The canonical Phase A topology schema is the shared evidence model; Phases B and C collect and interpret scoped discovery evidence; Phases D–I provide visualization, history, investigation, threat, defense and assurance; and Phase J adds time-limited, explicitly authorized active validation. Phase reports can be reviewed together in the unified offline 3D workbench. Active operations remain bounded and authorization-scoped; inferred relationships, heuristic risk leads and suspected vulnerability correlations retain those distinctions.
 
-See the network topology data model, topology JSON Schema, Phase B discovery design, Phase C network intelligence design, Phase D 3D investigation workbench and the Phase E–J documents linked above. Development branch: feat/network-intelligence-3.0.0.
+See the network topology data model, topology JSON Schema, Phase B discovery design, Phase C network intelligence design, Phase D 3D investigation workbench and the Phase E–J documents linked above. Download the matching source and platform packages from the GitHub Releases page; verify the accompanying SHA-256 checksums before installation.
 ## 🛡️ Security & responsible use
 
 SpectraScan is intended for education, research, and authorized security assessments.
