@@ -71,6 +71,63 @@ class PhaseJTests(unittest.TestCase):
                 )
         self.assertEqual(started, [8001])
 
+    def test_service_probes_respect_total_scan_deadline_and_keep_completed_results(self):
+        authorization = AuthorizationScope(
+            "SpectraScan test", "LAB-SCAN-DEADLINE",
+            datetime.now(timezone.utc) + timedelta(hours=1),
+            ("127.0.0.1",), (),
+        )
+        started = []
+
+        def fake_probe(host, address, port, timeout, tls, cancel, deadline=None):
+            started.append(port)
+            time.sleep(0.05)
+            return ProbeResult(host, address, port, "open", "http", "http", "",
+                               1.0, {}, None,
+                               ({"method": "tcp_connect", "address": address,
+                                 "port": port, "latency_ms": 1.0,
+                                 "observed_at": datetime.now(timezone.utc).isoformat()},))
+
+        scan_deadline = time.monotonic() + 0.2
+        with patch("modules.topology.phase_j._probe_one", side_effect=fake_probe):
+            results = validate_services(
+                ["127.0.0.1"], [8001, 8002], authorization,
+                timeout=1.0, concurrency=1, rate=0.1, tls=False,
+                scan_deadline=scan_deadline,
+            )
+        self.assertEqual(started, [8001])
+        self.assertEqual([result.port for result in results], [8001])
+
+    def test_segmentation_probe_respects_total_scan_deadline_with_partial_result(self):
+        authorization = AuthorizationScope(
+            "SpectraScan test", "LAB-SEGMENT-DEADLINE",
+            datetime.now(timezone.utc) + timedelta(hours=1),
+            ("127.0.0.1",), (),
+        )
+        observed_timeouts = []
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        def fake_connect(_address, timeout):
+            observed_timeouts.append(timeout)
+            time.sleep(timeout + 0.03)
+            return FakeConnection()
+
+        scan_deadline = time.monotonic() + 0.15
+        with patch("modules.topology.phase_j.socket.create_connection", side_effect=fake_connect):
+            results = test_segmentation_paths(
+                [{"source": "127.0.0.1", "destination": "127.0.0.1",
+                  "port": 443, "expected": "allowed"}],
+                authorization, timeout=5.0, scan_deadline=scan_deadline,
+            )
+        self.assertEqual(results, ())
+        self.assertEqual(len(observed_timeouts), 1)
+        self.assertLessEqual(observed_timeouts[0], 0.15)
+
     def test_segmentation_probe_is_bounded_by_authorization_expiry(self):
         authorization = AuthorizationScope(
             "SpectraScan test", "LAB-SEGMENT-EXPIRY",
