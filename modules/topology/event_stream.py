@@ -5,10 +5,15 @@ import json
 import queue
 from collections import deque
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping, Optional
+
+
+class _IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
 
 
 class DiscoveryEventHub:
@@ -69,7 +74,7 @@ class DiscoveryEventHub:
 
 
 class DiscoveryEventServer:
-    """Loopback-first SSE endpoint. Non-loopback binding requires a bearer token."""
+    """Authenticated SSE endpoint restricted to loopback until HTTPS is implemented."""
     def __init__(self, hub: DiscoveryEventHub, *, host: str = "127.0.0.1",
                  port: int = 8765, token: Optional[str] = None):
         import ipaddress
@@ -103,15 +108,25 @@ class DiscoveryEventServer:
                 return
             def do_GET(self) -> None:
                 from urllib.parse import parse_qs, urlsplit
+                import ipaddress
                 parsed = urlsplit(self.path)
                 if parsed.path != "/events":
                     self.send_error(404)
                     return
                 supplied = parse_qs(parsed.query).get("token", [""])[0]
                 origin = self.headers.get("Origin", "")
-                allowed_origin = origin == "null" or origin in {
-                    "http://127.0.0.1", "http://localhost", "http://[::1]"
-                }
+                allowed_origin = origin == "null"
+                if origin and not allowed_origin:
+                    origin_parts = urlsplit(origin)
+                    origin_host = origin_parts.hostname
+                    if origin_parts.scheme == "http" and origin_host:
+                        if origin_host == "localhost":
+                            allowed_origin = True
+                        else:
+                            try:
+                                allowed_origin = ipaddress.ip_address(origin_host).is_loopback
+                            except ValueError:
+                                allowed_origin = False
                 if origin and not allowed_origin:
                     self.send_error(403)
                     return
@@ -147,14 +162,17 @@ class DiscoveryEventServer:
                 finally:
                     hub.unsubscribe(channel)
 
-        self._server = ThreadingHTTPServer((self.host, self.port), Handler)
+        server_type = _IPv6ThreadingHTTPServer if ":" in self.host else ThreadingHTTPServer
+        self._server = server_type((self.host, self.port), Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name="spectrascan-discovery-sse", daemon=True)
         self._thread.start()
         bound_port = self._server.server_address[1]
-        suffix = f"?token={self.token}" if self.token else ""
-        return f"http://{self.host}:{bound_port}/events{suffix}"
+        from urllib.parse import urlencode
+        display_host = f"[{self.host}]" if ":" in self.host else self.host
+        suffix = "?" + urlencode({"token": self.token})
+        return f"http://{display_host}:{bound_port}/events{suffix}"
 
     def close(self) -> None:
         if self._server is not None:
