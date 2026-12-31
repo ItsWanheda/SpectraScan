@@ -3,7 +3,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},modelEvidence:{explicit:0,heuristic:0,unidentified:0},modelParts:0,textureResolution:0,renderScale:1,resolution:{width:0,height:0},relationshipCategories:{},directedEdges:0,relationshipDrawCalls:0,trafficFlows:0,trafficRenderedFlows:0,packetInstances:0,trafficProtocols:{},reason:""};
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
- let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,packetGeometry=null,packetMaterial=null,glowGeometry=null,glowMaterial=null,trailGeometry=null,trailMaterial=null,ringGeometry=null,ringMaterial=null,packetMesh=null,glowMesh=null,trailMesh=null,ringMesh=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="",lastFlowNodes=null,lastFlowNodeCount=0,lastFlowRef=null,lastFlowSignature="",flowAliasMap=new Map(),flowDescriptors=[];
+ let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,packetGeometry=null,packetMaterial=null,glowGeometry=null,glowMaterial=null,trailGeometry=null,trailMaterial=null,ringGeometry=null,ringMaterial=null,packetMesh=null,glowMesh=null,trailMesh=null,ringMesh=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="",lastFlowNodes=null,lastFlowNodeCount=0,lastFlowRef=null,lastFlowRowsLength=0,lastFlowHead=null,lastFlowSignature="",flowAliasMap=new Map(),flowDescriptors=[];
  const surfaceMaterials=new Map(),tintColors=new Map();
  const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),packetAxis=new THREE.Vector3(1,0,0),flowDirection=new THREE.Vector3(),arrowQuaternion=new THREE.Quaternion(),packetQuaternion=new THREE.Quaternion(),arrowGeometry=new THREE.ConeGeometry(.075,.22,10),MAX_TRAFFIC_FLOWS=64,PACKETS_PER_FLOW=2,MAX_PACKET_INSTANCES=MAX_TRAFFIC_FLOWS*PACKETS_PER_FLOW,TRAIL_SEGMENTS=3;
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
@@ -53,25 +53,46 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  function tintColor(value){const key=Number(value)||0xffffff;if(!tintColors.has(key))tintColors.set(key,new THREE.Color(key));return tintColors.get(key);}
  function protocolColor(protocol){const value=String(protocol||"unknown").toLowerCase();if(value==="udp")return 0xb99aff;if(value==="icmp"||value==="icmpv6"||value==="1"||value==="58")return 0xf2bd66;if(value==="dns")return 0x8ed6b2;if(value==="tls"||value==="https")return 0x83b8ff;return 0x62d8ef;}
  function alias(value){return String(value||"").trim().toLowerCase();}
+
+ function makeFlowDescriptor(flow,index){
+  const sourceId=flowAliasMap.get(alias(flow.source||flow.src)),targetId=flowAliasMap.get(alias(flow.destination||flow.dst));
+  if(!sourceId||!targetId||sourceId===targetId)return null;
+  const protocol=String(flow.protocol||flow.proto||"unknown").toLowerCase(),packets=Math.max(0,Number(flow.packets||flow.packet_count||0)||0),bytes=Math.max(0,Number(flow.bytes||flow.byte_count||0)||0),sourcePort=flow.source_port||flow.src_port||flow.sport||"",destinationPort=flow.destination_port||flow.dst_port||flow.dport||"",stamp=Number(flow.last_seen||flow.started_at||flow.timestamp||0)||0;
+  return {key:[sourceId,targetId,protocol,sourcePort,destinationPort].join("|"),sourceId,targetId,protocol,packets,bytes,score:packets*1024+bytes,color:protocolColor(protocol),seed:(index*.173)%1,stamp};
+ }
  function refreshFlowDescriptors(nodes,flows){
-  if(nodes!==lastFlowNodes||nodes.length!==lastFlowNodeCount){
+  const nodesChanged=nodes!==lastFlowNodes||nodes.length!==lastFlowNodeCount;
+  if(nodesChanged){
    flowAliasMap=new Map();
    for(const node of nodes){const attrs=node&&node.attributes||{},values=[node.id,node.identity,node.label,attrs.address,attrs.ip,...(Array.isArray(attrs.addresses)?attrs.addresses:[])];for(const value of values){const key=alias(value);if(key&&!flowAliasMap.has(key))flowAliasMap.set(key,node.id);}}
    lastFlowNodes=nodes;lastFlowNodeCount=nodes.length;lastFlowRef=null;
   }
-  const rows=Array.isArray(flows)?flows:[],first=rows[0]||{},last=rows[rows.length-1]||{};
-  const signature=[rows.length,first.source||first.src||"",last.source||last.src||"",last.destination||last.dst||"",last.protocol||last.proto||"",last.last_seen||last.timestamp||"",last.packets||last.packet_count||0,last.bytes||last.byte_count||0].join("|");
-  if(rows===lastFlowRef&&signature===lastFlowSignature)return;
-  flowDescriptors=[];
-  for(let i=0;i<rows.length;i++){
-   const flow=rows[i]||{},sourceId=flowAliasMap.get(alias(flow.source||flow.src)),targetId=flowAliasMap.get(alias(flow.destination||flow.dst));
-   if(!sourceId||!targetId||sourceId===targetId)continue;
-   const protocol=String(flow.protocol||flow.proto||"unknown").toLowerCase(),packets=Math.max(0,Number(flow.packets||flow.packet_count||0)||0),bytes=Math.max(0,Number(flow.bytes||flow.byte_count||0)||0);
-   flowDescriptors.push({sourceId,targetId,protocol,packets,bytes,color:protocolColor(protocol),seed:(i*.173)%1});
+  const rows=Array.isArray(flows)?flows:[],first=rows[0]||null,last=rows[rows.length-1]||null;
+  const tailSignature=last?[last.source||last.src||"",last.destination||last.dst||"",last.protocol||last.proto||"",last.last_seen||last.timestamp||"",last.packets||last.packet_count||0,last.bytes||last.byte_count||0].join("|"):"";
+  const rebuild=rows!==lastFlowRef||rows.length<lastFlowRowsLength;
+  let changed=false;
+  if(rebuild){
+   const byKey=new Map();
+   for(let i=0;i<rows.length;i++){
+    const descriptor=makeFlowDescriptor(rows[i]||{},i);if(!descriptor)continue;
+    const previous=byKey.get(descriptor.key);
+    if(!previous||descriptor.score>previous.score||descriptor.stamp>previous.stamp)byKey.set(descriptor.key,descriptor);
+   }
+   flowDescriptors=Array.from(byKey.values()).sort((a,b)=>b.score-a.score).slice(0,MAX_TRAFFIC_FLOWS);changed=true;
+  }else{
+   let start=lastFlowRowsLength;
+   if(rows.length===lastFlowRowsLength&&(first!==lastFlowHead||tailSignature!==lastFlowSignature))start=first!==lastFlowHead?Math.max(0,rows.length-MAX_TRAFFIC_FLOWS):Math.max(0,rows.length-1);
+   for(let i=start;i<rows.length;i++){
+    const descriptor=makeFlowDescriptor(rows[i]||{},i);if(!descriptor)continue;
+    const existing=flowDescriptors.findIndex(item=>item.key===descriptor.key);
+    if(existing>=0){const previous=flowDescriptors[existing];if(descriptor.score<previous.score&&descriptor.stamp<=previous.stamp)continue;flowDescriptors.splice(existing,1);}
+    else if(flowDescriptors.length>=MAX_TRAFFIC_FLOWS&&descriptor.score<=flowDescriptors[flowDescriptors.length-1].score)continue;
+    flowDescriptors.push(descriptor);changed=true;
+   }
+   if(changed)flowDescriptors.sort((a,b)=>b.score-a.score);
+   if(flowDescriptors.length>MAX_TRAFFIC_FLOWS)flowDescriptors.length=MAX_TRAFFIC_FLOWS;
   }
-  flowDescriptors.sort((a,b)=>(b.packets*1024+b.bytes)-(a.packets*1024+a.bytes));
-  if(flowDescriptors.length>MAX_TRAFFIC_FLOWS)flowDescriptors.length=MAX_TRAFFIC_FLOWS;
-  lastFlowRef=rows;lastFlowSignature=signature;
+  lastFlowRef=rows;lastFlowRowsLength=rows.length;lastFlowHead=first;lastFlowSignature=tailSignature;
  }
  function renderTraffic(nodes,flows,positions,enabled){
   if(!packetMesh||!enabled||!Array.isArray(flows)||!flows.length){packetMesh.count=0;glowMesh.count=0;trailMesh.count=0;ringMesh.count=0;state.trafficFlows=Array.isArray(flows)?flows.length:0;state.trafficRenderedFlows=0;state.packetInstances=0;state.trafficProtocols={};return;}
