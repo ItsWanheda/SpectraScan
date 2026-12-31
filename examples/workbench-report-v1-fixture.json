@@ -66,7 +66,15 @@
     "edges": [
       {"source": "192.0.2.10", "target": "192.0.2.20", "relationship": "communicates_with"}
     ],
-    "dns_relationships": []
+    "dns_relationships": [],
+    "segments": [
+      {
+        "name": "Lab services VLAN 20",
+        "cidr": "192.0.2.0/24",
+        "vlan": 20,
+        "gateway": "192.0.2.1"
+      }
+    ]
   },
   "network_topology": {
     "nodes": [
