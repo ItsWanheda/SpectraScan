@@ -1,6 +1,8 @@
 import socket
 import threading
+import time
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from modules.topology.phase_j import (
     AuthorizationScope, ProbeResult, validate_services, test_segmentation_paths,
@@ -26,6 +28,60 @@ class PhaseJTests(unittest.TestCase):
         expired=AuthorizationScope("tester","LAB",datetime.now(timezone.utc)-timedelta(seconds=1),("127.0.0.1",),())
         with self.assertRaises(PermissionError): expired.check("127.0.0.1")
         with self.assertRaises(PermissionError): scope().check("192.0.2.1")
+
+    def test_service_probes_stop_at_authorization_expiry(self):
+        authorization = AuthorizationScope(
+            "SpectraScan test", "LAB-EXPIRY",
+            datetime.now(timezone.utc) + timedelta(seconds=0.3),
+            ("127.0.0.1",), (),
+        )
+        started = []
+
+        def fake_probe(host, address, port, timeout, tls, cancel, deadline=None):
+            started.append(port)
+            time.sleep(0.05)
+            return ProbeResult(host, address, port, "open", "http", "http", "",
+                               1.0, {}, None,
+                               ({"method": "tcp_connect", "address": address,
+                                 "port": port, "latency_ms": 1.0,
+                                 "observed_at": datetime.now(timezone.utc).isoformat()},))
+
+        with patch("modules.topology.phase_j._probe_one", side_effect=fake_probe):
+            with self.assertRaises(PermissionError):
+                validate_services(
+                    ["127.0.0.1"], [8001, 8002], authorization,
+                    timeout=1.0, concurrency=1, rate=0.1, tls=False,
+                )
+        self.assertEqual(started, [8001])
+
+    def test_segmentation_probe_is_bounded_by_authorization_expiry(self):
+        authorization = AuthorizationScope(
+            "SpectraScan test", "LAB-SEGMENT-EXPIRY",
+            datetime.now(timezone.utc) + timedelta(seconds=0.15),
+            ("127.0.0.1",), (),
+        )
+        observed_timeouts = []
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        def fake_connect(_address, timeout):
+            observed_timeouts.append(timeout)
+            time.sleep(timeout + 0.03)
+            return FakeConnection()
+
+        with patch("modules.topology.phase_j.socket.create_connection", side_effect=fake_connect):
+            with self.assertRaises(PermissionError):
+                test_segmentation_paths(
+                    [{"source": "127.0.0.1", "destination": "127.0.0.1",
+                      "port": 443, "expected": "allowed"}],
+                    authorization, timeout=5.0,
+                )
+        self.assertEqual(len(observed_timeouts), 1)
+        self.assertLessEqual(observed_timeouts[0], 0.15)
 
     def test_active_tcp_reachability_loopback(self):
         server,port,thread=self.listener()
