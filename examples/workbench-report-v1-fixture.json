@@ -1,0 +1,104 @@
+{
+  "report_schema": {"name": "spectrascan-report", "version": "1.0.0"},
+  "scan_id": "workbench-v3-fixture-001",
+  "generated_at": "2026-12-31T12:00:00Z",
+  "status": "completed",
+  "executive_summary": {
+    "hosts_discovered": 3,
+    "services_observed": 5,
+    "findings_total": 1
+  },
+  "findings": [
+    {
+      "id": "fixture-finding-ssh",
+      "title": "SSH service exposed on lab server",
+      "severity": "HIGH",
+      "classification": "Likely",
+      "confidence": "medium",
+      "description": "A TCP SSH service was observed on the lab server.",
+      "evidence": [{"source": "fixture", "method": "authorized service discovery"}],
+      "remediation": "Restrict SSH access to approved administration networks.",
+      "entities": ["192.0.2.20"]
+    }
+  ],
+  "network_inventory": {
+    "hosts": [
+      {
+        "ip": "192.0.2.10",
+        "address_family": "IPv4",
+        "services": [
+          {"port": 443, "protocol": "tcp", "state": "open", "service": "https", "banner": "HTTPS lab gateway"},
+          {"port": 53, "protocol": "udp", "state": "open", "service": "domain", "banner": ""}
+        ],
+        "os_fingerprint": null,
+        "os_confidence": null,
+        "os_method": null,
+        "os_is_heuristic": false
+      },
+      {
+        "ip": "192.0.2.20",
+        "address_family": "IPv4",
+        "services": [
+          {"port": 22, "protocol": "tcp", "state": "open", "service": "ssh", "banner": "OpenSSH lab"}
+        ],
+        "os_fingerprint": {"name": "Linux", "method": "service heuristic"},
+        "os_confidence": 0.82,
+        "os_method": "service heuristic",
+        "os_is_heuristic": true
+      },
+      {
+        "ip": "192.0.2.30",
+        "address_family": "IPv4",
+        "services": [
+          {"port": 5432, "protocol": "tcp", "state": "open", "service": "postgresql", "banner": ""}
+        ],
+        "os_fingerprint": null,
+        "os_confidence": null,
+        "os_method": null,
+        "os_is_heuristic": false
+      }
+    ],
+    "nodes": [
+      {"id": "192.0.2.10", "type": "host", "label": "192.0.2.10"},
+      {"id": "192.0.2.20", "type": "host", "label": "192.0.2.20"},
+      {"id": "192.0.2.30", "type": "host", "label": "192.0.2.30"}
+    ],
+    "edges": [
+      {"source": "192.0.2.10", "target": "192.0.2.20", "relationship": "communicates_with"}
+    ],
+    "dns_relationships": []
+  },
+  "network_topology": {
+    "nodes": [
+      {"id": "192.0.2.10", "type": "host", "label": "192.0.2.10"},
+      {"id": "192.0.2.20", "type": "host", "label": "192.0.2.20"},
+      {"id": "192.0.2.30", "type": "host", "label": "192.0.2.30"}
+    ],
+    "edges": [
+      {"source": "192.0.2.10", "target": "192.0.2.20", "relationship": "communicates_with"}
+    ],
+    "dns_relationships": []
+  },
+  "traffic_flows": [
+    {
+      "source": "192.0.2.10",
+      "destination": "192.0.2.20",
+      "protocol": "tcp",
+      "source_port": 51514,
+      "destination_port": 443,
+      "packets": 42,
+      "bytes": 8192,
+      "started_at": "2026-12-31T11:58:00Z"
+    },
+    {
+      "source": "192.0.2.20",
+      "destination": "192.0.2.30",
+      "protocol": "tcp",
+      "source_port": 43210,
+      "destination_port": 5432,
+      "packets": 18,
+      "bytes": 4096,
+      "started_at": "2026-12-31T11:59:00Z"
+    }
+  ]
+}
