@@ -160,14 +160,16 @@ def _validate(args):
         paths=config.get("segmentation_paths",[])
         if not isinstance(paths,list): raise ValueError("segmentation_paths must be an array")
         seg=tuple(test_segmentation_paths(paths,auth,timeout=args.timeout,cancel_event=cancel,scan_deadline=scan_deadline)) if paths else ()
-        if cancel.is_set() and stop_reason["value"] is None:
+        scan_stopped=cancel.is_set() or time.monotonic()>=scan_deadline
+        if scan_stopped and stop_reason["value"] is None:
             stop_reason["value"]="scan_timeout" if time.monotonic()>=scan_deadline else "user_cancelled"
-        report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),firewall_rules=config.get("firewall_rules",()),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}),status="partial" if cancel.is_set() else "completed",stop_reason=stop_reason["value"])
+        timer.cancel()
+        report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),firewall_rules=config.get("firewall_rules",()),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}),status="partial" if scan_stopped else "completed",stop_reason=stop_reason["value"])
         fmt=args.format or ("json" if Path(args.output).suffix.lower()==".json" else "html")
         path=export_validation_report(report,args.output,format=fmt,overwrite=args.overwrite)
         print(f"Validation complete: {path}")
         print(f"TCP probes: {len(services)} | open: {sum(x.state=='open' for x in services)} | segmentation violations: {sum(x.violation for x in seg)} | vulnerability leads: {len(report.vulnerabilities)}")
-        if cancel.is_set(): print(f"Validation stopped ({stop_reason['value']}); partial evidence was exported.")
+        if scan_stopped: print(f"Validation stopped ({stop_reason['value']}); partial evidence was exported.")
         return 0
     finally:
         timer.cancel()
