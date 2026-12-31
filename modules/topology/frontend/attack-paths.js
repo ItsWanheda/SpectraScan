@@ -149,6 +149,7 @@ function renderAttackPaths(){
  form.append(settings,run);
  controls.append(form,make("p","dashboard-subtitle",options.length+" of "+eligible.length+" entities available in endpoint selectors"+(eligible.length>options.length?" · selector capped to keep large snapshots responsive.":"")));
  root.append(controls);
+ root.append(make("p","dashboard-subtitle","A TCP-validated edge records a successful connection from the authorized validation runner based on supplied report evidence. It does not prove end-to-end or public reachability; imported reports are not cryptographically authenticated."));
  const resultHost=make("div","attack-path-results");resultHost.id="attackPathResults";root.append(resultHost);
  attackPathStatus="Choose a source and destination, then find recorded paths.";
  renderAttackPathResults();
