@@ -1088,6 +1088,7 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                 page.locator("#investigationPane button").filter(has_text="Add note").click()
                 self.assertIn("Verify the exposed service", page.locator("#investigationPane").inner_text())
                 page.locator("#inventory .item").first.click()
+                page.locator("#investigationToggle").click()
                 page.locator("#investigationPane button").filter(has_text="Bookmark current selection").click()
                 self.assertIn("Evidence register", page.locator("#investigationPane").inner_text())
                 page.locator("#investigationPivotReason").fill("Follow the explicitly observed service relationship.")
