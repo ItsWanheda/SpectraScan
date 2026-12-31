@@ -1065,3 +1065,66 @@ class K29SecurityRelationshipBrowserTests(unittest.TestCase):
                     page.close()
             finally:
                 browser.close()
+
+
+class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
+    def test_k30_case_notes_evidence_pivots_and_export(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#investigationToggle").click()
+                self.assertEqual(page.evaluate("location.hash"), "#investigation")
+                self.assertTrue(page.locator("#investigationPane").is_visible())
+                page.locator("#investigationPane button").filter(has_text="New investigation").click()
+                page.locator("#investigationNoteInput").fill("Verify the exposed service from the approved vantage.")
+                page.locator("#investigationPane button").filter(has_text="Add note").click()
+                self.assertIn("Verify the exposed service", page.locator("#investigationPane").inner_text())
+                page.locator("#inventory .item").first.click()
+                page.locator("#investigationPane button").filter(has_text="Bookmark current selection").click()
+                self.assertIn("Evidence register", page.locator("#investigationPane").inner_text())
+                page.locator("#investigationPivotReason").fill("Follow the explicitly observed service relationship.")
+                page.locator("#investigationPane button").filter(has_text="Record selected pivot").click()
+                self.assertIn("Follow the explicitly observed service relationship", page.locator("#investigationPane").inner_text())
+                with page.expect_download() as download_info:
+                    page.locator("#investigationPane button").filter(has_text="Export case").click()
+                download = download_info.value
+                self.assertTrue(download.suggested_filename.startswith("spectrascan-investigation-"))
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k30_workspace_route_is_responsive_and_bookmarkable(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768, 1440):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    if width <= 820:
+                        page.locator("#dashboardToggle").click()
+                        page.locator("#dashboardPane .dashboard-actions button").filter(
+                            has_text="Investigation workspace").click()
+                    else:
+                        page.locator("#investigationToggle").click()
+                    self.assertEqual(page.evaluate("location.hash"), "#investigation")
+                    self.assertTrue(page.locator("#investigationPane").is_visible())
+                    dimensions = page.locator("#investigationPane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertGreater(dimensions["width"], 0)
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
