@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🟩 SpectraScan
+# 🕵🏻‍♂️ SpectraScan
 
 ### RECONNAISSANCE // NETWORK INTELLIGENCE // SECURITY INVESTIGATION
 
