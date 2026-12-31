@@ -484,6 +484,8 @@ def test_segmentation_paths(
              "duration_ms": round((time.monotonic() - started) * 1000, 2),
              "interpretation": "A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."},
         ))
+    if time.monotonic() >= deadline:
+        raise PermissionError("authorization expired during segmentation validation")
     return tuple(out)
 
 # This is a production API, not a pytest test function. Several test modules
