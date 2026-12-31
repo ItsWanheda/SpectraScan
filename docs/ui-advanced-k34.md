@@ -20,7 +20,7 @@
 - Ctrl/Command+K opens the existing command palette.
 - / focuses inventory search when focus is not inside an editable control.
 - R resets camera; F toggles fullscreen.
-- Alt+1 through Alt+7 navigate the main workspaces and settings.
+- Alt+1 through Alt+8 navigate the main workspaces and settings.
 - ? opens the keyboard reference and focuses its heading region.
 - Focus indicators, semantic controls and native keyboard operation are retained.
 

@@ -469,7 +469,7 @@ K35 adds large-inventory rendering controls and route-scoped runtime observabili
 
 - Replaces full inventory DOM rendering with a filter-revision cache, grouped data reuse, and accessible 180-record pagination.
 - For more than 4,000 visible entities, sorting uses a data-only Blob Web Worker when browser policy allows. Worker construction, posting or runtime errors use deterministic synchronous sorting; worker resources are disposed on workbench teardown.
-- Adds a #performance dashboard with a bounded 180-sample rolling p50/p95 animation-frame callback interval, loaded entity/relationship counts, renderer state, worker mode and optional browser memory/device hints.
+- Adds an Alt+8 shortcut and #performance command-palette destination, plus a #performance dashboard with a bounded 180-sample rolling p50/p95 animation-frame callback interval, loaded entity/relationship counts, renderer state, worker mode and optional browser memory/device hints.
 - Monitoring runs only while the performance route is open. Measurements are explicitly labelled as browser callback cadence, not GPU frame time or total process memory. Thresholds are observational, not certification benchmarks.
 
 **K35 implementation status:** source, docs and Python/Chromium contract coverage are committed. Browser execution, representative large-network profiling and full Linux/Windows regression gates remain to be run.

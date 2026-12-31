@@ -2,7 +2,7 @@
 const PERFORMANCE_INVENTORY_PAGE=180,PERFORMANCE_WORKER_THRESHOLD=4000,PERFORMANCE_SAMPLE_LIMIT=180;
 let performanceInventoryCache=null,performanceInventoryPending=null,performanceInventoryPage=PERFORMANCE_INVENTORY_PAGE,performanceInventoryToken=0,performanceSortWorker=null,performanceSortWorkerUrl=null,performanceSortMode="synchronous fallback";
 let performanceMonitorActive=false,performanceMonitorFrame=0,performanceLastFrame=0,performanceFrameSamples=[],performanceFrameTicks=0;
-function performanceInventoryKey(){return JSON.stringify([advancedFilterRevision,$("search").value,$("kindFilter").value,$("classFilter").value,$("layerFilter").value,$("zoneFilter").value,$("riskFilter").value,$("portFilter").value,$("protocolFilter").value,nodes.length]);}
+function performanceInventoryKey(){return JSON.stringify([advancedFilterRevision,$("search").value,$("kindFilter").value,$("classFilter").value,$("layerFilter").value,$("zoneFilter").value,$("riskFilter").value,$("portFilter").value,$("protocolFilter").value,$("relationshipFilter").value,nodes.length]);}
 function performanceSynchronousSort(items){return items.slice().sort((a,b)=>a.group.localeCompare(b.group)||a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id));}
 function performanceGetSortWorker(){
  if(performanceSortWorker)return performanceSortWorker;

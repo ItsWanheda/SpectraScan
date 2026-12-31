@@ -16,7 +16,7 @@ class UIAdvancedK34Tests(unittest.TestCase):
   self.assertIn("localStorage.setItem",source);self.assertNotIn("fetch(",source);self.assertNotIn("XMLHttpRequest",source)
  def test_keyboard_navigation_and_reference(self):
   source=(FRONTEND/"ui-advanced.js").read_text(encoding="utf-8")
-  for value in ('event.key==="?"','event.altKey','"7":"ui-advanced"','keyboardReference','prefers-reduced-motion'):self.assertIn(value,source)
+  for value in ('event.key==="?"','event.altKey','"7":"ui-advanced","8":"performance"','keyboardReference','prefers-reduced-motion'):self.assertIn(value,source)
  def test_route_registration(self):
   contracts=(FRONTEND/"contracts.js").read_text(encoding="utf-8");panels=(FRONTEND/"panels.js").read_text(encoding="utf-8");inter=(FRONTEND/"interactions.js").read_text(encoding="utf-8")
   self.assertIn('"ui-advanced"',contracts);self.assertIn('["ui-advanced","uiAdvancedPane"]',panels);self.assertIn("initUIAdvanced()",inter)
