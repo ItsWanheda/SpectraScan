@@ -16,6 +16,15 @@ func TestExpandAuthorizedScopeAndExcludeIPv4NetworkBroadcast(t *testing.T) {
 	if len(scopes)!=1||scopes[0]!="192.0.2.0/29"{t.Fatalf("scopes=%v",scopes)}
 	if len(targets)!=6||targets[0]!="192.0.2.1"||targets[5]!="192.0.2.6"{t.Fatalf("targets=%v",targets)}
 }
+func TestIPv6PointToPointPrefixIncludesBothAddresses(t *testing.T) {
+	_, targets, err := ExpandAuthorizedScope(validApproval(), []string{"2001:db8:1::/127"}, 2,
+		time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil { t.Fatal(err) }
+	if len(targets) != 2 || targets[0] != "2001:db8:1::" || targets[1] != "2001:db8:1::1" {
+		t.Fatalf("IPv6 /127 targets=%v, want both point-to-point addresses", targets)
+	}
+}
+
 func TestRejectScopeOutsideApproval(t *testing.T) {
 	_,_,err:=ExpandAuthorizedScope(validApproval(),[]string{"192.0.3.0/24"},4096,time.Date(2030,1,1,0,0,0,0,time.UTC))
 	if err==nil{t.Fatal("out-of-scope target was accepted")}
