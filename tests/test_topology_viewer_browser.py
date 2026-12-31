@@ -832,6 +832,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator(".attack-path-card").count(), 2)
                 first = page.locator(".attack-path-card").nth(0).inner_text()
                 second = page.locator(".attack-path-card").nth(1).inner_text()
+                self.assertIn("A TCP-validated edge records a successful connection", page.locator("#attackPathsPane").inner_text())
+                self.assertIn("not prove end-to-end or public reachability", page.locator("#attackPathsPane").inner_text())
                 self.assertIn("Mixed validated and observed", first)
                 self.assertIn("Validated 1", first)
                 self.assertIn("Observed 1", first)
