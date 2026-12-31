@@ -49,7 +49,7 @@ jobs:
           changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
           heading = "## [3.0.0]"
           start = changelog.index(heading)
-          section = changelog[start:changelog.find("\\n## [", start + len(heading)) if "\\n## [" in changelog[start + len(heading):] else None]
+          section = changelog[start:changelog.find("\n## [", start + len(heading)) if "\n## [" in changelog[start + len(heading):] else None]
           if any(marker in section[:300].lower() for marker in ("unreleased", "development", "pre-release", "release candidate")):
               raise SystemExit("The 3.0.0 changelog entry is not marked as a stable release.")
           PY
@@ -190,7 +190,7 @@ jobs:
         with:
           script: |
             const fs = require("node:fs");
-            const tag = context.ref.replace(/^refs\\/tags\\//, "");
+            const tag = context.ref.slice("refs/tags/".length);
             const version = tag.replace(/^v/, "");
             if (version !== "3.0.0") {
               core.setFailed("This release workflow publishes only v3.0.0.");
@@ -203,7 +203,7 @@ jobs:
               core.setFailed("CHANGELOG.md does not contain " + heading);
               return;
             }
-            const next = changelog.indexOf("\\n## [", start + heading.length);
+            const next = changelog.indexOf("\n## [", start + heading.length);
             const section = changelog.slice(start, next < 0 ? undefined : next).trim();
             if (/(?:Unreleased|development|pre-release|release candidate)/i.test(section.slice(0, 300))) {
               core.setFailed("The 3.0.0 changelog entry is not stable release content.");
