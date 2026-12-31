@@ -512,6 +512,29 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:820px){.top-actions #investigationToggle{display:none}}
 @media(max-width:560px){.investigation-pane{padding:12px 9px}.investigation-head{display:block}.investigation-actions{margin-top:10px}.investigation-controls,.investigation-grid{grid-template-columns:minmax(0,1fr)}.investigation-card:first-child{grid-column:auto}.investigation-card{padding:10px}}
 
+
+/* K31 — evidence-grounded local investigation assistant. */
+.stage.investigation-assistant-active{overflow:hidden}
+.stage.investigation-assistant-active #scene,.stage.investigation-assistant-active #sceneWebGL,.stage.investigation-assistant-active .stage-top,.stage.investigation-assistant-active #minimap,.stage.investigation-assistant-active .legend,.stage.investigation-assistant-active #hud{display:none}
+.investigation-assistant-pane{position:absolute;inset:0;z-index:4;overflow:auto;padding:clamp(14px,2.2vw,30px);background:var(--ss-color-canvas)}
+.investigation-assistant-head,.investigation-assistant-form,.investigation-assistant-scope,.investigation-assistant-history,.investigation-assistant-limitations{max-width:1120px;margin-left:auto;margin-right:auto}
+.investigation-assistant-head h1{margin:3px 0;font-size:clamp(20px,2vw,28px)}
+.investigation-assistant-form{display:flex;align-items:stretch;gap:9px;margin-top:14px}
+.investigation-assistant-form textarea{box-sizing:border-box;flex:1;min-width:0;min-height:76px;padding:12px;background:var(--ss-color-surface);color:var(--ss-color-text);border:1px solid var(--ss-color-border);border-radius:8px;font:inherit;font-size:12px;resize:vertical}
+.investigation-assistant-form button{align-self:flex-end;min-height:38px}
+.investigation-assistant-scope,.investigation-assistant-limitations{color:var(--ss-color-text-muted);font-size:9px;line-height:1.65}
+.investigation-assistant-result{margin:12px 0;padding:14px;border:1px solid var(--ss-color-border);border-radius:var(--ss-radius-card);background:var(--ss-color-surface)}
+.investigation-assistant-result h2{margin:0 0 9px;font-size:13px}
+.investigation-assistant-answer{font-size:11px;line-height:1.7}
+.investigation-assistant-uncertainty{padding:8px 10px;border-left:2px solid var(--ss-color-risk-medium,var(--ss-color-border));background:var(--ss-color-surface-inset);font-size:9px;line-height:1.6}
+.investigation-assistant-sources h3{margin:12px 0 7px;font-size:10px}
+.investigation-assistant-source{display:grid;gap:4px;margin:7px 0;padding:9px;border:1px solid var(--ss-color-border);border-radius:7px;background:var(--ss-color-surface-raised);overflow-wrap:anywhere}
+.investigation-assistant-source strong{font-size:10px}
+.investigation-assistant-source small{color:var(--ss-color-text-muted);font-size:8px;line-height:1.5}
+.investigation-assistant-open{justify-self:start;margin-top:3px;min-height:27px;padding:4px 8px;font-size:9px}
+@media(max-width:820px){.top-actions #investigationAssistantToggle{display:none}}
+@media(max-width:560px){.investigation-assistant-pane{padding:12px 9px}.investigation-assistant-form{display:grid;grid-template-columns:1fr}.investigation-assistant-form button{justify-self:start}}
+
 </style>
 </head>
 <body>
@@ -520,7 +543,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
   <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button><button id="securityGraphToggle" type="button" data-tab="security-graph">Security Graph</button><button id="investigationToggle" type="button" data-tab="investigation">Investigation</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button><button id="securityGraphToggle" type="button" data-tab="security-graph">Security Graph</button><button id="investigationToggle" type="button" data-tab="investigation">Investigation</button><button id="investigationAssistantToggle" type="button" data-tab="investigation-assistant">Assistant</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
 </header>
 <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
 <div class="layout">
@@ -564,6 +587,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
   <section id="digitalTwinPane" class="digital-twin-pane" aria-label="Time-aware network digital twin" hidden></section>
   <section id="securityGraphPane" class="security-graph-pane" aria-label="Evidence-qualified security relationship graph" hidden></section>
   <section id="investigationPane" class="investigation-pane" aria-label="Investigation case workspace" hidden></section>
+  <section id="investigationAssistantPane" class="investigation-assistant-pane" aria-label="Evidence-grounded investigation assistant" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to orbit, Shift-drag or middle-drag to pan, scroll or use +/- to zoom, double-click to focus, right-click for context selection, and use arrow keys to navigate." tabindex="0"></canvas>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
