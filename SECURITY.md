@@ -8,14 +8,13 @@ SpectraScan follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 | Version line | Support status | Guidance |
 |---|---|---|
-| **2.6.x** | 🧪 Current development / pre-release line | The 2.6.0 snapshot is under validation. Stable security support begins when the version is published as an official GitHub Release. Do not treat this snapshot as a stable release yet. |
-| **2.5.x** | ⚠️ Legacy / best effort | No guaranteed security backports or maintenance window. Upgrade to the stable 2.6.x release when it is published. |
-| **2.4.x** | ⚠️ Legacy / best effort | No guaranteed security backports. Upgrade to the latest stable release. |
-| **2.3.x and earlier** | ❌ Unsupported | No security fixes or maintenance are promised. Upgrade to the latest stable release. |
+| **3.0.x** | ✅ Current stable — latest supported | Primary release line. Receives new features, bug fixes, and security updates. Use this line for new deployments. |
+| **2.6.x** | 🛠️ Legacy supported | Receives critical bug fixes and security updates. New V3 features are not backported to this line. |
+| **2.5.x and earlier** | ❌ Unsupported | No security fixes or maintenance are promised. Upgrade to 3.0.x. |
 
-The repository has historical published releases (including 2.0.0, 1.5.0, and 1.0.0). Older release lines are unsupported. The 2.5.x and 2.4.x source/version lines should not be mistaken for published GitHub Releases unless a corresponding release entry and tag exist.
+SpectraScan 3.0.x is the current stable release line and the latest supported version. The 2.6.x line remains supported as a legacy maintenance line, limited to critical bug fixes and security updates. It does not receive new V3 features.
 
-Only versions listed on the [GitHub Releases page](https://github.com/ItsWanheda/SpectraScan/releases) are official release artifacts. When a new stable release is published, this table and the release notes will be updated to identify the supported current and previous lines.
+Only versions listed on the [GitHub Releases page](https://github.com/ItsWanheda/SpectraScan/releases) are official release artifacts. This support policy describes the project's release-line commitments; use the release page to identify the published artifacts.
 
 ## Supported Python versions
 
