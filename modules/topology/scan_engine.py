@@ -351,7 +351,11 @@ class AgentAuthenticator:
         self._clock = clock
         self.max_skew = _finite(max_skew, "max_skew", 1.0, 600.0)
         self._agents: dict[str, AgentRegistration] = {}
-        self._nonces: dict[str, set[str]] = {}
+        # Retain each accepted nonce until its signed timestamp leaves the
+        # complete acceptance window. Never evict live replay entries.
+        self._nonces: dict[str, dict[str, int]] = {}
+        self._nonce_lock = threading.Lock()
+        self._max_nonces_per_agent = 10000
 
     def register(self, registration: AgentRegistration) -> None:
         if (not isinstance(registration, AgentRegistration) or not isinstance(registration.agent_id, str)
@@ -371,8 +375,10 @@ class AgentAuthenticator:
         expires_at = _finite(registration.expires_at, "expires_at", 0.0, 1e12)
         if expires_at <= self._clock():
             raise ValueError("agent registration is already expired")
-        self._agents[registration.agent_id] = AgentRegistration(
+        registered = AgentRegistration(
             registration.agent_id, scopes, capabilities, bytes(registration.secret), expires_at)
+        with self._nonce_lock:
+            self._agents[registration.agent_id] = registered
 
     def sign(self, agent_id: str, timestamp: int, nonce: str, payload: Mapping[str, Any]) -> str:
         if not isinstance(agent_id, str):
@@ -397,18 +403,31 @@ class AgentAuthenticator:
             return False
         if not isinstance(payload, Mapping) or not isinstance(signature, str):
             return False
-        seen = self._nonces.setdefault(agent_id, set())
-        if nonce in seen:
-            return False
         try:
-            expected = self.sign(agent_id, timestamp, nonce, payload)
-        except (TypeError, ValueError):
+            body = json.dumps(
+                {"agent_id": agent_id, "timestamp": timestamp, "nonce": nonce,
+                 "payload": payload},
+                sort_keys=True, separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, RecursionError):
             return False
+        expected = hmac.new(agent.secret, body, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, signature):
             return False
-        seen.add(nonce)
-        if len(seen) > 10000:
-            self._nonces[agent_id] = set(tuple(seen)[-5000:])
+
+        # The check-and-record must be atomic: concurrent deliveries of the
+        # same correctly signed message must not both pass verification.
+        with self._nonce_lock:
+            if self._agents.get(agent_id) is not agent:
+                return False
+            seen = self._nonces.setdefault(agent_id, {})
+            expired = [value for value, signed_at in seen.items()
+                       if abs(now - signed_at) > self.max_skew]
+            for value in expired:
+                del seen[value]
+            if nonce in seen or len(seen) >= self._max_nonces_per_agent:
+                return False
+            seen[nonce] = timestamp
         return True
 
     def supports(self, agent_id: str, capability: str) -> bool:
