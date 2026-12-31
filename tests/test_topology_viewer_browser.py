@@ -436,7 +436,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
 
-                self.assertIn("2 of 2 entities", page.locator("#inventoryCount").inner_text())
+                self.assertIn("2 of 2 visible entities", page.locator("#inventoryCount").inner_text())
                 self.assertFalse(page.locator("#advancedFiltersPanel").evaluate("(el) => el.open"))
                 page.locator("#advancedFiltersPanel > summary").click()
                 page.locator("#advancedFilterField").select_option("asset.hostname")
@@ -646,9 +646,13 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("double-click to focus", scene.get_attribute("aria-label"))
                 before = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
                 scene.focus()
-                scene.press("ArrowRight")
+                self.assertTrue(page.evaluate("document.activeElement === document.querySelector('#scene')"))
+                page.keyboard.press("ArrowRight")
                 after_key = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
-                self.assertNotEqual(before["rotationY"], after_key["rotationY"])
+                self.assertNotEqual(
+                    before["rotationY"], after_key["rotationY"],
+                    "ArrowRight must rotate the focused scene",
+                )
                 page.locator('#inventory button[aria-label="mobile-lab-host Host observed"]').click()
                 page.wait_for_timeout(380)
                 focused = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
@@ -885,6 +889,11 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
                     self.assertGreater(dimensions["width"], 0)
                     self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                     "k27-current")
+                    page.locator("#snapshotPrevious").click()
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
+                                     "k27-baseline")
                     page.locator("#snapshotNext").click()
                     self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                      "k27-current")
@@ -934,7 +943,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator("#digitalTwinSnapshotSelect").input_value(), "0")
                 self.assertEqual(page.locator("#digitalTwinTimeSlider").input_value(), "0")
                 self.assertTrue(page.locator("#digitalTwinPane").is_visible())
-                self.assertIn("Not yet observed", page.locator("#digitalTwinPane").inner_text())
+                page.locator("#digitalTwinSearch").fill("")
+                page.locator(".digital-twin-record").filter(has_text="new-device").click()
+                self.assertIn("Not yet observed", page.locator("#digitalTwinSelection").inner_text())
                 page.locator(".digital-twin-record").filter(has_text="stable-peer").click()
                 self.assertIn("Timestamp not supplied", page.locator("#digitalTwinSelection").inner_text())
                 self.assertFalse(errors, errors)
@@ -1166,6 +1177,10 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                     "mimeType": "application/json",
                     "buffer": json.dumps(package).encode("utf-8")
                 })
+                page.wait_for_function(
+                    "() => document.querySelector('#investigationSessionSelect')?.textContent.includes('Imported incident review (imported)')",
+                    timeout=5000,
+                )
                 self.assertIn("Imported incident review (imported)", page.locator("#investigationPane").inner_text())
                 self.assertIn("Imported analyst note", page.locator("#investigationPane").inner_text())
                 page.locator("#investigationCaseTitle").fill("Reviewed incident")
@@ -1198,7 +1213,7 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 page.locator("#investigationAssistantQuestion").fill("mobile-lab-host")
                 page.locator("#investigationAssistantPane button").filter(has_text="Analyze loaded evidence").click()
                 answer = page.locator(".investigation-assistant-result").first
-                self.assertIn("matching source record", answer.inner_text())
+                self.assertIn("source record(s) matching", answer.inner_text())
                 self.assertIn("Source references", answer.inner_text())
                 self.assertIn("browser-fixture", answer.inner_text())
                 self.assertIn("Uncertainty:", answer.inner_text())
