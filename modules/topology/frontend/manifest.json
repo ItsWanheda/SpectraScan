@@ -199,6 +199,16 @@
       ]
     },
     {
+      "id": "investigation-assistant",
+      "path": "investigation-assistant.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "investigation-workspace"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -227,7 +237,8 @@
         "history-timeline",
         "digital-twin",
         "security-graph",
-        "investigation-workspace"
+        "investigation-workspace",
+        "investigation-assistant"
       ]
     }
   ]
