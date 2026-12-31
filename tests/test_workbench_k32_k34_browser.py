@@ -75,6 +75,7 @@ class WorkbenchK32K34BrowserTests(unittest.TestCase):
                         self.assertIn("K34 Browser Saved View", page.locator("#uiAdvancedPane").inner_text())
                         page.locator(".ui-advanced-field select").first.select_option("high")
                         self.assertEqual(page.locator("html").get_attribute("data-ui-contrast"), "high")
+                        page.evaluate("document.activeElement.blur()")
                         page.keyboard.press("Alt+8")
                         self.assertTrue(page.locator("#performancePane").is_visible())
                         self.assertFalse(errors, errors)
