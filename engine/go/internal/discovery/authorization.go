@@ -93,7 +93,7 @@ func ExpandAuthorizedScope(approval AuthorizationFile,requested []string,maxTarg
 		for prefix.Contains(address) {
 			include:=true
 			if prefix.Addr().Is4() && prefix.Bits()<=30 && (address==prefix.Addr() || address==last) { include=false
-			} else if prefix.Addr().Is6() && prefix.Bits()<128 && address==prefix.Addr() { include=false }
+			} else if prefix.Addr().Is6() && prefix.Bits()<127 && address==prefix.Addr() { include=false }
 			if include {
 				targetSet[address]=struct{}{}
 				if len(targetSet)>maxTargets { return nil,nil,fmt.Errorf("requested scope expands beyond the %d-target limit",maxTargets) }
