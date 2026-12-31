@@ -70,6 +70,8 @@ class DiscoveryEventHub:
             raise ValueError("event data must be an object")
         payload = json.loads(json.dumps(dict(data), allow_nan=False, separators=(",", ":")))
         with self._lock:
+            if self._closed:
+                raise RuntimeError("event hub is closed")
             self._history.append((event, payload))
             subscribers = tuple(self._subscribers)
         for channel in subscribers:
