@@ -3,7 +3,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  const state={state:"initializing",backend:"three.js-webgl",version:THREE.REVISION||"unknown",nodes:0,devices:0,edges:0,drawCalls:0,lod:{high:0,medium:0,low:0},models:{},modelEvidence:{explicit:0,heuristic:0,unidentified:0},modelParts:0,textureResolution:0,renderScale:1,resolution:{width:0,height:0},relationshipCategories:{},directedEdges:0,relationshipDrawCalls:0,trafficFlows:0,trafficRenderedFlows:0,packetInstances:0,trafficProtocols:{},reason:""};
  const canvas=document.createElement("canvas");canvas.id="sceneWebGL";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
  canvas.style.position="absolute";canvas.style.inset="0";canvas.style.width="100%";canvas.style.height="100%";canvas.style.pointerEvents="none";overlay.parentElement.insertBefore(canvas,overlay);
- let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,packetGeometry=null,packetMaterial=null,glowGeometry=null,glowMaterial=null,trailGeometry=null,trailMaterial=null,ringGeometry=null,ringMaterial=null,packetMesh=null,glowMesh=null,trailMesh=null,ringMesh=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="",lastFlowNodes=null,lastFlowRef=null,lastFlowSignature="",flowAliasMap=new Map(),flowDescriptors=[];
+ let renderer=null,scene=null,camera=null,root=null,nodeRoot=null,edgeObject=null,edgeGeometry=null,edgeMaterial=null,nodeGeometry=null,packetGeometry=null,packetMaterial=null,glowGeometry=null,glowMaterial=null,trailGeometry=null,trailMaterial=null,ringGeometry=null,ringMaterial=null,packetMesh=null,glowMesh=null,trailMesh=null,ringMesh=null,disposed=false,contextLost=false,width=0,height=0,lastNodeKey="",lastFlowNodes=null,lastFlowNodeCount=0,lastFlowRef=null,lastFlowSignature="",flowAliasMap=new Map(),flowDescriptors=[];
  const surfaceMaterials=new Map(),tintColors=new Map();
  const batches=new Map(),relationshipBatches=new Map(),dummy=new THREE.Object3D(),color=new THREE.Color(),direction=new THREE.Vector3(0,1,0),packetAxis=new THREE.Vector3(1,0,0),flowDirection=new THREE.Vector3(),arrowQuaternion=new THREE.Quaternion(),packetQuaternion=new THREE.Quaternion(),arrowGeometry=new THREE.ConeGeometry(.075,.22,10),MAX_TRAFFIC_FLOWS=64,PACKETS_PER_FLOW=2,MAX_PACKET_INSTANCES=MAX_TRAFFIC_FLOWS*PACKETS_PER_FLOW,TRAIL_SEGMENTS=3;
  const palette={host:0x62d8ef,device:0x6c9cff,gateway:0xf2bd66,network:0x91a9ba,subnet:0x91a9ba,interface:0xb99aff,service:0x8ed6b2,port:0x8ed6b2,domain:0xb99aff,finding:0xff6e79,unknown:0x91a1b5};
@@ -54,10 +54,10 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  function protocolColor(protocol){const value=String(protocol||"unknown").toLowerCase();if(value==="udp")return 0xb99aff;if(value==="icmp"||value==="icmpv6"||value==="1"||value==="58")return 0xf2bd66;if(value==="dns")return 0x8ed6b2;if(value==="tls"||value==="https")return 0x83b8ff;return 0x62d8ef;}
  function alias(value){return String(value||"").trim().toLowerCase();}
  function refreshFlowDescriptors(nodes,flows){
-  if(nodes!==lastFlowNodes){
+  if(nodes!==lastFlowNodes||nodes.length!==lastFlowNodeCount){
    flowAliasMap=new Map();
    for(const node of nodes){const attrs=node&&node.attributes||{},values=[node.id,node.identity,node.label,attrs.address,attrs.ip,...(Array.isArray(attrs.addresses)?attrs.addresses:[])];for(const value of values){const key=alias(value);if(key&&!flowAliasMap.has(key))flowAliasMap.set(key,node.id);}}
-   lastFlowNodes=nodes;lastFlowRef=null;
+   lastFlowNodes=nodes;lastFlowNodeCount=nodes.length;lastFlowRef=null;
   }
   const rows=Array.isArray(flows)?flows:[],first=rows[0]||{},last=rows[rows.length-1]||{};
   const signature=[rows.length,first.source||first.src||"",last.source||last.src||"",last.destination||last.dst||"",last.protocol||last.proto||"",last.last_seen||last.timestamp||"",last.packets||last.packet_count||0,last.bytes||last.byte_count||0].join("|");
