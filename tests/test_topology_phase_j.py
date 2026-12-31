@@ -41,6 +41,10 @@ class PhaseJTests(unittest.TestCase):
         with patch("modules.topology.phase_j.socket.getaddrinfo", return_value=[]):
             with self.assertRaises(ValueError):
                 authorization.check("example.com")
+        with self.assertRaises(ValueError):
+            authorization.check("fe80::1%eth0")
+        with self.assertRaises(ValueError):
+            authorization.check("example.com", resolved=("fe80::1%eth0",))
 
     def test_service_probes_stop_at_authorization_expiry(self):
         authorization = AuthorizationScope(
