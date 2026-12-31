@@ -114,8 +114,8 @@ function createDeviceModelCatalog(THREE,documentRef){
  }
  function resolve(node,inferType){
   const attrs=node&&node.attributes&&typeof node.attributes==="object"?node.attributes:{};
-  const explicit=String(attrs.device_type||attrs.deviceType||attrs.device_class||"").trim().toLowerCase().replace(/[\\s-]+/g,"_");
-  const inferred=String(typeof inferType==="function"?inferType(node):"unknown").toLowerCase().replace(/[\\s-]+/g,"_");
+  const explicit=String(attrs.device_type||attrs.deviceType||attrs.device_class||"").trim().toLowerCase().replace(/[\s-]+/g,"_");
+  const inferred=String(typeof inferType==="function"?inferType(node):"unknown").toLowerCase().replace(/[\s-]+/g,"_");
   const recognized=Object.keys(definitions);
   const type=recognized.includes(explicit)?explicit:recognized.includes(inferred)?inferred:"unknown";
   const evidence=type==="unknown"?"unidentified":recognized.includes(explicit)?"explicit":"heuristic";
