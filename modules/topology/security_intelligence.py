@@ -181,8 +181,10 @@ def _normalize_scope_target(value: Any) -> str:
     candidate = text
     if candidate.startswith("[") and candidate.endswith("]"):
         candidate = candidate[1:-1]
+    if "%" in candidate:
+        raise ValueError("IPv6 zone identifiers are not supported in validation reports")
     try:
-        return str(ipaddress.ip_address(candidate.split("%", 1)[0]))
+        return str(ipaddress.ip_address(candidate))
     except ValueError:
         pass
     try:
@@ -305,7 +307,10 @@ def _reachable_services(
         if row.get("state") != "open":
             continue
         try:
-            address_ip = ipaddress.ip_address(str(row.get("address")).split("%", 1)[0])
+            address_text = str(row.get("address"))
+            if "%" in address_text:
+                continue
+            address_ip = ipaddress.ip_address(address_text)
             target = _normalize_scope_target(row.get("target"))
         except (ValueError, TypeError):
             continue
@@ -333,8 +338,10 @@ def _reachable_services(
             if not isinstance(item, Mapping) or item.get("method") != "tcp_connect":
                 continue
             try:
-                evidence_address = str(ipaddress.ip_address(
-                    str(item.get("address")).split("%", 1)[0]))
+                evidence_address_text = str(item.get("address"))
+                if "%" in evidence_address_text:
+                    continue
+                evidence_address = str(ipaddress.ip_address(evidence_address_text))
                 evidence_port = item.get("port")
                 observed_at = _utc(item.get("observed_at"), "TCP evidence observed_at")
                 latency = item.get("latency_ms")
