@@ -141,6 +141,7 @@ def _validate(args):
         if key in config and (not isinstance(config[key],list) or any(not isinstance(x,dict) for x in config[key])): raise ValueError(f"config.{key} must be an array of objects")
     if "asset_criticality" in config and not isinstance(config["asset_criticality"],dict): raise ValueError("config.asset_criticality must be an object")
     if isinstance(args.scan_timeout,bool) or not 1<=args.scan_timeout<=3600: raise ValueError("--scan-timeout must be between 1 and 3600 seconds")
+    scan_deadline=time.monotonic()+args.scan_timeout
     cancel=threading.Event()
     timer=threading.Timer(args.scan_timeout,cancel.set)
     timer.daemon=True
@@ -149,10 +150,10 @@ def _validate(args):
     signal.signal(signal.SIGINT,stop)
     timer.start()
     try:
-        services=validate_services(targets,ports,auth,timeout=args.timeout,concurrency=args.concurrency,rate=args.rate,tls=not args.no_tls,cancel_event=cancel,expected_services=config.get("expected_services",()))
+        services=validate_services(targets,ports,auth,timeout=args.timeout,concurrency=args.concurrency,rate=args.rate,tls=not args.no_tls,cancel_event=cancel,expected_services=config.get("expected_services",()),scan_deadline=scan_deadline)
         paths=config.get("segmentation_paths",[])
         if not isinstance(paths,list): raise ValueError("segmentation_paths must be an array")
-        seg=tuple(test_segmentation_paths(paths,auth,timeout=args.timeout,cancel_event=cancel)) if paths else ()
+        seg=tuple(test_segmentation_paths(paths,auth,timeout=args.timeout,cancel_event=cancel,scan_deadline=scan_deadline)) if paths else ()
         report=build_validation_report(auth,services,segmentation_paths=tuple((p,r) for p,r in zip(paths,seg)),firewall_rules=config.get("firewall_rules",()),vulnerability_intelligence=config.get("vulnerability_intelligence",()),asset_criticality=config.get("asset_criticality",{}))
         fmt=args.format or ("json" if Path(args.output).suffix.lower()==".json" else "html")
         path=export_validation_report(report,args.output,format=fmt,overwrite=args.overwrite)
