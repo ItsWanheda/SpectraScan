@@ -47,7 +47,7 @@ class RemediationWorkspaceK32Tests(unittest.TestCase):
             "source_classification:",
             "source_evidence_count:",
             "affected_asset_ids:",
-            'execution:"planning_only"',
+            'execution!=="planning_only"',
             "No live control-plane action is available",
         ):
             self.assertIn(item, source)
