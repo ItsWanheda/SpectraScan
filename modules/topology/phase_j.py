@@ -394,30 +394,72 @@ def validate_services(
         raise PermissionError("authorization expired during active validation")
     return tuple(sorted(results, key=lambda x: (x.target, x.port, x.address)))
 
-def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: AuthorizationScope, *, timeout: float=2.0, cancel_event: Optional[threading.Event]=None) -> tuple[SegmentationResult,...]:
-    rows=tuple(paths)
-    if len(rows)>MAX_TESTS: raise ValueError("segmentation test count exceeds limit")
-    if isinstance(timeout,bool) or not isinstance(timeout,(int,float)) or not math.isfinite(float(timeout)) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
-    if any(not isinstance(row,Mapping) for row in rows): raise ValueError("segmentation paths must be objects")
-    cancel=cancel_event or threading.Event(); out=[]
+def test_segmentation_paths(
+    paths: Iterable[Mapping[str, Any]], authorization: AuthorizationScope, *,
+    timeout: float = 2.0, cancel_event: Optional[threading.Event] = None,
+) -> tuple[SegmentationResult, ...]:
+    rows = tuple(paths)
+    if len(rows) > MAX_TESTS:
+        raise ValueError("segmentation test count exceeds limit")
+    if (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or
+            not math.isfinite(float(timeout)) or not 0.05 <= float(timeout) <= MAX_TIMEOUT):
+        raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if any(not isinstance(row, Mapping) for row in rows):
+        raise ValueError("segmentation paths must be objects")
+
+    cancel = cancel_event or threading.Event()
+    remaining = (authorization.expires_at - datetime.now(timezone.utc)).total_seconds()
+    if remaining <= 0:
+        raise PermissionError("authorization record has expired")
+    deadline = time.monotonic() + remaining
+    out = []
     for row in rows:
-        if cancel.is_set(): break
-        source=_host(row.get("source")); destination=_host(row.get("destination")); port=row.get("port")
-        if isinstance(port,bool) or not isinstance(port,int) or not 1<=port<=65535: raise ValueError("segmentation path port must be 1-65535")
-        expected=row.get("expected","blocked")
-        if expected not in {"allowed","blocked"}: raise ValueError("segmentation expected must be allowed or blocked")
-        # Both endpoints must be explicitly in the authorization record.
-        authorization.check(source); addresses=authorization.check(destination)
-        observed="blocked"
-        started=time.monotonic()
+        if cancel.is_set():
+            break
+        source = _host(row.get("source"))
+        destination = _host(row.get("destination"))
+        port = row.get("port")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("segmentation path port must be 1-65535")
+        expected = row.get("expected", "blocked")
+        if expected not in {"allowed", "blocked"}:
+            raise ValueError("segmentation expected must be allowed or blocked")
+        # Both endpoints must be inside the authorization record.
+        authorization.check(source)
+        addresses = authorization.check(destination)
+        observed = "blocked"
+        started = time.monotonic()
         for address in addresses:
-            if cancel.is_set(): raise InterruptedError("validation cancelled")
+            if cancel.is_set():
+                raise InterruptedError("validation cancelled")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise PermissionError("authorization expired during segmentation validation")
             try:
-                with socket.create_connection((address,port),timeout=min(float(timeout),MAX_TIMEOUT)):
-                    observed="allowed"; break
-            except OSError: continue
-        violation=observed!=expected
-        out.append(SegmentationResult(source,destination,port,expected,observed,violation,{"method":"tcp_connect","destination_addresses":list(addresses),"duration_ms":round((time.monotonic()-started)*1000,2),"interpretation":"A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."}))
+                with socket.create_connection((address, port), timeout=min(float(timeout), remaining)):
+                    if cancel.is_set():
+                        raise InterruptedError("validation cancelled")
+                    if time.monotonic() >= deadline:
+                        raise PermissionError("authorization expired during segmentation validation")
+                    observed = "allowed"
+                    break
+            except InterruptedError:
+                raise
+            except (OSError, TimeoutError):
+                if cancel.is_set():
+                    raise InterruptedError("validation cancelled")
+                if time.monotonic() >= deadline:
+                    raise PermissionError("authorization expired during segmentation validation")
+                continue
+        if time.monotonic() >= deadline:
+            raise PermissionError("authorization expired during segmentation validation")
+        violation = observed != expected
+        out.append(SegmentationResult(
+            source, destination, port, expected, observed, violation,
+            {"method": "tcp_connect", "destination_addresses": list(addresses),
+             "duration_ms": round((time.monotonic() - started) * 1000, 2),
+             "interpretation": "A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."},
+        ))
     return tuple(out)
 
 # This is a production API, not a pytest test function. Several test modules
