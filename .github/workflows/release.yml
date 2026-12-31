@@ -58,13 +58,13 @@ jobs:
       - name: Compile and run full Python regression suite
         run: |
           uv run python -m compileall -q SpectraScan.py modules tests scripts
-          uv run python -m unittest discover -s tests -p "test_*.py" -v
+          uv run pytest -q tests --ignore=tests/test_topology_viewer_browser.py
       - name: Install Playwright and Chromium
         run: |
           uv pip install playwright
           uv run playwright install --with-deps chromium
       - name: Run responsive and workbench browser regression
-        run: uv run python -m unittest discover -s tests -p "test_*browser.py" -v
+        run: uv run pytest -q tests/test_topology_viewer_browser.py
       - name: Run Bandit static security analysis
         run: uv run bandit -q -r modules/topology
       - name: Audit locked dependencies
