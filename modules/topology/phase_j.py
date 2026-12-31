@@ -422,7 +422,7 @@ def test_segmentation_paths(
         if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
             raise ValueError("segmentation path port must be 1-65535")
         expected = row.get("expected", "blocked")
-        if expected not in {"allowed", "blocked"}:
+        if not isinstance(expected, str) or expected not in {"allowed", "blocked"}:
             raise ValueError("segmentation expected must be allowed or blocked")
         # Both endpoints must be inside the authorization record.
         authorization.check(source)
@@ -471,7 +471,7 @@ def evaluate_firewall_expectations(paths: Iterable[Mapping[str,Any]], segmentati
     results=tuple(segmentation); out=[]
     for path,result in zip(paths,results):
         policy=path.get("policy","allow" if path.get("expected")=="allowed" else "deny")
-        if policy not in {"allow","deny"}: raise ValueError("firewall policy must be allow or deny")
+        if not isinstance(policy,str) or policy not in {"allow","deny"}: raise ValueError("firewall policy must be allow or deny")
         out.append({"source":result.source,"destination":result.destination,"port":result.port,"configured_policy":policy,"observed_connectivity":result.observed,"finding":"ineffective_restriction" if policy=="deny" and result.observed=="allowed" else "unexpected_block" if policy=="allow" and result.observed=="blocked" else "consistent_or_unconfirmed","confirmed":result.observed=="allowed" if policy=="deny" else False,"matched_rule_ids":[x for x in path.get("rule_ids",[]) if isinstance(x,str)] if isinstance(path.get("rule_ids",[]),list) else [],"evidence":dict(result.evidence)})
     return tuple(out)
 
