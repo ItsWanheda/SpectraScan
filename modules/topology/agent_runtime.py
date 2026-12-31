@@ -110,8 +110,9 @@ class AgentCoordinator:
         self._lock = asyncio.Lock()
 
     def register(self, registration: AgentRegistration) -> None:
-        if not isinstance(registration, AgentRegistration):
-            raise ValueError("agent registration is required")
+        if (not isinstance(registration, AgentRegistration)
+                or not isinstance(registration.agent_id, str)):
+            raise ValueError("agent registration with a string ID is required")
         if registration.agent_id in self._queues:
             raise ValueError("agent is already registered with this coordinator")
         self.authenticator.register(registration)
