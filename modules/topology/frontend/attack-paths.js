@@ -5,10 +5,21 @@ function attackPathNodeEligible(node){return !!node&&["host","device","gateway",
 function attackPathNodeLabel(node){return String(node.label||node.identity||node.id)+" · "+kindName(node.kind)+" · "+String(node.classification||"unclassified");}
 function attackPathEdgeStatus(edge){
  const attrs=edge.attributes&&typeof edge.attributes==="object"?edge.attributes:{};
- const validation=String(attrs.validation_status||attrs.validation?.status||edge.validation_status||"").toLowerCase();
- const validated=attrs.validated===true||edge.validated===true||validation==="validated";
+ const reachability=String(edge.reachability||attrs.reachability||"").toLowerCase();
  const evidence=Array.isArray(edge.evidence)?edge.evidence:[];
- if(validated&&evidence.length)return "validated";
+ const validatedTcpEvidence=evidence.some(item=>{
+  if(!item||typeof item!=="object")return false;
+  const source=String(item.source||"").trim().toLowerCase();
+  const method=String(item.method||"").trim().toLowerCase();
+  const address=item.address||item.details?.address;
+  const port=Number(item.port??item.details?.port);
+  return source==="active validation report"&&method==="successful tcp connection"&&
+   typeof address==="string"&&address.trim().length>0&&Number.isInteger(port)&&port>=1&&port<=65535;
+ });
+ // A generic "validated" flag is not proof. Only the explicit successful-TCP
+ // validation record emitted by the authorized validation pipeline earns this status.
+ if(edge.relationship==="verified_tcp_reachability"&&
+    reachability==="verified_from_validation_runner"&&validatedTcpEvidence)return "validated";
  if(edge.classification==="inferred")return "inferred";
  return "observed";
 }
