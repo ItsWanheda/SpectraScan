@@ -1,5 +1,4 @@
 """K30 investigation workspace contracts and bounded package behavior."""
-import json
 import unittest
 from pathlib import Path
 
@@ -38,11 +37,15 @@ class InvestigationWorkspaceContractTests(unittest.TestCase):
 
     def test_bookmarks_preserve_original_evidence_state_and_snapshot(self):
         source = (FRONTEND / "investigation-workspace.js").read_text(encoding="utf-8")
-        self.assertIn('classification:String(item.classification||"unclassified")', source)
-        self.assertIn('snapshot_id:String(activeTopology.snapshot_id)', source)
-        self.assertIn("evidence_count:Array.isArray(item.evidence)?item.evidence.length:0", source)
-        self.assertIn("evidence:(Array.isArray(item.evidence)?item.evidence:[]).slice(0,30)", source)
-        self.assertIn("does not create topology relationships", (ROOT / "docs" / "investigation-workspace-k30.md").read_text(encoding="utf-8"))
+        for expected in (
+            'classification:String(item.classification||"unclassified")',
+            'snapshot_id:String(activeTopology.snapshot_id)',
+            "evidence_count:Array.isArray(item.evidence)?item.evidence.length:0",
+            "evidence:(Array.isArray(item.evidence)?item.evidence:[]).slice(0,30)",
+        ):
+            self.assertIn(expected, source)
+        documentation = (ROOT / "docs" / "investigation-workspace-k30.md").read_text(encoding="utf-8")
+        self.assertIn("do not create topology relationships", documentation)
 
     def test_viewer_shell_and_navigation_are_present(self):
         viewer = (ROOT / "modules" / "topology" / "viewer.py").read_text(encoding="utf-8")
