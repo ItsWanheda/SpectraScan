@@ -207,8 +207,10 @@ class ValidationReport:
     firewall: tuple[Mapping[str, Any], ...]
     vulnerabilities: tuple[Mapping[str, Any], ...]
     audit: tuple[Mapping[str, Any], ...]
+    status: str = "completed"
+    stop_reason: Optional[str] = None
     def to_dict(self):
-        return {"schema":self.schema,"started_at":self.started_at,"completed_at":self.completed_at,"authorization":dict(self.authorization),"services":[x.to_dict() for x in self.services],"segmentation":[x.to_dict() for x in self.segmentation],"firewall":[dict(x) for x in self.firewall],"vulnerabilities":[dict(x) for x in self.vulnerabilities],"audit":[dict(x) for x in self.audit]}
+        return {"schema":self.schema,"started_at":self.started_at,"completed_at":self.completed_at,"authorization":dict(self.authorization),"services":[x.to_dict() for x in self.services],"segmentation":[x.to_dict() for x in self.segmentation],"firewall":[dict(x) for x in self.firewall],"vulnerabilities":[dict(x) for x in self.vulnerabilities],"audit":[dict(x) for x in self.audit],"status":self.status,"stop_reason":self.stop_reason}
     def to_json(self):
         data=json.dumps(self.to_dict(),sort_keys=True,indent=2,ensure_ascii=False,allow_nan=False)
         if len(data.encode("utf-8")) > MAX_REPORT_BYTES: raise ValueError("validation report exceeds size limit")
@@ -567,19 +569,55 @@ def correlate_vulnerability_intelligence(services: Iterable[ProbeResult], intell
                     "asset_criticality":float(score),"confidence":"suspected","reachable":True,"evidence":{"service_fingerprint":service.fingerprint,"banner":service.banner[:512],"source":str(item.get("source","user-supplied intelligence"))[:200]},"limitations":"Exact banner/version string correlation is a lead, not proof of vulnerable build, patch state, or exploitability."})
     return tuple(sorted(out,key=lambda x:({"critical":0,"high":1,"medium":2,"low":3,"unknown":4}[x["severity"]],-x["asset_criticality"],x["target"],x["port"])))
 
-def build_validation_report(authorization: AuthorizationScope, services: Iterable[ProbeResult], *, segmentation_paths=(), firewall_rules=(), vulnerability_intelligence=(), asset_criticality=None, started_at=None) -> ValidationReport:
-    start=started_at or datetime.now(timezone.utc).isoformat()
-    seg=tuple(segmentation_paths)
-    observed_firewall=evaluate_firewall_expectations((x[0] for x in seg), (x[1] for x in seg)) if seg else ()
-    static_firewall=()
+def build_validation_report(
+    authorization: AuthorizationScope, services: Iterable[ProbeResult], *,
+    segmentation_paths=(), firewall_rules=(), vulnerability_intelligence=(),
+    asset_criticality=None, started_at=None, status: str = "completed",
+    stop_reason: Optional[str] = None,
+) -> ValidationReport:
+    if status not in {"completed", "partial"}:
+        raise ValueError("validation status must be completed or partial")
+    if (status == "completed" and stop_reason is not None) or (
+        status == "partial" and stop_reason not in {"scan_timeout", "user_cancelled"}
+    ):
+        raise ValueError("partial validation requires a supported stop reason")
+    start_time = _utc(started_at) if started_at is not None else datetime.now(timezone.utc)
+    completed_time = datetime.now(timezone.utc)
+    if start_time > completed_time:
+        raise ValueError("validation started_at cannot be in the future")
+    if completed_time >= authorization.expires_at:
+        raise PermissionError("authorization expired before validation report finalization")
+    seg = tuple(segmentation_paths)
+    observed_firewall = evaluate_firewall_expectations(
+        (x[0] for x in seg), (x[1] for x in seg)
+    ) if seg else ()
+    static_firewall = ()
     if firewall_rules:
         from .defense import FirewallRule, analyze_firewall_rules
-        rules=tuple(x if isinstance(x,FirewallRule) else FirewallRule(**x) for x in firewall_rules)
-        static_firewall=tuple({"source":"configured_rule_analysis",**x.to_dict()} for x in analyze_firewall_rules(rules).findings)
-    firewall=static_firewall+tuple(observed_firewall)
-    service_rows=tuple(services)
-    audit=({"event":"authorization_validated","authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"expires_at":authorization.expires_at.isoformat(),"scope_targets":list(authorization.targets),"scope_networks":list(authorization.networks)},{"event":"validation_completed","service_probes":len(service_rows),"segmentation_tests":len(seg)})
-    return ValidationReport("spectrascan-active-validation/1.0",start,datetime.now(timezone.utc).isoformat(),{"authorized_by":authorization.authorized_by,"ticket":authorization.ticket,"purpose":authorization.purpose,"expires_at":authorization.expires_at.isoformat()},service_rows,tuple(x[1] for x in seg),tuple(firewall),correlate_vulnerability_intelligence(service_rows,vulnerability_intelligence,asset_criticality=asset_criticality),audit)
+        rules = tuple(x if isinstance(x, FirewallRule) else FirewallRule(**x) for x in firewall_rules)
+        static_firewall = tuple(
+            {"source": "configured_rule_analysis", **x.to_dict()}
+            for x in analyze_firewall_rules(rules).findings
+        )
+    firewall = static_firewall + tuple(observed_firewall)
+    service_rows = tuple(services)
+    audit = (
+        {"event": "authorization_validated", "authorized_by": authorization.authorized_by,
+         "ticket": authorization.ticket, "expires_at": authorization.expires_at.isoformat(),
+         "scope_targets": list(authorization.targets), "scope_networks": list(authorization.networks)},
+        {"event": "validation_completed", "service_probes": len(service_rows),
+         "segmentation_tests": len(seg), "status": status, "stop_reason": stop_reason},
+    )
+    return ValidationReport(
+        "spectrascan-active-validation/1.0", start_time.isoformat(), completed_time.isoformat(),
+        {"authorized_by": authorization.authorized_by, "ticket": authorization.ticket,
+         "purpose": authorization.purpose, "expires_at": authorization.expires_at.isoformat()},
+        service_rows, tuple(x[1] for x in seg), tuple(firewall),
+        correlate_vulnerability_intelligence(
+            service_rows, vulnerability_intelligence, asset_criticality=asset_criticality
+        ),
+        audit, status, stop_reason,
+    )
 
 def export_validation_report(report: ValidationReport, destination: str | Path, *, format: str="html", overwrite: bool=False) -> Path:
     target=Path(destination)
@@ -592,6 +630,6 @@ def export_validation_report(report: ValidationReport, destination: str | Path, 
     with target.open(mode,encoding="utf-8",newline="\n") as stream: stream.write(data)
     return target
 
-_HTML="""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpectraScan Active Validation</title><style>body{font:15px/1.5 system-ui;background:#0d1520;color:#e7edf5;margin:2rem}main{max-width:1200px;margin:auto}section{background:#172536;border:1px solid #30445b;border-radius:10px;padding:1rem;margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:.6rem 1rem;background:#31516d;color:white;border:0;border-radius:6px;cursor:pointer}.metric{display:inline-block;margin:.4rem;padding:.7rem 1rem;background:#20354a;border-radius:8px}</style><main><h1>SpectraScan · Active Validation</h1><p>Authorized, bounded TCP/TLS validation. No exploitation or configuration changes.</p><div id="metrics"></div><section><h2>Service reachability &amp; fingerprints</h2><pre id="services"></pre></section><section><h2>Segmentation</h2><pre id="segmentation"></pre></section><section><h2>Firewall expectations</h2><pre id="firewall"></pre></section><section><h2>Vulnerability exposure leads</h2><pre id="vulnerabilities"></pre></section><section><h2>Authorization audit</h2><pre id="audit"></pre></section><button id="export">Export JSON</button></main><script type="application/json" id="data">__DATA__</script><script>const d=JSON.parse(document.getElementById('data').textContent),e=id=>document.getElementById(id);e('metrics').innerHTML=[['TCP probes',d.services.length],['Open',d.services.filter(x=>x.state==='open').length],['Segmentation violations',d.segmentation.filter(x=>x.violation).length],['Vulnerability leads',d.vulnerabilities.length]].map(x=>'<span class="metric">'+x[0]+': <b>'+x[1]+'</b></span>').join('');for(const id of ['services','segmentation','firewall','vulnerabilities','audit'])e(id).textContent=JSON.stringify(d[id],null,2);e('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='spectrascan-active-validation.json';a.click();URL.revokeObjectURL(u)};</script></main></html>"""
+_HTML="""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpectraScan Active Validation</title><style>body{font:15px/1.5 system-ui;background:#0d1520;color:#e7edf5;margin:2rem}main{max-width:1200px;margin:auto}section{background:#172536;border:1px solid #30445b;border-radius:10px;padding:1rem;margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:.6rem 1rem;background:#31516d;color:white;border:0;border-radius:6px;cursor:pointer}.metric{display:inline-block;margin:.4rem;padding:.7rem 1rem;background:#20354a;border-radius:8px}</style><main><h1>SpectraScan · Active Validation</h1><p>Authorized, bounded TCP/TLS validation. No exploitation or configuration changes.</p><div id="reportStatus" class="metric"></div><div id="metrics"></div><section><h2>Service reachability &amp; fingerprints</h2><pre id="services"></pre></section><section><h2>Segmentation</h2><pre id="segmentation"></pre></section><section><h2>Firewall expectations</h2><pre id="firewall"></pre></section><section><h2>Vulnerability exposure leads</h2><pre id="vulnerabilities"></pre></section><section><h2>Authorization audit</h2><pre id="audit"></pre></section><button id="export">Export JSON</button></main><script type="application/json" id="data">__DATA__</script><script>const d=JSON.parse(document.getElementById('data').textContent),e=id=>document.getElementById(id);e('reportStatus').textContent=(d.status==='partial'?'PARTIAL · '+String(d.stop_reason||'stopped'):'COMPLETED');e('metrics').innerHTML=[['TCP probes',d.services.length],['Open',d.services.filter(x=>x.state==='open').length],['Segmentation violations',d.segmentation.filter(x=>x.violation).length],['Vulnerability leads',d.vulnerabilities.length]].map(x=>'<span class="metric">'+x[0]+': <b>'+x[1]+'</b></span>').join('');for(const id of ['services','segmentation','firewall','vulnerabilities','audit'])e(id).textContent=JSON.stringify(d[id],null,2);e('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='spectrascan-active-validation.json';a.click();URL.revokeObjectURL(u)};</script></main></html>"""
 
 __all__=["AuthorizationScope","ProbeResult","SegmentationResult","ValidationReport","validate_services","test_segmentation_paths","evaluate_firewall_expectations","correlate_vulnerability_intelligence","build_validation_report","export_validation_report"]
