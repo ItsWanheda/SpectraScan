@@ -1,6 +1,6 @@
-## [3.0.0] — Network Intelligence & 3D Visualization (development)
+## [3.0.0] — Network Intelligence & 3D Visualization
 
-> **Status:** The A–J network-intelligence foundation and K32–K37 workbench/release-preparation milestones are present on the development branch. This is a development snapshot, not an official release. K32–K37 implementation commits do not constitute acceptance: all phase gates, cross-platform regression, Chromium validation, Bandit, dependency auditing and release-candidate packaging must pass for the exact release commit. The legacy report schema remains unchanged.
+> **Release:** SpectraScan 3.0.0 integrates the A–J network-intelligence foundation and K32–K37 investigation workbench milestones. The tag-triggered release workflow validates the exact tagged source, runs regression and security checks, builds six reproducible Go platform packages, and publishes the source archive with SHA-256 checksums. The legacy report schema remains unchanged.
 
 ### Added — K32–K37 investigation workbench and release preparation
 - Add evidence-linked remediation proposals with explicit status transitions, approval rationale, audit history, provenance retention and planning-only behavior.
@@ -91,7 +91,7 @@
 - Add independent Phase D regression fixtures and a dedicated Python 3.10–3.12 Linux/Windows CI gate with embedded JavaScript syntax validation and Bandit.
 
 ### Release verification
-- This development changelog is not a release certificate. Publish only after all branch CI gates and the tagged-source release workflow succeed.
+- The published release assets are generated from the tagged source commit. Verify each package against its accompanying SHA-256 file before installation.
 
 ---
 
@@ -149,7 +149,7 @@
 - Generate a genuine dependency lockfile using a resolver and validate it across supported platforms.
 - Add release automation, report-schema versioning/compatibility policy, and clean-install tests on supported operating systems.
 - Preserve `modules/brute_forcer.py` unchanged.
-- Keep the clean 2.6.0 snapshot isolated from `main`; retain the original feature branch as the development and recovery reference.
+- At that stage, keep the 2.6.0 snapshot isolated from `main` and retain its original feature branch as the recovery reference.
 
 ### Release gates
 - Complete implementation and documentation that matches actual CLI behavior.
@@ -160,7 +160,7 @@
 
 ## [2.5.0] — Scan-engine reliability and reporting (historical source line)
 
-> **Release status:** This entry records the 2.5.0 source line. Do not treat it as an official published release unless a matching GitHub tag and Release entry exist. The 2.6.0 snapshot is the current development line.
+> **Historical status:** This entry records the 2.5.0 source line. Publication status must be determined from the matching GitHub tag and Release entry. The 2.6.0 snapshot was the active development line at the time of that earlier entry and is superseded by 3.0.0.
 
 ### Added
 
