@@ -790,6 +790,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 browser.close()
 
     def test_investigation_trace_excludes_inferred_edges_and_disclaims_reachability(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             page = browser.new_page()
