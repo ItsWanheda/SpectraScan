@@ -23,6 +23,16 @@ def _workspaces_html():
 @unittest.skipIf(sync_playwright is None, "Playwright is not installed")
 class WorkbenchK32K34BrowserTests(unittest.TestCase):
     def _open_workspace(self, page, route):
+        if route == "investigation":
+            direct = page.locator("#investigationToggle")
+            if direct.is_visible():
+                direct.click()
+            else:
+                page.locator("#dashboardToggle").click()
+                page.locator("#dashboardPane .dashboard-actions button").filter(
+                    has_text="Investigation workspace"
+                ).click()
+            return
         page.locator("#workbenchToolsToggle").click()
         page.locator(f'[data-tool-route="{route}"]').click()
 
