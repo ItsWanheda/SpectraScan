@@ -213,7 +213,25 @@ class PhaseJTests(unittest.TestCase):
         report=build_validation_report(auth,[])
         self.assertEqual(report.schema,"spectrascan-active-validation/1.0")
         self.assertEqual(report.audit[1]["service_probes"],0)
+        self.assertEqual(report.status,"completed")
+        self.assertIsNone(report.stop_reason)
+        self.assertEqual(report.audit[1]["status"],"completed")
         self.assertIn("authorization",report.to_json())
+
+    def test_partial_validation_report_records_stop_reason(self):
+        report=build_validation_report(scope(),[],status="partial",stop_reason="scan_timeout")
+        data=report.to_dict()
+        self.assertEqual(data["status"],"partial")
+        self.assertEqual(data["stop_reason"],"scan_timeout")
+        self.assertEqual(data["audit"][-1]["status"],"partial")
+        self.assertEqual(data["audit"][-1]["stop_reason"],"scan_timeout")
+        self.assertIn("reportStatus",report.to_html())
+
+    def test_partial_validation_report_requires_a_supported_reason(self):
+        with self.assertRaises(ValueError):
+            build_validation_report(scope(),[],status="partial")
+        with self.assertRaises(ValueError):
+            build_validation_report(scope(),[],status="completed",stop_reason="scan_timeout")
 
     def test_configured_firewall_rules_are_analyzed(self):
         report=build_validation_report(scope(),[],firewall_rules=[{"id":"allow-anywhere","action":"allow"}])
