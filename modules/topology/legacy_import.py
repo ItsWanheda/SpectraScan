@@ -80,7 +80,13 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
 
     for report_index, report in enumerate(report_list):
         source_name = str(report.get("module") or report.get("scan_type") or report.get("tool") or "legacy scan report")[:120]
-        host_rows = _records(report.get("hosts")) + _records(report.get("results")) + _records(report.get("devices"))
+        inventory = report.get("network_inventory")
+        inventory_hosts = _records(inventory.get("hosts")) if isinstance(inventory, Mapping) else []
+        # SpectraScan report-v1 stores its normalized host/service inventory under
+        # network_inventory.hosts. Older imports only inspected top-level hosts,
+        # results and devices, silently producing an empty graph for native reports.
+        host_rows = (_records(report.get("hosts")) + _records(report.get("results"))
+                     + _records(report.get("devices")) + inventory_hosts)
         if not host_rows and any(key in report for key in ("target", "ip", "address", "host")):
             host_rows = [report]
         for host_index, host in enumerate(host_rows):
