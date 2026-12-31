@@ -786,6 +786,28 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_investigation_trace_excludes_inferred_edges_and_disclaims_reachability(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            try:
+                page.set_content(_attack_paths_html())
+                page.wait_for_function("window.__spectraScanWorkbenchReady === true")
+                page.locator("#topologyToggle").click()
+                page.locator("#inventory button").filter(has_text="Origin Host").click()
+                page.locator("#pathSource").click()
+                page.locator("#inventory button").filter(has_text="Destination Host").click()
+                page.locator("#pathTarget").click()
+                details = page.locator("#detailsPane").inner_text()
+                self.assertIn("Observed relationship trace", details)
+                self.assertIn("Only observed relationships are included", details)
+                self.assertIn("not proof of end-to-end reachability", details)
+                self.assertIn("connects_to", details)
+                self.assertIn("verified_tcp_reachability", details)
+                self.assertNotIn("may_reach", details)
+            finally:
+                browser.close()
+
     def test_k26_attack_paths_rank_observed_paths_and_separate_inferences(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
