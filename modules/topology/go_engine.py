@@ -49,8 +49,10 @@ def _graph_event_batches(graph: Any):
     nodes = [node.to_dict() for node in graph.nodes]
     edges = [edge.to_dict() for edge in graph.edges]
     combined = {"nodes": nodes, "edges": edges}
+    # Reserve room for engine/snapshot metadata added by the caller.
+    payload_limit = MAX_EVENT_BYTES - 1024
     if len(json.dumps(combined, ensure_ascii=False, separators=(",", ":"),
-                      allow_nan=False).encode("utf-8")) <= MAX_EVENT_BYTES:
+                      allow_nan=False).encode("utf-8")) <= payload_limit:
         yield nodes, edges
         return
 
@@ -68,7 +70,7 @@ def _graph_event_batches(graph: Any):
         size = empty_payload_size
         for row, encoded in zip(rows, encoded_rows):
             extra = len(encoded) + (1 if batch else 0)
-            if size + extra > MAX_EVENT_BYTES:
+            if size + extra > payload_limit:
                 if not batch:
                     raise GoEngineProtocolError(
                         f"single topology {field} record exceeds the event size limit"
