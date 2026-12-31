@@ -795,7 +795,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             page = browser.new_page()
             try:
                 page.set_content(_attack_paths_html())
-                page.wait_for_function("window.__spectraScanWorkbenchReady === true")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
                 page.locator("#topologyToggle").click()
                 page.locator("#inventory button").filter(has_text="Origin Host").click()
                 page.locator("#pathSource").click()
