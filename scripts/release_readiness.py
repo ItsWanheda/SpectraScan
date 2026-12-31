@@ -228,7 +228,8 @@ def main() -> int:
     else:
         for item in report["checks"]:
             print(f"{'PASS' if item['ok'] else 'FAIL'}  {item['name']}: {item['detail']}")
-        print(f"\nRelease preparation: {'READY FOR REVIEW' if report['ready'] else 'NOT READY'} (version {report['version']})")
+        print()
+        print(f"Release preparation: {'READY FOR REVIEW' if report['ready'] else 'NOT READY'} (version {report['version']})")
     return 0 if report["ready"] else 1
 
 
