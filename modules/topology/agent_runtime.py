@@ -110,6 +110,10 @@ class AgentCoordinator:
         self._lock = asyncio.Lock()
 
     def register(self, registration: AgentRegistration) -> None:
+        if not isinstance(registration, AgentRegistration):
+            raise ValueError("agent registration is required")
+        if registration.agent_id in self._queues:
+            raise ValueError("agent is already registered with this coordinator")
         self.authenticator.register(registration)
         self._queues[registration.agent_id] = deque()
         self._health[registration.agent_id] = {
@@ -140,10 +144,6 @@ class AgentCoordinator:
             raise ValueError("agent_id must be a non-empty string")
         if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
             raise ValueError("task_id must contain 1..128 characters")
-        if task_id in self._assignments or task_id in self._results:
-            raise ValueError("task_id already exists")
-        if len(self._assignments) + len(self._results) >= MAX_TASKS:
-            raise ValueError("coordinator task capacity reached")
         if not self.authenticator.supports(agent_id, "tcp-connect"):
             raise PermissionError("agent is not registered for TCP discovery")
         if not isinstance(authorization, AuthorizationScope):
@@ -166,6 +166,12 @@ class AgentCoordinator:
         if isinstance(rate_per_second, bool) or not isinstance(rate_per_second, (int, float)) or not 0.1 <= float(rate_per_second) <= 100000:
             raise ValueError("task rate must be between 0.1 and 100000")
         async with self._lock:
+            # Recheck mutable coordinator state under the lock so concurrent
+            # submissions cannot overwrite assignments or exceed task capacity.
+            if task_id in self._assignments or task_id in self._results:
+                raise ValueError("task_id already exists")
+            if len(self._assignments) + len(self._results) >= MAX_TASKS:
+                raise ValueError("coordinator task capacity reached")
             task = {"kind": "discover", "task_id": task_id, "scope": list(authorized),
                     "ports": sorted(set(ports)), "timeout": float(timeout),
                     "rate_per_second": float(rate_per_second)}
