@@ -31,6 +31,14 @@ class TopologyViewerTests(unittest.TestCase):
         return NetworkGraph("phase-d-fixture", (host, service), (edge,),
                             {"intelligence_version": "1.0.0"})
 
+    def test_frontend_defines_shared_deterministic_hash_for_layout_and_edges(self):
+        html = render_topology_html(self.graph())
+        self.assertEqual(html.count("function hash(value)"), 1)
+        self.assertIn("Math.imul(result,16777619)", html)
+        self.assertIn("return result>>>0", html)
+        self.assertIn("hash(String(node.id))", html)
+        self.assertIn("hash(e.id)", html)
+
     def test_workbench_exposes_network_security_traffic_history_and_responsive_surfaces(self):
         payload = {
             "topology": self.graph().to_dict(),
