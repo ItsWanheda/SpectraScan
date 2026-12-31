@@ -212,77 +212,187 @@ def _tls_check(address: str, host: str, port: int, timeout: float) -> dict[str, 
     result["modern_protocol_available"]=any(result["versions"].get(v)=="accepted" for v in ("TLSv1.2","TLSv1.3"))
     return result
 
-def _probe_one(host: str, address: str, port: int, timeout: float, tls: bool, cancel: threading.Event) -> ProbeResult:
-    if cancel.is_set(): raise InterruptedError("validation cancelled")
-    service=_PORT_SERVICES.get(port,"unknown")
-    started=time.monotonic()
-    try:
-        with socket.create_connection((address,port),timeout=timeout) as stream:
-            latency=round((time.monotonic()-started)*1000,2)
-            stream.settimeout(min(timeout,0.6))
-            banner=""
-            tls_info={}
-            if tls and port in {443,465,636,853,993,995,8443,9443,10443}:
-                tls_info=_tls_check(address,host,port,timeout)
-                if tls_info.get("verified"):
-                    fingerprint=f"{service}/TLS {tls_info['cipher'][0] if tls_info.get('cipher') else 'negotiated'}"
-                else:
-                    fingerprint=f"{service}/TLS handshake or certificate not verified"
-            else:
-                if port in {80,8080,8000,8888}:
-                    try:
-                        stream.sendall(f"HEAD / HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii","ignore"))
-                    except OSError: pass
-                try: banner=stream.recv(2048).decode("utf-8","replace").strip()[:1024]
-                except (OSError,TimeoutError): pass
-                first=banner.splitlines()[0][:200] if banner else ""
-                fingerprint=f"{service}: {first}" if first else service
-            evidence=({"method":"tcp_connect","address":address,"port":port,"latency_ms":latency,"observed_at":datetime.now(timezone.utc).isoformat()},)
-            if banner: evidence += ({"method":"service_banner","value":banner[:512]},)
-            if tls_info: evidence += ({"method":"tls_negotiation","result":tls_info},)
-            return ProbeResult(host,address,port,"open",service,fingerprint,banner,latency,tls_info,None,evidence)
-    except (OSError,TimeoutError) as exc:
-        state="timeout" if isinstance(exc,TimeoutError) or isinstance(exc,socket.timeout) else "closed_or_filtered"
-        return ProbeResult(host,address,port,state,service,"","",None,{},type(exc).__name__,({"method":"tcp_connect","result":state,"address":address,"port":port},))
+def _probe_one(
+    host: str, address: str, port: int, timeout: float, tls: bool,
+    cancel: threading.Event, deadline: Optional[float] = None,
+) -> ProbeResult:
+    def remaining_time() -> float:
+        return timeout if deadline is None else min(timeout, deadline - time.monotonic())
 
-def validate_services(targets: Iterable[str], ports: Iterable[int], authorization: AuthorizationScope, *, timeout: float=2.0, concurrency: int=8, rate: float=4.0, tls: bool=True, cancel_event: Optional[threading.Event]=None, expected_services: Iterable[Mapping[str,Any]]=()) -> tuple[ProbeResult,...]:
-    hosts=tuple(dict.fromkeys(_host(x) for x in targets)); port_list=tuple(sorted(set(ports)))
-    if not hosts or len(hosts)>MAX_TARGETS: raise ValueError("target count must be between 1 and 256")
-    if not port_list or len(port_list)>MAX_PORTS or any(isinstance(p,bool) or not isinstance(p,int) or not 1<=p<=65535 for p in port_list): raise ValueError("ports must contain 1-256 valid TCP ports")
-    if len(hosts)*len(port_list)>MAX_TESTS: raise ValueError("service test budget exceeds 4096 probes")
-    if isinstance(timeout,bool) or not isinstance(timeout,(int,float)) or not math.isfinite(float(timeout)) or not 0.05<=float(timeout)<=MAX_TIMEOUT: raise ValueError("timeout must be between 0.05 and 15 seconds")
-    if isinstance(concurrency,bool) or not isinstance(concurrency,int) or not 1<=concurrency<=MAX_CONCURRENCY: raise ValueError("concurrency must be between 1 and 32")
-    if isinstance(rate,bool) or not isinstance(rate,(int,float)) or not math.isfinite(float(rate)) or not 0.1<=float(rate)<=100: raise ValueError("rate must be between 0.1 and 100 probes per second")
-    expected_rows=tuple(expected_services)
-    if any(not isinstance(x,Mapping) or not isinstance(x.get("target"),str) or isinstance(x.get("port"),bool) or not isinstance(x.get("port"),int) or not 1<=x["port"]<=65535 for x in expected_rows): raise ValueError("expected_services must contain target/port objects")
-    cancel=cancel_event or threading.Event(); expected={( _host(x["target"]),x["port"]) for x in expected_rows}
-    jobs=[]
+    if cancel.is_set() or remaining_time() <= 0:
+        raise InterruptedError("validation cancelled or authorization expired")
+    service = _PORT_SERVICES.get(port, "unknown")
+    started = time.monotonic()
+    try:
+        connect_timeout = remaining_time()
+        if connect_timeout <= 0:
+            raise InterruptedError("authorization expired before TCP connection")
+        with socket.create_connection((address, port), timeout=connect_timeout) as stream:
+            if cancel.is_set() or remaining_time() <= 0:
+                raise InterruptedError("authorization expired during TCP connection")
+            latency = round((time.monotonic() - started) * 1000, 2)
+            stream_timeout = min(remaining_time(), 0.6)
+            if stream_timeout <= 0:
+                raise InterruptedError("authorization expired before service inspection")
+            stream.settimeout(stream_timeout)
+            banner = ""
+            tls_info = {}
+            if tls and port in {443, 465, 636, 853, 993, 995, 8443, 9443, 10443}:
+                tls_timeout = remaining_time()
+                if tls_timeout <= 0:
+                    raise InterruptedError("authorization expired before TLS inspection")
+                tls_info = _tls_check(address, host, port, tls_timeout)
+                if cancel.is_set() or remaining_time() <= 0:
+                    raise InterruptedError("authorization expired during TLS inspection")
+                if tls_info.get("verified"):
+                    fingerprint = f"{service}/TLS {tls_info['cipher'][0] if tls_info.get('cipher') else 'negotiated'}"
+                else:
+                    fingerprint = f"{service}/TLS handshake or certificate not verified"
+            else:
+                if port in {80, 8080, 8000, 8888}:
+                    try:
+                        stream.sendall(
+                            f"HEAD / HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii", "ignore")
+                        )
+                    except OSError:
+                        pass
+                try:
+                    banner = stream.recv(2048).decode("utf-8", "replace").strip()[:1024]
+                except (OSError, TimeoutError):
+                    pass
+                if cancel.is_set() or remaining_time() <= 0:
+                    raise InterruptedError("authorization expired during service inspection")
+                first = banner.splitlines()[0][:200] if banner else ""
+                fingerprint = f"{service}: {first}" if first else service
+            if cancel.is_set() or remaining_time() <= 0:
+                raise InterruptedError("authorization expired before recording TCP evidence")
+            evidence = ({
+                "method": "tcp_connect", "address": address, "port": port,
+                "latency_ms": latency, "observed_at": datetime.now(timezone.utc).isoformat(),
+            },)
+            if banner:
+                evidence += ({"method": "service_banner", "value": banner[:512]},)
+            if tls_info:
+                evidence += ({"method": "tls_negotiation", "result": tls_info},)
+            return ProbeResult(host, address, port, "open", service, fingerprint,
+                               banner, latency, tls_info, None, evidence)
+    except InterruptedError:
+        raise
+    except (OSError, TimeoutError) as exc:
+        if cancel.is_set() or (deadline is not None and time.monotonic() >= deadline):
+            raise InterruptedError("authorization expired during active validation") from exc
+        state = "timeout" if isinstance(exc, TimeoutError) or isinstance(exc, socket.timeout) else "closed_or_filtered"
+        return ProbeResult(host, address, port, state, service, "", "", None, {},
+                           type(exc).__name__,
+                           ({"method": "tcp_connect", "result": state,
+                             "address": address, "port": port},))
+
+
+def validate_services(
+    targets: Iterable[str], ports: Iterable[int], authorization: AuthorizationScope, *,
+    timeout: float = 2.0, concurrency: int = 8, rate: float = 4.0,
+    tls: bool = True, cancel_event: Optional[threading.Event] = None,
+    expected_services: Iterable[Mapping[str, Any]] = (),
+) -> tuple[ProbeResult, ...]:
+    hosts = tuple(dict.fromkeys(_host(x) for x in targets))
+    port_list = tuple(sorted(set(ports)))
+    if not hosts or len(hosts) > MAX_TARGETS:
+        raise ValueError("target count must be between 1 and 256")
+    if (not port_list or len(port_list) > MAX_PORTS or
+            any(isinstance(p, bool) or not isinstance(p, int) or not 1 <= p <= 65535
+                for p in port_list)):
+        raise ValueError("ports must contain 1-256 valid TCP ports")
+    if len(hosts) * len(port_list) > MAX_TESTS:
+        raise ValueError("service test budget exceeds 4096 probes")
+    if (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or
+            not math.isfinite(float(timeout)) or not 0.05 <= float(timeout) <= MAX_TIMEOUT):
+        raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if (isinstance(concurrency, bool) or not isinstance(concurrency, int) or
+            not 1 <= concurrency <= MAX_CONCURRENCY):
+        raise ValueError("concurrency must be between 1 and 32")
+    if (isinstance(rate, bool) or not isinstance(rate, (int, float)) or
+            not math.isfinite(float(rate)) or not 0.1 <= float(rate) <= 100):
+        raise ValueError("rate must be between 0.1 and 100 probes per second")
+    expected_rows = tuple(expected_services)
+    if any(not isinstance(x, Mapping) or not isinstance(x.get("target"), str) or
+           isinstance(x.get("port"), bool) or not isinstance(x.get("port"), int) or
+           not 1 <= x["port"] <= 65535 for x in expected_rows):
+        raise ValueError("expected_services must contain target/port objects")
+
+    cancel = cancel_event or threading.Event()
+    expected = {(_host(x["target"]), x["port"]) for x in expected_rows}
+    jobs = []
     for host in hosts:
-        addresses=authorization.check(host)
+        addresses = authorization.check(host)
         for address in addresses:
-            for port in port_list: jobs.append((host,address,port))
-    if len(jobs)>MAX_TESTS: raise ValueError("resolved probe budget exceeds 4096")
-    results=[]; next_allowed=0.0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency,thread_name_prefix="spectrascan-j") as pool:
-        futures={}
-        for host,address,port in jobs:
-            if cancel.is_set(): break
-            wait=max(0.0,next_allowed-time.monotonic())
-            if wait: cancel.wait(wait)
-            if cancel.is_set(): break
-            next_allowed=time.monotonic()+1.0/float(rate)
-            future=pool.submit(_probe_one,host,address,port,float(timeout),tls,cancel)
-            futures[future]=(host,address,port)
-        for future in concurrent.futures.as_completed(futures):
-            if cancel.is_set():
-                for pending in futures: pending.cancel()
-                break
-            result=future.result()
-            is_expected=(result.target,result.port) in expected
-            if result.state=="open" and expected and not is_expected:
-                result=ProbeResult(result.target,result.address,result.port,result.state,result.service,result.fingerprint,result.banner,result.latency_ms,result.tls,result.error,result.evidence+({"method":"exposure_policy","unexpected":True,"interpretation":"Reachable service was not present in the supplied expected-service inventory."},))
-            results.append(result)
-    return tuple(sorted(results,key=lambda x:(x.target,x.port,x.address)))
+            for port in port_list:
+                jobs.append((host, address, port))
+    if len(jobs) > MAX_TESTS:
+        raise ValueError("resolved probe budget exceeds 4096")
+
+    remaining = (authorization.expires_at - datetime.now(timezone.utc)).total_seconds()
+    if remaining <= 0:
+        raise PermissionError("authorization record has expired")
+    deadline = time.monotonic() + remaining
+    expiry_timer = threading.Timer(remaining, cancel.set)
+    expiry_timer.daemon = True
+    expiry_timer.start()
+    results = []
+    next_allowed = 0.0
+    try:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=concurrency, thread_name_prefix="spectrascan-j"
+        ) as pool:
+            futures = {}
+            for host, address, port in jobs:
+                if cancel.is_set():
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    cancel.set()
+                    break
+                wait = max(0.0, next_allowed - time.monotonic())
+                if wait:
+                    cancel.wait(min(wait, remaining))
+                if cancel.is_set():
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    cancel.set()
+                    break
+                next_allowed = time.monotonic() + 1.0 / float(rate)
+                future = pool.submit(
+                    _probe_one, host, address, port, min(float(timeout), remaining),
+                    tls, cancel, deadline,
+                )
+                futures[future] = (host, address, port)
+            for future in concurrent.futures.as_completed(futures):
+                if cancel.is_set():
+                    for pending in futures:
+                        pending.cancel()
+                    break
+                try:
+                    result = future.result()
+                except InterruptedError:
+                    cancel.set()
+                    break
+                is_expected = (result.target, result.port) in expected
+                if result.state == "open" and expected and not is_expected:
+                    result = ProbeResult(
+                        result.target, result.address, result.port, result.state,
+                        result.service, result.fingerprint, result.banner, result.latency_ms,
+                        result.tls, result.error,
+                        result.evidence + ({
+                            "method": "exposure_policy", "unexpected": True,
+                            "interpretation": "Reachable service was not present in the supplied expected-service inventory.",
+                        },),
+                    )
+                results.append(result)
+    finally:
+        expiry_timer.cancel()
+    if time.monotonic() >= deadline or datetime.now(timezone.utc) >= authorization.expires_at:
+        raise PermissionError("authorization expired during active validation")
+    return tuple(sorted(results, key=lambda x: (x.target, x.port, x.address)))
 
 def test_segmentation_paths(paths: Iterable[Mapping[str,Any]], authorization: AuthorizationScope, *, timeout: float=2.0, cancel_event: Optional[threading.Event]=None) -> tuple[SegmentationResult,...]:
     rows=tuple(paths)
