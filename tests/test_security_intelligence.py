@@ -27,14 +27,23 @@ def topology(snapshot="current", tls="TLSv1.2"):
 
 
 def validation(state="open"):
+    evidence = [{"method": "tcp_connect", "address": "192.0.2.10", "port": 443,
+                 "latency_ms": 1.2, "observed_at": "2026-12-29T09:59:30Z"}]
     return {"schema": "spectrascan-active-validation/1.0",
+            "started_at": "2026-12-29T09:59:00Z",
+            "completed_at": "2026-12-29T10:00:00Z",
             "authorization": {"authorized_by": "unit-test", "ticket": "TEST-1",
                               "expires_at": "2027-01-30T00:00:00Z"},
-            "audit": [{"event": "authorization_validated"},
-                      {"event": "validation_completed"}],
+            "audit": [{"event": "authorization_validated", "authorized_by": "unit-test",
+                       "ticket": "TEST-1", "expires_at": "2027-01-30T00:00:00Z",
+                       "scope_targets": ["192.0.2.10"], "scope_networks": []},
+                      {"event": "validation_completed", "service_probes": 1,
+                       "segmentation_tests": 0}],
             "services": [{"target": "192.0.2.10", "address": "192.0.2.10",
                           "port": 443, "state": state, "service": "https",
-                          "fingerprint": "nginx 1.24.0", "banner": "nginx/1.24.0"}],
+                          "fingerprint": "nginx 1.24.0", "banner": "nginx/1.24.0",
+                          "evidence": evidence}],
+            "segmentation": [],
             "vulnerabilities": [{"target": "192.0.2.10", "address": "192.0.2.10",
                                  "port": 443, "cve": "CVE-2099-0001",
                                  "severity": "high", "confidence": "suspected",
@@ -53,6 +62,45 @@ class SecurityIntelligenceTests(unittest.TestCase):
         self.assertEqual(exposure["classification"], "suspected_version_correlation")
         self.assertIn(host.id, exposure["asset_ids"])
         self.assertGreater(exposure["risk_score"], 0)
+
+    def test_open_service_without_tcp_evidence_is_not_verified(self):
+        graph, _, _ = topology()
+        report_data = validation()
+        report_data["services"][0].pop("evidence")
+        report = analyze_security_surface(graph, validation=report_data)
+        self.assertEqual(report.metadata["validated_open_tcp_endpoints"], 0)
+        self.assertFalse(any(x["relationship"] == "verified_tcp_reachability"
+                             for x in report.relationships))
+
+    def test_out_of_scope_open_service_is_not_verified(self):
+        graph, _, _ = topology()
+        report_data = validation()
+        row = report_data["services"][0]
+        row["target"] = row["address"] = "203.0.113.7"
+        row["evidence"][0]["address"] = "203.0.113.7"
+        report = analyze_security_surface(graph, validation=report_data)
+        self.assertEqual(report.metadata["validated_open_tcp_endpoints"], 0)
+        self.assertFalse(any(x["relationship"] == "verified_tcp_reachability"
+                             for x in report.relationships))
+
+    def test_validation_audit_scope_and_counts_are_required(self):
+        graph, _, _ = topology()
+        report_data = validation()
+        report_data["audit"][0]["scope_targets"] = []
+        with self.assertRaises(ValueError):
+            analyze_security_surface(graph, validation=report_data)
+        report_data = validation()
+        report_data["audit"][1]["service_probes"] = 0
+        with self.assertRaises(ValueError):
+            analyze_security_surface(graph, validation=report_data)
+
+    def test_validation_cannot_complete_after_authorization_expiry(self):
+        graph, _, _ = topology()
+        report_data = validation()
+        report_data["authorization"]["expires_at"] = "2026-12-29T09:59:30Z"
+        report_data["audit"][0]["expires_at"] = "2026-12-29T09:59:30Z"
+        with self.assertRaises(ValueError):
+            analyze_security_surface(graph, validation=report_data)
 
     def test_unattributed_validation_report_is_rejected(self):
         graph, _, _ = topology()
@@ -74,7 +122,9 @@ class SecurityIntelligenceTests(unittest.TestCase):
         validation_report["services"] = [
             {"target": "192.0.2.10", "address": "192.0.2.10", "port": 443,
              "state": "open", "service": "https", "fingerprint": "nginx 1.24.0",
-             "banner": "nginx/1.24.0"}]
+             "banner": "nginx/1.24.0",
+             "evidence": [{"method": "tcp_connect", "address": "192.0.2.10", "port": 443,
+                           "latency_ms": 1.2, "observed_at": "2026-12-29T09:59:30Z"}]}]
         validation_report["vulnerabilities"] = []
         report = analyze_security_surface(
             graph, validation=validation_report,
