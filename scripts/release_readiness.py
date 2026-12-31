@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 SEMVER = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z-]+)?$"
 )
 REQUIRED_FILES = (
     "README.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "VERSION",
@@ -41,7 +41,7 @@ def _project_version(pyproject: str) -> str | None:
     section = re.search(r"(?ms)^\[project\]\s*(.*?)(?=^\[|\Z)", pyproject)
     if not section:
         return None
-    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*, section.group(1))
+    match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', section.group(1))
     return match.group(1) if match else None
 
 
