@@ -2,18 +2,23 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: ["release/v3.0.0"]
+    tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: spectrascan-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   validate:
-    name: Validate tagged source before publishing
+    name: Validate release source and security
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout tagged source
+      - name: Checkout source
         uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -25,41 +30,172 @@ jobs:
           version: "0.13.14"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
-      - name: Verify tag, VERSION and changelog
+      - name: Verify stable branch or matching version tag
         shell: bash
         run: |
-          tag_version="${GITHUB_REF_NAME#v}"
-          file_version="$(tr -d '[:space:]' < VERSION)"
+          version="$(tr -d '[:space:]' < VERSION)"
           project_version="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")"
-          test "$tag_version" = "$file_version"
-          test "$tag_version" = "$project_version"
-          grep -Fq "## [$tag_version]" CHANGELOG.md
+          test "$version" = "3.0.0"
+          test "$project_version" = "$version"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            test "$tag_version" = "$version"
+          else
+            test "$GITHUB_REF_NAME" = "release/v3.0.0"
+          fi
+          grep -Fq "## [$version]" CHANGELOG.md
+          python - <<'PY'
+          from pathlib import Path
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          heading = "## [3.0.0]"
+          start = changelog.index(heading)
+          section = changelog[start:changelog.find("\\n## [", start + len(heading)) if "\\n## [" in changelog[start + len(heading):] else None]
+          if any(marker in section[:300].lower() for marker in ("unreleased", "development", "pre-release", "release candidate")):
+              raise SystemExit("The 3.0.0 changelog entry is not marked as a stable release.")
+          PY
       - name: Install exact locked dependencies
         run: uv sync --locked --group dev
-      - name: Compile and run regression tests
+      - name: Compile and run full Python regression suite
         run: |
-          uv run python -m compileall -q SpectraScan.py modules tests
-          uv run python -m unittest discover -s tests -p "test_*.py"
-      - name: Verify report schema
+          uv run python -m compileall -q SpectraScan.py modules tests scripts
+          uv run python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Install Playwright and Chromium
         run: |
-          uv run python -c "import json; s=json.load(open('schemas/report-v1.schema.json', encoding='utf-8')); assert s.get('title') == 'SpectraScan Report'; assert s.get('properties', {}).get('report_schema')"
+          uv pip install playwright
+          uv run playwright install --with-deps chromium
+      - name: Run responsive and workbench browser regression
+        run: uv run python -m unittest discover -s tests -p "test_*browser.py" -v
+      - name: Run Bandit static security analysis
+        run: uv run bandit -q -r modules/topology
       - name: Audit locked dependencies
         run: uv run pip-audit
+      - name: Verify report schema compatibility
+        run: |
+          uv run python -c "import json; schema=json.load(open('schemas/report-v1.schema.json', encoding='utf-8')); assert schema.get('title') == 'SpectraScan Report'; assert schema.get('properties', {}).get('report_schema')"
 
-  publish:
-    name: Publish GitHub Release
+  go-cross-platform-packages:
+    name: Go package ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    defaults:
+      run:
+        working-directory: engine/go
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: engine/go/go.mod
+      - name: Set up Python package tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify module and packaging tests
+        run: |
+          go mod verify
+          python -m unittest discover -s tools -p "test_*.py" -v
+      - name: Build reproducibly and package
+        shell: bash
+        run: |
+          VERSION="$(tr -d '[:space:]' < ../../VERSION)"
+          COMMIT="$GITHUB_SHA"
+          BINARY="spectrascan-engine"
+          if [ "$GOOS" = "windows" ]; then BINARY="spectrascan-engine.exe"; fi
+          mkdir -p dist/repro-a dist/repro-b dist/packages
+          LDFLAGS="-s -w -buildid= -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Version=$VERSION -X github.com/itswanheda/spectrascan/engine/go/internal/buildinfo.Commit=$COMMIT"
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-a/$BINARY" ./cmd/spectrascan-engine
+          CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="$LDFLAGS" -o "dist/repro-b/$BINARY" ./cmd/spectrascan-engine
+          cmp "dist/repro-a/$BINARY" "dist/repro-b/$BINARY"
+          python tools/package.py --binary "dist/repro-a/$BINARY" --version "$VERSION" --commit "$COMMIT" --os "$GOOS" --arch "$GOARCH" --go-version "$(go env GOVERSION)" --output-dir dist/packages
+          rm -rf dist/repro-a dist/repro-b
+      - name: Upload platform package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectrascan-v3.0.0-go-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: engine/go/dist/packages/*
+          if-no-files-found: error
+          retention-days: 30
+
+  source-archive:
+    name: Source archive and checksums
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout tagged source
+      - name: Checkout complete source history
         uses: actions/checkout@v4
-      - name: Create release from changelog
+        with:
+          fetch-depth: 0
+      - name: Create source archive and SHA-256 manifest
+        shell: bash
+        run: |
+          mkdir -p dist
+          git archive --format=tar.gz --prefix=SpectraScan-3.0.0/ HEAD > dist/SpectraScan-3.0.0-source.tar.gz
+          cd dist
+          sha256sum SpectraScan-3.0.0-source.tar.gz > SHA256SUMS
+      - name: Upload source archive and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectrascan-v3.0.0-source
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish GitHub Release and assets
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, go-cross-platform-packages, source-archive]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: spectrascan-v3.0.0-*
+          path: dist/assets
+          merge-multiple: true
+      - name: Verify release asset inventory
+        shell: bash
+        run: |
+          test "$(find dist/assets -maxdepth 1 -type f | wc -l | tr -d ' ')" = "14"
+          test -f dist/assets/SHA256SUMS
+          test -f dist/assets/SpectraScan-3.0.0-source.tar.gz
+      - name: Create GitHub Release from changelog
+        uses: actions/checkout@v4
+      - name: Publish release notes
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require("node:fs");
-            const tag = context.ref.replace(/^refs\/tags\//, "");
+            const tag = context.ref.replace(/^refs\\/tags\\//, "");
             const version = tag.replace(/^v/, "");
+            if (version !== "3.0.0") {
+              core.setFailed("This release workflow publishes only v3.0.0.");
+              return;
+            }
             const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
             const heading = "## [" + version + "]";
             const start = changelog.indexOf(heading);
@@ -67,18 +203,40 @@ jobs:
               core.setFailed("CHANGELOG.md does not contain " + heading);
               return;
             }
-            const next = changelog.indexOf("\n## [", start + heading.length);
+            const next = changelog.indexOf("\\n## [", start + heading.length);
             const section = changelog.slice(start, next < 0 ? undefined : next).trim();
             if (/(?:Unreleased|development|pre-release|release candidate)/i.test(section.slice(0, 300))) {
-              core.setFailed("The " + version + " changelog entry is still marked as development or pre-release");
+              core.setFailed("The 3.0.0 changelog entry is not stable release content.");
               return;
             }
-            await github.rest.repos.createRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag_name: tag,
-              name: "SpectraScan " + version,
-              body: section,
-              draft: false,
-              prerelease: /(?:alpha|beta|rc)/i.test(version)
-            });
+            try {
+              await github.rest.repos.createRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag_name: tag,
+                name: "SpectraScan " + version,
+                body: section,
+                draft: false,
+                prerelease: false
+              });
+            } catch (error) {
+              if (error.status !== 422) throw error;
+              const existing = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag
+              });
+              await github.rest.repos.updateRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: existing.data.id,
+                name: "SpectraScan " + version,
+                body: section,
+                draft: false,
+                prerelease: false
+              });
+            }
+      - name: Upload source and six platform packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/assets/* --clobber
