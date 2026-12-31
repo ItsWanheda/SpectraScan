@@ -1,3 +1,14 @@
+// Shared deterministic hash used for layout jitter and edge curvature.
+function hash(value){
+ const input=String(value??"");
+ let result=2166136261;
+ for(let index=0;index<input.length;index++){
+  result^=input.charCodeAt(index);
+  result=Math.imul(result,16777619);
+ }
+ return result>>>0;
+}
+
 // Browser structural boundary. Python remains the full schema authority.
 const FRONTEND_PANEL_ROUTES=Object.freeze(["dashboard","details","findings","traffic","history","phases","overview","attack-surface","attack-paths","digital-twin","security-graph","investigation","investigation-assistant","remediation","collaboration","ui-advanced","performance"]);
 const FRONTEND_CONTRACTS=Object.freeze({schema:"spectrascan-workbench-bootstrap",version:"1.0",assertBootstrap(data){
