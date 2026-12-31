@@ -107,16 +107,18 @@ function showTab(tab,options={}){
  if(!options.fromRouter&&panelRouter.current()!==route){panelRouter.navigate(route);return;}
  activeTab=route;dispatchWorkbench("panel",route);
  for(const button of document.querySelectorAll("[data-tab]"))button.classList.toggle("active",button.dataset.tab===route);
- for(const [id,pane] of [["details","detailsPane"],["findings","findingsPane"],["traffic","trafficPane"],["history","historyPane"],["phases","phasesPane"],["overview","overviewPane"],["dashboard","dashboardPane"],["attack-surface","attackSurfacePane"],["attack-paths","attackPathsPane"],["digital-twin","digitalTwinPane"],["security-graph","securityGraphPane"]])$(pane).hidden=id!==route;
+ for(const [id,pane] of [["details","detailsPane"],["findings","findingsPane"],["traffic","trafficPane"],["history","historyPane"],["phases","phasesPane"],["overview","overviewPane"],["dashboard","dashboardPane"],["attack-surface","attackSurfacePane"],["attack-paths","attackPathsPane"],["digital-twin","digitalTwinPane"],["security-graph","securityGraphPane"],["investigation","investigationPane"]])$(pane).hidden=id!==route;
  $("workspace").classList.toggle("dashboard-active",route==="dashboard");
  $("workspace").classList.toggle("attack-surface-active",route==="attack-surface");
  $("workspace").classList.toggle("attack-paths-active",route==="attack-paths");
  $("workspace").classList.toggle("digital-twin-active",route==="digital-twin");
  $("workspace").classList.toggle("security-graph-active",route==="security-graph");
+ $("workspace").classList.toggle("investigation-active",route==="investigation");
  if(route==="dashboard")renderDashboard();
  if(route==="attack-surface")renderAttackSurface();
  if(route==="attack-paths")renderAttackPaths();
  if(route==="digital-twin")renderDigitalTwin();
  if(route==="security-graph")renderSecurityGraph();
+ if(route==="investigation")renderInvestigationWorkspace();
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
