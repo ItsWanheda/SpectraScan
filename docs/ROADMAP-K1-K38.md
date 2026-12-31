@@ -435,3 +435,16 @@ K32 adds a finding-linked planning and governance workspace on feat/network-inte
 - Reuses Phase H as the defensive-analysis foundation. All records are planning-only; approval never changes firewall, routing, host, service or network state.
 
 **K32 implementation status:** source, documentation and contract tests are committed. Python/Chromium suites and Linux/Windows workflow gates remain to be run for the exact milestone commit.
+
+
+## K33 — Collaboration execution record (2026-12-31)
+
+K33 adds case-linked collaboration records to the offline workbench:
+
+- Adds owner/editor/reviewer/viewer role labels, append-only comments and replies, activity audit entries, and bounded portable JSON room packages.
+- Rooms are keyed to K30 investigation case IDs. Comment and audit records preserve display name, role label and timestamps; imported records are deduplicated by ID.
+- Adds same-origin presence messages over BroadcastChannel when supported, with a storage-event refresh fallback for room data. Presence expires after a bounded timeout and is limited to same-browser tabs.
+- All user-provided text is rendered as text nodes. Room imports are schema-validated and capped at 50 participants, 500 comments, 2,000 audit records and 2 MiB.
+- **Explicit limitation:** this offline viewer has no authenticated server, remote invitation mechanism, cross-device synchronization or server-enforced role authorization. Role labels and participant identity are self-asserted workflow metadata, not a security boundary.
+
+**K33 implementation status:** source, docs and contract tests are committed. Cross-browser multi-tab behavior and the full regression gates remain to be run.

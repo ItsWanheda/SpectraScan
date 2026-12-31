@@ -219,6 +219,16 @@
       ]
     },
     {
+      "id": "collaboration",
+      "path": "collaboration.js",
+      "depends_on": [
+        "bootstrap",
+        "panels",
+        "investigation-workspace",
+        "remediation-workspace"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -249,7 +259,8 @@
         "security-graph",
         "investigation-workspace",
         "investigation-assistant",
-        "remediation-workspace"
+        "remediation-workspace",
+        "collaboration"
       ]
     }
   ]

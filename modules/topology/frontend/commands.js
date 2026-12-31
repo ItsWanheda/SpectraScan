@@ -13,6 +13,7 @@ function initCommandPalette(){
   {label:"Open investigation workspace",hint:"Manage local cases, notes, evidence bookmarks and pivots",route:"investigation",keywords:"investigation case session notes evidence bookmarks pivots export import"},
   {label:"Open investigation assistant",hint:"Ask questions grounded in loaded topology and source evidence",route:"investigation-assistant",keywords:"investigation assistant evidence source citation provenance uncertainty ask question analyze"},
   {label:"Open remediation workspace",hint:"Track finding-linked defensive plans, approvals and verification",route:"remediation",keywords:"remediation defense response approval tasks audit verification containment"},
+  {label:"Open collaboration workspace",hint:"Discuss a case with role-labelled participants and an auditable local thread",route:"collaboration",keywords:"collaboration shared case comments replies participant roles presence audit"},
   {label:"Review security findings",hint:"Evidence-backed findings",route:"findings",keywords:"security risk vulnerability"},
   {label:"Open traffic intelligence",hint:"Imported flow records",route:"traffic",keywords:"flows packets communication"},
   {label:"Open history",hint:"Historical snapshots",route:"history",keywords:"timeline snapshots changes"},
