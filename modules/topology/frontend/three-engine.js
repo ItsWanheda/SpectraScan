@@ -124,7 +124,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   lastNodeKey=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");
  }
  function clearRelationshipBatches(){for(const batch of relationshipBatches.values()){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}}relationshipBatches.clear();}
- function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);const pixelRatio=Math.max(1,Math.min(2,4096/Math.max(width,height)));renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.renderScale=pixelRatio;state.resolution={width:Math.round(width*pixelRatio),height:Math.round(height*pixelRatio)};state.textureResolution=deviceModels.textureResolution||0;}
+ function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);const pixelRatio=Math.min(2,4096/Math.max(width,height));renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.renderScale=pixelRatio;state.resolution={width:Math.round(width*pixelRatio),height:Math.round(height*pixelRatio)};state.textureResolution=deviceModels.textureResolution||0;}
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
   const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,hovered,hoveredEdge,relationshipFilter,trafficFlows:flowRows=[],signalsEnabled=true,inferDeviceType:unused}=input;
