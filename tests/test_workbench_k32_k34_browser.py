@@ -41,7 +41,7 @@ class WorkbenchK32K34BrowserTests(unittest.TestCase):
                         self._open_workspace(page, "remediation")
                         self.assertTrue(page.locator("#remediationPane").is_visible())
                         page.locator("#remediationFindingSelect").select_option("finding:k32-k34-browser")
-                        page.get_by_role("button", name="Create proposal").click()
+                        page.get_by_role("button", name="Create proposal", exact=True).click()
                         self.assertEqual(page.locator(".remediation-row").count(), 1)
                         self.assertIn("finding:k32-k34-browser", page.locator(".remediation-row").inner_text())
                         page.locator("#remediationActor").fill("Proposal Author")
