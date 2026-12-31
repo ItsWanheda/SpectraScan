@@ -273,6 +273,21 @@ def parse_linux_ipv6_routes(text: str) -> tuple[GatewayRoute, ...]:
     return tuple(sorted(routes, key=lambda route: (route.metric or 0, route.gateway, route.interface or "")))
 
 
+
+def _scapy_ipv4_prefix(mask: Any) -> int:
+    """Convert Scapy's integer IPv4 route mask into a validated prefix length."""
+    if isinstance(mask, bool):
+        raise ValueError("invalid Scapy IPv4 netmask")
+    try:
+        mask_value = int(mask)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("invalid Scapy IPv4 netmask") from exc
+    if not 0 <= mask_value <= 0xFFFFFFFF:
+        raise ValueError("Scapy IPv4 netmask is outside the 32-bit range")
+    dotted_mask = str(ipaddress.IPv4Address(mask_value))
+    return ipaddress.IPv4Network(("0.0.0.0", dotted_mask)).prefixlen
+
+
 def derive_networks(interfaces: Iterable[NetworkInterface], *, include_link_local: bool = False) -> tuple[str, ...]:
     networks: set[str] = set()
     for interface in interfaces:
@@ -351,8 +366,7 @@ def collect_interfaces(provider: Optional[Callable[[], Iterable[Mapping[str, Any
                         prefix = 24
                         for route in ipv4_routes:
                             if len(route) >= 5 and route[3] == name and route[4] == address:
-                                mask = int(route[1])
-                                prefix = ipaddress.IPv4Network((0, mask)).prefixlen
+                                prefix = _scapy_ipv4_prefix(route[1])
                                 break
                         scope = "link_local" if parsed.is_link_local else "private" if parsed.is_private else "global"
                         addresses.append(InterfaceAddress(str(parsed), prefix, socket.AF_INET, scope))
