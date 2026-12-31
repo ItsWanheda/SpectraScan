@@ -1164,10 +1164,10 @@ class GoEngineAdapter:
         if responsive:
             graph = build_topology(result.discovery, snapshot_id=result.snapshot_id)
             for node_batch, edge_batch in _graph_event_batches(graph):
-            await emit("asset", {
-                "engine": "go", "snapshot_id": result.snapshot_id,
-                "nodes": node_batch, "edges": edge_batch,
-            })
+                await emit("asset", {
+                    "engine": "go", "snapshot_id": result.snapshot_id,
+                    "nodes": node_batch, "edges": edge_batch,
+                })
         await emit("progress", {
             "status": result.status, "engine": "go",
             "progress": {"completed": total, "total": total, "percent": 100,
