@@ -12,6 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping, Optional
 
 
+MAX_EVENT_BYTES = 1 * 1024 * 1024
+
+
 class _IPv6ThreadingHTTPServer(ThreadingHTTPServer):
     address_family = socket.AF_INET6
 
@@ -68,7 +71,10 @@ class DiscoveryEventHub:
             raise ValueError("unsupported discovery event type")
         if not isinstance(data, Mapping):
             raise ValueError("event data must be an object")
-        payload = json.loads(json.dumps(dict(data), allow_nan=False, separators=(",", ":")))
+        encoded = json.dumps(dict(data), allow_nan=False, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > MAX_EVENT_BYTES:
+            raise ValueError(f"discovery event exceeds the {MAX_EVENT_BYTES}-byte limit")
+        payload = json.loads(encoded)
         with self._lock:
             if self._closed:
                 raise RuntimeError("event hub is closed")
