@@ -567,6 +567,11 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.locator("#topologyToggle").click()
                 page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state !== 'initializing'")
+                page.wait_for_function("""() => {
+                    const status = window.SpectraScanWorkbench.getRendererStatus();
+                    return status.state === "fallback" ||
+                           (status.resolution.width > 0 && status.resolution.height > 0);
+                }""")
                 status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
                 self.assertIn(status["state"], ("ready", "fallback"))
                 if status["state"] == "ready":
