@@ -81,9 +81,13 @@ def _attack_paths_html():
     observed_one = NetworkEdge(stable_entity_id("link", "k26-origin-middle"),
                                origin.id, middle.id, "connects_to", "observed", 0.96,
                                (evidence,), {"directed": True, "validated": True})
+    validation_evidence = ObservationEvidence(
+        "active validation report", "successful TCP connection",
+        "2026-12-31T12:00:00Z", {"address": "192.0.2.42", "port": 443})
     observed_two = NetworkEdge(stable_entity_id("link", "k26-middle-destination"),
-                               middle.id, destination.id, "routes_to", "observed", 0.91,
-                               (evidence,), {"directed": True})
+                               middle.id, destination.id, "verified_tcp_reachability", "observed", 0.99,
+                               (validation_evidence,),
+                               {"directed": True, "reachability": "verified_from_validation_runner"})
     inferred_shortcut = NetworkEdge(stable_entity_id("link", "k26-origin-destination"),
                                     origin.id, destination.id, "may_reach", "inferred", 0.55,
                                     (), {"directed": True})
@@ -804,6 +808,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("Mixed validated and observed", first)
                 self.assertIn("Validated 1", first)
                 self.assertIn("Observed 1", first)
+                self.assertIn("Validated · evidence attached", first)
+                self.assertIn("Observed · evidence attached", first)
                 self.assertIn("Inferred path", second)
                 self.assertIn("Middle Device", first)
                 self.assertIn("linked finding(s)", first)
