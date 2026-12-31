@@ -203,6 +203,14 @@ def _validation_rows(validation: Any) -> tuple[
         raise ValueError("validation must be a validation report or mapping")
     if payload.get("schema") != "spectrascan-active-validation/1.0":
         raise ValueError("a versioned SpectraScan active-validation report is required")
+    try:
+        encoded_payload = json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("active validation report must contain JSON-safe values") from exc
+    if len(encoded_payload) > MAX_REPORT_BYTES:
+        raise ValueError("active validation report exceeds the size limit")
     authorization = payload.get("authorization")
     audit = payload.get("audit")
     if (not isinstance(authorization, Mapping) or
