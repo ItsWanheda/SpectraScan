@@ -405,3 +405,18 @@ K30 Investigation Workspace is implemented on `feat/network-intelligence-3.0.0`:
 - Detailed behavior and limitations: `docs/investigation-workspace-k30.md`.
 
 **K30 implementation status:** code and regression coverage are committed; Python/browser suites and the required GitHub Actions gates must complete before K30 can be marked accepted. The local browser-storage implementation is intentionally scoped to this offline viewer; cross-device collaboration and server-side case persistence remain out of scope for K30.
+
+
+## K31 execution record (2026-12-31)
+
+K31 Investigation Assistant is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added a deterministic local assistant that searches the active topology, findings, services, K29 security relationship graph, K28 temporal twin and selected K30 case references. It makes no external model calls or network requests.
+- Answers include source record IDs, record types, original evidence classifications, source collection, snapshot references, attached-evidence counts and bounded source/method/timestamp provenance summaries.
+- Search indexing is bounded to 12,000 records, 16 KiB of selected scalar/summary text per record and eight displayed source references per answer. Query length and in-memory answer history are also bounded.
+- Results distinguish observed, validated, inferred, historical and unclassified records. The assistant explicitly reports no-match states, missing attached evidence, capped results and cross-snapshot references; it does not turn a search match into proof of compromise, causation, ownership, exploitability or reachability.
+- Added a dedicated `#investigation-assistant` route, desktop navigation, mobile dashboard shortcut and command-palette entry. Source citations can open topology entities in the existing inspector.
+- Added responsive assistant/source inspection UI, Python contract tests and Chromium coverage for evidence citations, provenance, uncertainty, no-match behavior and mobile/tablet/desktop routing.
+- Detailed behavior and limitations: `docs/investigation-assistant-k31.md`.
+
+**K31 implementation status:** code and regression coverage are committed; Python, Chromium and required GitHub Actions gates must complete before acceptance. The assistant is deliberately deterministic and local-first; it is not an LLM, does not infer missing facts, and does not replace analyst judgment.
