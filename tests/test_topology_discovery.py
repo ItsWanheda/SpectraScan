@@ -24,6 +24,7 @@ class NetworkDiscoveryTests(unittest.TestCase):
         self.assertEqual(len(derive_networks((interface,), include_link_local=True)), 3)
 
     def test_scapy_integer_ipv4_netmask_is_converted_to_prefix(self):
+        self.assertEqual(_scapy_ipv4_prefix(0), 0)
         self.assertEqual(_scapy_ipv4_prefix(4294967040), 24)
         self.assertEqual(_scapy_ipv4_prefix(4294901760), 16)
         self.assertEqual(_scapy_ipv4_prefix(0xFFFFFFFF), 32)
