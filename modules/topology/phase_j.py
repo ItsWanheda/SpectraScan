@@ -446,6 +446,7 @@ def validate_services(
 def test_segmentation_paths(
     paths: Iterable[Mapping[str, Any]], authorization: AuthorizationScope, *,
     timeout: float = 2.0, cancel_event: Optional[threading.Event] = None,
+    scan_deadline: Optional[float] = None,
 ) -> tuple[SegmentationResult, ...]:
     rows = tuple(paths)
     if len(rows) > MAX_TESTS:
@@ -453,6 +454,10 @@ def test_segmentation_paths(
     if (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or
             not math.isfinite(float(timeout)) or not 0.05 <= float(timeout) <= MAX_TIMEOUT):
         raise ValueError("timeout must be between 0.05 and 15 seconds")
+    if (scan_deadline is not None and
+            (isinstance(scan_deadline, bool) or not isinstance(scan_deadline, (int, float))
+             or not math.isfinite(float(scan_deadline)))):
+        raise ValueError("scan_deadline must be a finite monotonic timestamp")
     if any(not isinstance(row, Mapping) for row in rows):
         raise ValueError("segmentation paths must be objects")
 
@@ -460,10 +465,11 @@ def test_segmentation_paths(
     remaining = (authorization.expires_at - datetime.now(timezone.utc)).total_seconds()
     if remaining <= 0:
         raise PermissionError("authorization record has expired")
-    deadline = time.monotonic() + remaining
+    authorization_deadline = time.monotonic() + remaining
+    deadline = min(authorization_deadline, float(scan_deadline)) if scan_deadline is not None else authorization_deadline
     out = []
     for row in rows:
-        if cancel.is_set():
+        if cancel.is_set() or time.monotonic() >= deadline:
             break
         source = _host(row.get("source"))
         destination = _host(row.get("destination"))
@@ -478,30 +484,36 @@ def test_segmentation_paths(
         addresses = authorization.check(destination)
         observed = "blocked"
         started = time.monotonic()
+        path_completed = True
         for address in addresses:
-            if cancel.is_set():
-                raise InterruptedError("validation cancelled")
+            if cancel.is_set() or time.monotonic() >= deadline:
+                path_completed = False
+                break
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise PermissionError("authorization expired during segmentation validation")
+                path_completed = False
+                break
             try:
                 with socket.create_connection((address, port), timeout=min(float(timeout), remaining)):
-                    if cancel.is_set():
-                        raise InterruptedError("validation cancelled")
-                    if time.monotonic() >= deadline:
-                        raise PermissionError("authorization expired during segmentation validation")
+                    if cancel.is_set() or time.monotonic() >= deadline:
+                        path_completed = False
+                        break
                     observed = "allowed"
                     break
             except InterruptedError:
-                raise
+                path_completed = False
+                break
             except (OSError, TimeoutError):
-                if cancel.is_set():
-                    raise InterruptedError("validation cancelled")
-                if time.monotonic() >= deadline:
+                if datetime.now(timezone.utc) >= authorization.expires_at:
                     raise PermissionError("authorization expired during segmentation validation")
+                if cancel.is_set() or time.monotonic() >= deadline:
+                    path_completed = False
+                    break
                 continue
-        if time.monotonic() >= deadline:
+        if datetime.now(timezone.utc) >= authorization.expires_at or time.monotonic() >= authorization_deadline:
             raise PermissionError("authorization expired during segmentation validation")
+        if not path_completed:
+            break
         violation = observed != expected
         out.append(SegmentationResult(
             source, destination, port, expected, observed, violation,
@@ -509,7 +521,7 @@ def test_segmentation_paths(
              "duration_ms": round((time.monotonic() - started) * 1000, 2),
              "interpretation": "A successful connection confirms reachability from the execution point; a failed connection is blocked_or_unreachable, not proof of firewall enforcement."},
         ))
-    if time.monotonic() >= deadline:
+    if datetime.now(timezone.utc) >= authorization.expires_at or time.monotonic() >= authorization_deadline:
         raise PermissionError("authorization expired during segmentation validation")
     return tuple(out)
 
