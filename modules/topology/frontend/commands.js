@@ -12,6 +12,7 @@ function initCommandPalette(){
   {label:"Open security relationship graph",hint:"Evidence-qualified asset, service, identity and threat correlations",route:"security-graph",keywords:"security relationship graph identities vulnerabilities indicators assets services findings correlation"} ,
   {label:"Open investigation workspace",hint:"Manage local cases, notes, evidence bookmarks and pivots",route:"investigation",keywords:"investigation case session notes evidence bookmarks pivots export import"},
   {label:"Open investigation assistant",hint:"Ask questions grounded in loaded topology and source evidence",route:"investigation-assistant",keywords:"investigation assistant evidence source citation provenance uncertainty ask question analyze"},
+  {label:"Open remediation workspace",hint:"Track finding-linked defensive plans, approvals and verification",route:"remediation",keywords:"remediation defense response approval tasks audit verification containment"},
   {label:"Review security findings",hint:"Evidence-backed findings",route:"findings",keywords:"security risk vulnerability"},
   {label:"Open traffic intelligence",hint:"Imported flow records",route:"traffic",keywords:"flows packets communication"},
   {label:"Open history",hint:"Historical snapshots",route:"history",keywords:"timeline snapshots changes"},

@@ -420,3 +420,18 @@ K31 Investigation Assistant is implemented on `feat/network-intelligence-3.0.0`:
 - Detailed behavior and limitations: `docs/investigation-assistant-k31.md`.
 
 **K31 implementation status:** code and regression coverage are committed; Python, Chromium and required GitHub Actions gates must complete before acceptance. The assistant is deliberately deterministic and local-first; it is not an LLM, does not infer missing facts, and does not replace analyst judgment.
+
+
+## K32 — Remediation Workspace execution record (2026-12-31)
+
+K32 adds a finding-linked planning and governance workspace on feat/network-intelligence-3.0.0:
+
+- Creates proposals from individual or bulk-loaded findings while preserving finding ID, active snapshot, original classification, source evidence count and bounded provenance summaries.
+- Retains supplied asset references and shows which resolve in the active topology without inventing missing relationships.
+- Adds proposed action, owner, target date, analyst notes, decision records and bounded append-only audit history.
+- Enforces explicit status transitions and rationale. Approval requires a separately named reviewer from the proposal author; this local guard does not authenticate identity.
+- Requires completion notes and a verification reference. Verified means an analyst recorded a reference, not independent technical validation.
+- Adds bounded, schema-validated JSON import/export and duplicate-safe merge.
+- Reuses Phase H as the defensive-analysis foundation. All records are planning-only; approval never changes firewall, routing, host, service or network state.
+
+**K32 implementation status:** source, documentation and contract tests are committed. Python/Chromium suites and Linux/Windows workflow gates remain to be run for the exact milestone commit.

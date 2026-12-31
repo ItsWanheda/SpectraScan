@@ -209,6 +209,16 @@
       ]
     },
     {
+      "id": "remediation-workspace",
+      "path": "remediation-workspace.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "investigation-assistant"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -238,7 +248,8 @@
         "digital-twin",
         "security-graph",
         "investigation-workspace",
-        "investigation-assistant"
+        "investigation-assistant",
+        "remediation-workspace"
       ]
     }
   ]
