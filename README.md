@@ -1,21 +1,20 @@
 <div align="center">
 
-# 🕵️ SpectraScan
+# 🟩 SpectraScan
 
-### Network Reconnaissance · Network Intelligence · Security Investigation
+### RECONNAISSANCE // NETWORK INTELLIGENCE // SECURITY INVESTIGATION
 
 <p>
-  <img src="https://img.shields.io/badge/Version-3.0.0-2563EB?style=for-the-badge" alt="Version 3.0.0">
+  <img src="https://img.shields.io/badge/3.0.0-STABLE-00FF9C?style=for-the-badge&logo=hackthebox&logoColor=00FF9C&labelColor=101820" alt="SpectraScan 3.0.0 stable">
+  <img src="https://img.shields.io/badge/OPERATOR-TOOLKIT-00FF9C?style=for-the-badge&logo=gnubash&logoColor=00FF9C&labelColor=101820" alt="Operator toolkit">
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/Go-Platform%20Tools-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go platform tools">
   <img src="https://img.shields.io/badge/License-MIT-16A34A?style=for-the-badge" alt="MIT License">
 </p>
 
-**An evidence-driven security assessment toolkit that combines network discovery, protocol intelligence, topology analysis, 3D investigation, historical context, and authorized validation.**
+**A modular security assessment toolkit for network reconnaissance, protocol enumeration, OSINT, topology intelligence, evidence-based investigation, and controlled validation.**
 
-[✨ Capabilities](#-capabilities) · [🚀 Quick start](#-quick-start) · [📦 Installation](#-installation) · [🧭 Network intelligence](#-network-intelligence-in-v30) · [🛡️ Responsible use](#️-security--responsible-use)
-
-<br>
+[Capabilities](#-capabilities) · [Getting started](#-getting-started) · [CLI reference](#-cli-usage) · [3d workbench](#-topology--3d-investigation) · [Configuration](#-configuration) · [Security](#-security--responsible-use)
 
 [Releases](https://github.com/ItsWanheda/SpectraScan/releases) ·
 [Documentation](docs/) ·
@@ -26,140 +25,128 @@
 
 ---
 
-## 📌 Overview
+## Overview
 
-SpectraScan is a modular Python toolkit for reconnaissance and authorized security assessments. It brings the original scanner, protocol-enumeration modules, OSINT utilities, web inspection, and structured reporting together with a network-intelligence platform.
+SpectraScan brings network scanning, service and protocol enumeration, OSINT utilities, web inspection, network topology analysis, and investigation workflows into one Python application.
 
-Version **3.0.0** introduces a unified topology and evidence foundation. Discovery data, service observations, relationships, findings, historical snapshots, and investigation results can be examined through a shared workflow and an offline interactive 3D workbench.
+The toolkit is designed to make assessment results easier to collect, understand, correlate, preserve, and review. It distinguishes direct observations from inferred relationships and potential security leads, and provides bounded execution controls for supported scanning workflows.
 
-The project is designed around three principles:
+### Design principles
 
-- **Evidence before conclusions:** observed facts, inferred relationships, heuristics, and suspected issues remain distinguishable.
-- **Controlled operations:** explicit authorization, bounded execution, timeouts, cancellation, and resource limits.
-- **Reviewable results:** structured reports, provenance, historical comparisons, and human-readable investigation views.
+- **Evidence-led:** findings retain supporting observations and provenance; a port or banner alone is not treated as proof of a vulnerability.
+- **Controlled execution:** configurable timeouts, concurrency, target limits, cancellation, and request-rate controls.
+- **Investigation-ready:** structured output, topology relationships, historical context, and an offline interactive workbench.
+- **Modular:** scanner, protocol, OSINT, reporting, and topology functionality are separated into focused modules.
 
 > [!IMPORTANT]
-> SpectraScan is intended for systems and networks you own or are explicitly authorized to assess. A scan result is evidence for review—not, by itself, proof that a system is vulnerable or compromised.
+> Use SpectraScan only on systems you own or have explicit permission to assess. You are responsible for defining the authorized scope and following the applicable rules of engagement.
 
 ## ✨ Capabilities
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### Network reconnaissance
 
-### 🌐 Network reconnaissance
-- TCP connect, SYN/raw-socket, and UDP probing
-- Port ranges, lists, and common-port selections
-- IPv4 and IPv6 discovery context
-- Host and service inventory
-- Bounded concurrency and scan deadlines
-- Cooperative cancellation and partial results
-- Quick, Standard, Deep, and Custom profiles
+Discover reachable hosts and inspect exposed network services.
 
-</td>
-<td width="50%" valign="top">
+- TCP connect, SYN, and UDP port scanning.
+- Port selection by list, range, common ports, or all ports.
+- IPv4 and supported IPv6 single-host scanning.
+- IPv4 CIDR network scanning with target limits.
+- Host discovery through ping sweep and ARP scan options.
+- Service banner collection and basic service identification.
+- OS fingerprinting where supported.
+- Traceroute and firewall reachability checks.
+- Quick, Standard, Deep, and Custom scan profiles.
+- Concurrency, per-connection timeout, global deadline, and cancellation controls.
 
-### 🔬 Protocol intelligence
-- SMB/CIFS and SNMP
-- LDAP/LDAPS and RDP
-- SMTP, DNS, and NFS
-- VNC/RFB, Redis, and MongoDB
-- SIP and RTSP
-- MySQL, PostgreSQL, and MSSQL
-- Structured protocol outcomes and errors
+### Protocol and service enumeration
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+Collect protocol-specific information from supported services.
 
-### 🕵️ OSINT and web inspection
-- Domain, DNS, IP, and ASN lookups
-- Supported email and phone intelligence providers
-- Image metadata and link discovery
-- HTTP method and header inspection
-- Bounded recursive web enumeration
-- TLS certificate and protocol inspection
-- Optional NVD/CVE correlation
+- SMB/CIFS, LDAP, SNMP, RDP, SMTP, DNS, and NFS.
+- VNC/RFB, Redis, MongoDB, SIP, and RTSP.
+- Database service inspection for supported database protocols.
+- Structured module results and error reporting.
+- Optional credential validation workflows with explicit safety constraints.
 
-</td>
-<td width="50%" valign="top">
+### OSINT and domain intelligence
 
-### 🧭 Network intelligence
-- Canonical topology and asset identities
-- Device and service intelligence
-- Observed and inferred relationships
-- Historical topology snapshots and diffs
-- Attack-path and segmentation analysis
-- Security posture and control verification
-- Interactive offline 3D investigation
+Gather publicly available context about supported targets.
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+- Domain and DNS intelligence.
+- IP address intelligence and optional Shodan enrichment.
+- Email and phone intelligence through supported providers.
+- DNS zone inspection where supported.
+- Link discovery.
+- Image metadata extraction.
+- Optional NVD/CVE correlation for observed services.
 
-### 🧪 Authorized validation
-- Scope-bound TCP reachability checks
-- Bounded service fingerprint validation
-- TLS protocol and certificate checks
-- Segmentation-path tests
-- Firewall expectation correlation
-- Time, target, rate, and concurrency limits
-- Audit-friendly validation reports
+Provider-backed features may require API keys, internet access, and compliance with provider quotas and terms.
 
-</td>
-<td width="50%" valign="top">
+### Web and TLS inspection
 
-### 📊 Investigation and reporting
-- Evidence-linked findings and provenance
-- JSON, HTML, Markdown, and CSV reports
-- Searchable topology inventory
-- Case workspace and investigation history
-- Human-reviewed remediation proposals
-- Exportable offline workbench
-- Release archives and SHA-256 checksums
+Inspect web-facing services using bounded requests.
 
-</td>
-</tr>
-</table>
+- HTTP response and header inspection.
+- HTTP method inspection.
+- TLS certificate and protocol checks.
+- Wordlist-based web path enumeration.
+- Optional recursive path discovery with depth, request-rate, and path-count limits.
+- Structured web-enumeration results and errors.
 
-## 🧭 Network intelligence in V3.0
+### Network topology and intelligence
 
-V3.0 builds on the existing SpectraScan application rather than replacing its established scanner and protocol modules. Its network-intelligence work is organized into the following layers.
+Turn collected network data into a reviewable network model.
 
-| Layer | Focus | What it contributes |
-|---|---|---|
-| **Phase A** | Topology foundation | Versioned topology models, stable identifiers, validation, and evidence provenance. |
-| **Phase B** | Network discovery | Bounded IPv4/IPv6 discovery, subnet and gateway context, host inventory, and graph conversion. |
-| **Phase C** | Network intelligence | Device fingerprints, service inventory, observed relationships, findings, and evidence-aware enrichment. |
-| **Phase D** | 3D visualization | Offline interactive network workbench, searchable inventory, evidence inspection, camera controls, and exports. |
-| **Phase E** | Historical intelligence | Topology snapshots, historical comparisons, graph changes, and path analysis. |
-| **Phase F** | Investigation analysis | Attack-path ranking, segmentation analysis, graph centrality, bridges, articulation points, and risk context. |
-| **Phase G** | Threat intelligence | Behavioural anomaly signals and threat-indicator correlation with conservative evidence labels. |
-| **Phase H** | Defensive planning | Firewall analysis, containment planning, dependency-aware response proposals, and remediation tracking. |
-| **Phase I** | Security assurance | Asset posture, policy evaluation, attack-surface inventory, security events, and defensive-control verification. |
-| **Phase J** | Active validation | Explicitly authorized TCP/TLS and segmentation checks under bounded scope and execution limits. |
+- Normalized asset and service inventory.
+- Canonical topology data and validation.
+- Device and service intelligence.
+- Observed and inferred network relationships.
+- Security relationship graph.
+- Attack-surface and attack-path analysis.
+- Segmentation and network-path analysis.
+- Historical snapshots and topology comparisons.
+- Threat-indicator correlation and anomaly signals.
+- Security posture and defensive-control context.
 
-### Investigation workbench milestones
+### 3D investigation workbench
 
-The K18–K37 work added the visualization and investigation capabilities around the Phase A–J foundation:
+Explore topology and investigation data in an offline browser-based interface.
 
-- **K18–K21 — 3D engine and interaction:** Three.js/WebGL rendering foundation, device-aware 3D representations, relationship visualization, and advanced camera interaction.
-- **K22–K25 — Workspace and intelligence views:** layout management, asset inspection, intelligence dashboards, and attack-surface exploration.
-- **K26–K29 — Graph and temporal analysis:** attack-path visualization, historical timeline, network digital-twin concepts, and security relationship graph.
-- **K30–K31 — Investigation experience:** case-oriented investigation workspace and evidence-grounded assistance that references collected data, preserves provenance, and communicates uncertainty.
-- **K32 — Remediation planning:** evidence-linked proposals, human approval, impact references, and audit history. Proposals are planning artifacts; they do not silently change network controls.
-- **K33 — Collaboration records:** case comments, role labels, local audit history, portable room packages, and same-browser presence. This offline viewer does not provide authenticated remote collaboration or cross-device synchronization.
-- **K34 — Workspace usability:** saved views, filters, display preferences, keyboard workflows, and accessibility controls.
-- **K35 — Scale and performance:** paged inventory, cached grouping, optional worker sorting, and bounded performance telemetry.
-- **K36 — Security and regression gates:** cross-platform regression, browser, authorization, and dependency/security checks.
-- **K37 — Release readiness:** release validation, source archive generation, Go platform packages, and SHA-256 checksum artifacts.
+- Interactive Three.js/WebGL network visualization.
+- Device-aware 3D representations.
+- Relationship and graph visualization.
+- Searchable asset inventory and inspection panels.
+- Camera navigation and interaction controls.
+- Investigation layouts, saved views, and filters.
+- Historical and attack-path context where supplied by imported data.
+- Evidence inspection and findings review.
+- Export support for supported visualization views.
 
-> [!NOTE]
-> The 3D workbench is an investigation and visualization surface. Imported topology and reports are analyzed locally; opening the generated HTML does not initiate a scan or contact the assessed network.
+The workbench visualizes imported data. Opening a generated HTML workbench does not start a scan or connect to the assessed network.
 
-## 🚀 Quick start
+### Evidence, cases, and reporting
+
+Preserve results and make them easier to review.
+
+- Structured scan reports and findings.
+- Evidence references, confidence, and provenance.
+- Case-oriented investigation workspace.
+- Historical investigation context.
+- Human-reviewed remediation proposals and audit records.
+- JSON, HTML, Markdown, and CSV reporting where supported.
+- Release archives and SHA-256 checksum artifacts.
+
+## 🚀 Getting started
+
+### Requirements
+
+| Requirement | Details |
+|---|---|
+| Python | **3.10 or newer** |
+| Git | Required to clone the repository |
+| Operating system | Linux, Windows, and macOS; some low-level features are platform-dependent |
+| Elevated privileges | Required for selected raw-packet operations, such as some SYN/ARP workflows |
+| Optional tools | Nmap, Npcap on Windows, ExifTool, Exiv2, and Tor depending on the feature used |
 
 ### 1. Clone the repository
 
@@ -168,7 +155,7 @@ git clone https://github.com/ItsWanheda/SpectraScan.git
 cd SpectraScan
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
 **Linux / macOS**
 
@@ -180,91 +167,123 @@ source .venv/bin/activate
 **Windows PowerShell**
 
 ```powershell
-py -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation, use the Python executable directly:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 ```
 
 ### 3. Install dependencies
 
-For a reproducible development install:
+Using pip:
 
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-If you use the project's uv-based development workflow:
+Using the uv development workflow:
 
 ```bash
 uv sync --locked --group dev
 ```
 
-### 4. Verify the installation
+### 4. Launch SpectraScan
+
+Start the interactive terminal interface:
+
+```bash
+python SpectraScan.py
+```
+
+Run a one-shot command without opening the interactive menu:
 
 ```bash
 python SpectraScan.py --help
 ```
 
 > [!TIP]
-> Start with a local lab or a small authorized target set. Confirm that the selected interface, privileges, and optional external providers are available before running broader discovery.
+> First run a small scan against a local lab host. Confirm the selected network interface, permissions, and optional provider credentials before expanding the target scope.
 
-## 🧰 Requirements and optional tools
+## 💻 CLI usage
 
-| Requirement / tool | Purpose |
-|---|---|
-| Python **3.10+** | Runtime |
-| Administrator/root privileges | Required only for operations that need raw sockets, such as some SYN scans |
-| Tor + an existing SOCKS proxy | Optional onion-service connectivity features |
-| ExifTool / Exiv2 | Optional additional image metadata extraction |
-| Nmap | Optional service/version enrichment where supported |
-| Npcap (Windows) | Optional raw-packet capabilities on Windows |
+SpectraScan supports an interactive menu and command-line workflows. The examples below show common invocation patterns. Use `python SpectraScan.py --help` and the relevant subcommand's help output as the authoritative reference for the options available in your checkout.
 
-External intelligence providers may require API credentials and may apply their own rate limits, quotas, or availability restrictions.
-
-## ⚡ Common workflows
-
-### Start the interactive CLI
+### General help
 
 ```bash
-python SpectraScan.py
+python SpectraScan.py --help
+python SpectraScan.py topology --help
+python SpectraScan.py topology 3d --help
+python SpectraScan.py topology validate --help
 ```
 
-### Run a bounded TCP scan
+### Port scanning
+
+Scan selected TCP ports on one authorized host:
 
 ```bash
-python SpectraScan.py -t 192.168.1.10 -p 22,80,443 --profile standard
+python SpectraScan.py -t 192.168.1.10 -p 22,80,443
 ```
 
-### Use a scan profile
+Scan a port range:
 
 ```bash
-python SpectraScan.py -t 192.168.1.10 --profile quick --scan-timeout 45
+python SpectraScan.py -t 192.168.1.10 -p 1-1000
+```
+
+Use a named profile:
+
+```bash
+python SpectraScan.py -t 192.168.1.10 --profile quick
 python SpectraScan.py -t 192.168.1.10 --profile standard
 python SpectraScan.py -t 192.168.1.10 --profile deep
 ```
 
-- **quick** — common ports and a shorter deadline.
-- **standard** — balanced defaults for routine inspection.
-- **deep** — broader TCP inspection with supported HTTP/TLS and bounded NVD correlation.
-- **custom** — configure individual scan options explicitly.
+Set execution limits:
 
-### Discover hosts on an authorized subnet
+```bash
+python SpectraScan.py -t 192.168.1.10 \
+  --profile standard \
+  --scan-timeout 120 \
+  --max-targets 64
+```
+
+Select a scan type:
+
+```bash
+python SpectraScan.py -t 192.168.1.10 --scan-type tcp
+python SpectraScan.py -t 192.168.1.10 --scan-type syn
+python SpectraScan.py -t 192.168.1.10 --scan-type udp
+```
+
+SYN scanning requires the relevant raw-packet privileges and platform support. UDP silence may be reported as `open|filtered`; it is not proof that a port is open.
+
+### Network discovery
+
+Discover hosts on an explicitly authorized IPv4 subnet:
 
 ```bash
 python SpectraScan.py -t 192.168.1.0/24 --ping-sweep --max-targets 1024
 python SpectraScan.py -t 192.168.1.0/24 --arp-scan
 ```
 
-CIDR discovery is bounded by `--max-targets`. Larger scopes require the applicable explicit confirmation.
+Large network or port ranges may require explicit confirmation. Respect the configured target limits.
 
-### Inspect HTTP and TLS
+### HTTP and TLS inspection
 
 ```bash
 python SpectraScan.py -t https://example.com -p 443 --tls-scan
 python SpectraScan.py -t http://127.0.0.1:8000 -p 8000 --http-enum
 ```
 
-### Run bounded web discovery
+### Web path enumeration
+
+Run bounded enumeration against a test service:
 
 ```bash
 python SpectraScan.py -t http://127.0.0.1:8000 --web-enum \
@@ -274,47 +293,63 @@ python SpectraScan.py -t http://127.0.0.1:8000 --web-enum \
   --web-max-paths 100
 ```
 
-Use conservative request rates and a small wordlist when testing against a local service.
+Keep request rates and wordlists small unless the approved assessment scope explicitly permits more traffic.
 
-### Run OSINT lookups
+### OSINT commands
+
+Domain intelligence:
 
 ```bash
-# Domain intelligence
 python SpectraScan.py -d example.com -o domain.json
+```
 
-# IP intelligence
+IP intelligence:
+
+```bash
 python SpectraScan.py -i 8.8.8.8 -o ip.json
+```
 
-# Email intelligence
+Email intelligence:
+
+```bash
 python SpectraScan.py -e user@example.com -o email.json
+```
 
-# Image metadata
+Phone intelligence:
+
+```bash
+python SpectraScan.py --phone "+12025550123" -o phone.json
+```
+
+Image metadata:
+
+```bash
 python SpectraScan.py --image ./sample.jpg -o image.json
 ```
 
-Some OSINT features require provider credentials configured in the environment.
+Some OSINT commands depend on third-party services and may require API credentials.
 
-### Enumerate a protocol
+### Protocol enumeration
+
+Examples of protocol-specific CLI workflows:
 
 ```bash
 python SpectraScan.py -t 192.168.1.10 --smb -o smb.json
 python SpectraScan.py -t 192.168.1.10 --ldap -o ldap.json
 ```
 
-Other protocol modules are available through the interactive menu and supported one-shot CLI options. Run `--help` for the exact options available in your checkout.
+Other protocol modules are available through the interactive interface and supported CLI options. Check `--help` for the exact flags and required arguments.
 
-## 🧩 Topology and 3D investigation
+### Topology and 3D workbench
 
-The topology command family works with structured topology data and supported phase reports.
-
-### Inspect topology commands
+Inspect topology command options:
 
 ```bash
 python SpectraScan.py topology --help
 python SpectraScan.py topology 3d --help
 ```
 
-### Generate an offline 3D workbench
+Generate an offline workbench from topology and supported report inputs:
 
 ```bash
 python SpectraScan.py topology 3d \
@@ -325,13 +360,11 @@ python SpectraScan.py topology 3d \
   --output ./reports/spectrascan-3d.html
 ```
 
-Open the generated HTML file in a modern browser. Depending on the imported data, the workbench provides network inventory, relationship views, evidence inspection, findings, overview panels, camera interaction, and export tools.
+Open the generated HTML file in a modern browser. The panels and analysis views available depend on the data imported into the workbench.
 
-See the [Phase D visualization guide](docs/network-visualization-phase-d.md) and the [Phase J validation guide](docs/active-network-validation-phase-j.md) for detailed workflows and constraints.
+### Authorized active validation
 
-### Run authorized active validation
-
-Phase J active checks require an authorization JSON file defining the permitted targets and/or CIDR scope. The validation engine applies target, port, concurrency, rate, and timeout limits.
+Active validation must be constrained by an authorization document and a validation configuration. Review the Phase J documentation and the command help before running a job.
 
 ```bash
 python SpectraScan.py topology validate \
@@ -346,23 +379,55 @@ python SpectraScan.py topology validate \
 ```
 
 > [!WARNING]
-> Active validation sends traffic to target systems. Only run it with explicit authorization, within the exact approved scope, and in accordance with the applicable rules of engagement. It does not provide permission to exploit, brute-force, or alter target systems.
+> Active validation sends traffic to target systems. Only run it with explicit authorization, within the approved scope, and under the applicable rules of engagement. SpectraScan's validation features are not permission to exploit, brute-force, disrupt, or modify systems.
 
-## 📊 Reports and evidence
+## 📁 Project structure
 
-SpectraScan supports structured outputs for review and downstream workflows:
+```text
+SpectraScan/
+├── SpectraScan.py           # Main application and CLI entry point
+├── core/                    # Shared application foundations
+├── modules/
+│   ├── async_scanner.py     # Asynchronous port scanning
+│   ├── scan_config.py       # Scan configuration and execution controls
+│   ├── models.py            # Shared result and error models
+│   ├── findings.py          # Finding and observation utilities
+│   ├── reporting.py         # Report preparation and output
+│   ├── report_store.py      # Local report storage
+│   ├── web_enumerator.py    # Bounded web path enumeration
+│   ├── smb_enum.py          # SMB enumeration
+│   ├── ldap_enum.py         # LDAP enumeration
+│   ├── snmp_enum.py         # SNMP enumeration
+│   ├── dns_zone.py          # DNS zone intelligence
+│   └── ...                  # Additional protocol, OSINT and topology modules
+├── schemas/                 # Versioned data and report schemas
+├── tests/                   # Automated regression and integration tests
+├── docs/                    # Feature guides and operational documentation
+├── .github/workflows/       # CI, security and release automation
+├── CHANGELOG.md             # Release history
+├── SECURITY.md              # Vulnerability reporting and support policy
+├── VERSION                  # Project version
+├── pyproject.toml           # Project metadata and dependencies
+├── uv.lock                  # Locked uv dependency resolution
+├── requirements.txt         # pip dependency list
+└── LICENSE                  # MIT license
+```
 
-| Format | Typical use |
+The module directory contains the scanner, protocol enumerators, OSINT utilities, topology models and analysis, and reporting components. The tree above highlights key entry points; consult the repository for the complete module list.
+
+## 📊 Reports and output
+
+SpectraScan can produce structured output for machine processing and human review.
+
+| Format | Purpose |
 |---|---|
-| **JSON** | Machine-readable scan data, topology, and findings |
-| **HTML** | Browser-based report and investigation review |
-| **Markdown** | Documentation and human-readable summaries |
-| **CSV** | Tabular service observations and findings |
-| **PNG** | Image export from supported visualization views |
+| JSON | Scan results, topology, findings, and evidence data |
+| HTML | Browser-based report and investigation views |
+| Markdown | Human-readable summaries and documentation |
+| CSV | Tabular observations and findings |
+| PNG | Export from supported visualization views |
 
-Reports can include scan identifiers, timestamps, duration, completion status, structured errors, service observations, findings, evidence, confidence, and remediation context.
-
-The versioned JSON report format is `spectrascan-report` schema `1.0.0`. Treat the schema as a compatibility contract; consult the schema and changelog when integrating reports into external systems.
+The exact formats available depend on the command and module. Keep the original structured output when exporting a report to another format.
 
 Default report storage:
 
@@ -370,25 +435,34 @@ Default report storage:
 ~/.local/share/SpectraScan/
 ```
 
-Set `SPECTRASCAN_HOME` to select a different report directory.
+Set `SPECTRASCAN_HOME` to use a different report directory.
 
 > [!TIP]
-> Preserve the original JSON evidence alongside exported HTML or CSV views. A rendered report is useful for review, while structured source data supports reproducibility and later comparisons.
+> Keep raw JSON reports with exported HTML or CSV files. The structured source data is more useful for reproducibility, later comparisons, and automated processing.
 
 ## ⚙️ Configuration
 
-### Timing profiles
+### Scan profiles
 
-| Profile | Description |
+| Profile | Intended use |
+|---|---|
+| `quick` | Fast, limited initial inspection |
+| `standard` | Balanced routine assessment |
+| `deep` | Broader inspection with supported enrichment |
+| `custom` | Explicitly configured scan parameters |
+
+### Timing templates
+
+| Template | Behaviour |
 |---|---|
 | `T0` | Very slow |
 | `T1` | Slow |
 | `T2` | Conservative |
-| `T3` | Balanced default |
+| `T3` | Balanced |
 | `T4` | Aggressive |
-| `T5` | Fastest / noisiest |
+| `T5` | Fastest and noisiest |
 
-Named profiles (`quick`, `standard`, `deep`, and `custom`) provide higher-level scan configurations. The global `--scan-timeout` accepts 1–3600 seconds. Per-connection timeouts and the scan-wide deadline are separate controls.
+Use conservative timing and request rates on production systems. The scan-wide deadline and per-connection timeout are separate controls.
 
 ### Environment variables
 
@@ -403,68 +477,69 @@ Named profiles (`quick`, `standard`, `deep`, and `custom`) provide higher-level 
 | `EMAILREP_KEY` | emailrep.io access |
 | `HTTP_PROXY` | Outbound HTTP proxy where supported |
 
-🔐 Keep API keys and other secrets in environment variables or a secrets manager. Never commit credentials, tokens, or private assessment data.
+Store credentials in environment variables or a secrets manager. Never commit API keys, tokens, or private assessment data.
 
 ## 🧪 Development and testing
 
-Install the locked development environment and run the core regression checks from the repository root:
+Install the development dependencies:
 
 ```bash
 uv sync --locked --group dev
+```
+
+Compile the Python application and modules:
+
+```bash
 uv run python -m compileall -q SpectraScan.py modules tests
+```
+
+Run the unittest suite:
+
+```bash
 uv run python -m unittest discover -s tests -p "test_*.py"
+```
+
+Run coverage:
+
+```bash
 uv run coverage run --branch --source=modules.topology,modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
 uv run coverage report --fail-under=35
 ```
 
-The V3 release workflow also performs release-readiness checks, security/dependency auditing, browser regression checks, and Go platform builds. Review the workflow files for the exact current matrix and release gates.
+Run security and dependency checks:
 
-Automated tests cannot prove that every protocol behaves identically against every real-world service. Validate integrations in a controlled lab before relying on them in production assessments.
-
-## 🗂️ Project layout
-
-```text
-SpectraScan/
-├── SpectraScan.py
-├── core/                  # Shared application foundations
-├── modules/               # Scanner, protocol, OSINT and topology modules
-├── tests/                 # Regression and integration tests
-├── schemas/               # Versioned report and topology schemas
-├── docs/                  # Phase and feature documentation
-├── .github/workflows/     # CI and release automation
-├── CHANGELOG.md
-├── SECURITY.md
-├── VERSION
-├── pyproject.toml
-├── uv.lock
-└── requirements.txt
+```bash
+uv run bandit -r SpectraScan.py modules
+uv run pip-audit
 ```
+
+The CI and release workflows perform additional platform, browser, and release-artifact checks. See `.github/workflows/` for the current workflow definitions.
 
 ## 🛡️ Security & responsible use
 
-SpectraScan is a dual-use security assessment tool. You are responsible for ensuring that every operation is lawful and authorized.
+SpectraScan is a dual-use security assessment toolkit. You are responsible for ensuring that every operation is lawful and authorized.
 
-- ✅ Obtain explicit permission before scanning, enumerating, or validating a system.
-- 🎯 Define permitted targets, exclusions, and rules of engagement before active checks.
-- 🐢 Use conservative timeouts, concurrency, request rates, and attempt limits.
-- 🔐 Protect credentials, API keys, topology files, and generated reports.
-- 🧭 Treat OS fingerprints, inferred relationships, and CVE correlations as leads—not definitive conclusions.
-- 🧾 Keep evidence and provenance intact when sharing findings.
-- 🚫 Do not use the tool for unauthorized access, disruption, or destructive activity.
+- Obtain explicit permission before scanning, enumerating, or validating a system.
+- Define approved targets, exclusions, and rules of engagement before active checks.
+- Use conservative timeouts, concurrency, request rates, and target limits.
+- Protect credentials, API keys, topology files, and generated reports.
+- Treat fingerprints, inferred relationships, and CVE correlations as investigation leads—not definitive conclusions.
+- Preserve evidence and provenance when sharing findings.
+- Do not use the toolkit for unauthorized access, disruption, or destructive activity.
 
-For vulnerability disclosure instructions and supported release lines, read [SECURITY.md](SECURITY.md).
+For vulnerability disclosure instructions and supported release lines, see [SECURITY.md](SECURITY.md).
 
 ## 🤝 Contributing
 
-Contributions are welcome, particularly reproducible bug reports, regression tests, documentation improvements, and focused feature work.
+Contributions are welcome, especially reproducible bug reports, regression tests, documentation improvements, and focused feature work.
 
 1. Open an issue describing the problem or proposed change.
 2. Create a focused branch.
-3. Add regression tests for behavior changes.
-4. Run the relevant test commands.
+3. Add regression tests for behaviour changes.
+4. Run the relevant checks.
 5. Submit a pull request with implementation details, validation results, and known limitations.
 
-Keep changes scoped and avoid committing secrets, private reports, or generated assessment data.
+Do not commit credentials, private reports, or generated assessment data.
 
 ## 📜 License
 
