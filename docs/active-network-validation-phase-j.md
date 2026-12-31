@@ -85,7 +85,10 @@ targets fail closed. Keep authorization records under change control.
 Hard limits: 256 targets, 256 ports, 4,096 resolved probes, concurrency 1–32,
 rate 0.1–100 probe starts/second, per-connection timeout 0.05–15 seconds, total CLI deadline 1–3600 seconds.
 Ctrl+C requests cooperative cancellation. Every report records authorization
-identity, ticket, expiry, test counts and evidence.
+identity, ticket, purpose, expiry, exact authorized targets/networks, start and
+completion timestamps, test counts, and per-probe TCP evidence. Security-intelligence
+correlation accepts only successful TCP evidence whose endpoint is inside that
+recorded scope and whose observation time falls within the report window.
 
 ## Job configuration
 
