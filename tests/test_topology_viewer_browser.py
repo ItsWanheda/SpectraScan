@@ -489,6 +489,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#advancedPresetSave").click()
                 self.assertEqual(page.locator("#advancedPresetSelect option").count(), 2)
                 page.locator("#advancedFilterClear").click()
+                page.locator("#advancedPresetSelect").select_option(label="HTTPS exposure review")
                 page.locator("#advancedPresetApply").click()
                 self.assertIn("Services 1 matching / 2 excluded / 3 total", page.locator("#advancedFilterSummary").inner_text())
                 page.evaluate("window.prompt = () => 'HTTPS review renamed'")
