@@ -339,6 +339,13 @@ def _discover(args):
     max_targets = profile.max_targets if max_targets_arg is None else max_targets_arg
     scan_timeout = profile.scan_timeout if scan_timeout_arg is None else scan_timeout_arg
     rate_per_second = profile.rate_per_second if rate_arg is None else rate_arg
+    destination = Path(args.output).expanduser()
+    if destination.is_symlink():
+        raise ValueError("topology output must not be a symbolic link")
+    if destination.exists() and not destination.is_file():
+        raise ValueError("topology output destination must be a regular file")
+    if destination.exists() and not args.overwrite:
+        raise FileExistsError(f"refusing to overwrite existing output: {destination}")
     hub = DiscoveryEventHub()
     if getattr(args, "resume", False) and not getattr(args, "checkpoint", None):
         raise ValueError("--resume requires --checkpoint")
