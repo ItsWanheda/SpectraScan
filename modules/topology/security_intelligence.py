@@ -207,8 +207,11 @@ def _validation_rows(validation: Any) -> tuple[
     audit = payload.get("audit")
     if (not isinstance(authorization, Mapping) or
             not all(isinstance(authorization.get(key), str) and authorization.get(key).strip()
-                    for key in ("authorized_by", "ticket", "expires_at"))):
+                    for key in ("authorized_by", "ticket", "purpose", "expires_at"))):
         raise ValueError("active validation report is missing authorization provenance")
+    _bounded_text(authorization["authorized_by"], "validation authorized_by", 120)
+    _bounded_text(authorization["ticket"], "validation authorization ticket", 120)
+    _bounded_text(authorization["purpose"], "validation authorization purpose", 300)
 
     started_at = _utc(payload.get("started_at"), "validation started_at")
     completed_at = _utc(payload.get("completed_at"), "validation completed_at")
