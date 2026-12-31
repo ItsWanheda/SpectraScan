@@ -27,7 +27,7 @@ from .discovery import (
     build_topology, derive_networks, discover_local, merge_discovery_results,
     resolve_host_addresses,
 )
-from .event_stream import DiscoveryEventHub
+from .event_stream import MAX_EVENT_BYTES, DiscoveryEventHub
 from .intelligence import IntelligenceReport, ServiceObservation, analyze_network
 from .models import ObservationEvidence
 from .phase_j import AuthorizationScope
@@ -42,6 +42,50 @@ MAX_GO_EVIDENCE_PER_HOST = 128
 MAX_GO_SERVICES_PER_HOST = 8
 _MAX_STDERR_BYTES = 32 * 1024
 _SHUTDOWN_GRACE_SECONDS = 5.0
+
+
+def _graph_event_batches(graph: Any):
+    """Yield JSON-size-bounded graph updates, preserving node-before-edge order."""
+    nodes = [node.to_dict() for node in graph.nodes]
+    edges = [edge.to_dict() for edge in graph.edges]
+    combined = {"nodes": nodes, "edges": edges}
+    if len(json.dumps(combined, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False).encode("utf-8")) <= MAX_EVENT_BYTES:
+        yield nodes, edges
+        return
+
+    empty_payload_size = len(json.dumps(
+        {"nodes": [], "edges": []}, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8"))
+
+    def bounded_chunks(rows: list[dict[str, Any]], field: str):
+        encoded_rows = [
+            json.dumps(row, ensure_ascii=False, separators=(",", ":"),
+                       allow_nan=False).encode("utf-8")
+            for row in rows
+        ]
+        batch: list[dict[str, Any]] = []
+        size = empty_payload_size
+        for row, encoded in zip(rows, encoded_rows):
+            extra = len(encoded) + (1 if batch else 0)
+            if size + extra > MAX_EVENT_BYTES:
+                if not batch:
+                    raise GoEngineProtocolError(
+                        f"single topology {field} record exceeds the event size limit"
+                    )
+                yield batch
+                batch = [row]
+                size = empty_payload_size + len(encoded)
+            else:
+                batch.append(row)
+                size += extra
+        if batch:
+            yield batch
+
+    for batch in bounded_chunks(nodes, "node"):
+        yield batch, []
+    for batch in bounded_chunks(edges, "edge"):
+        yield [], batch
 
 
 class GoEngineError(RuntimeError):
@@ -1117,10 +1161,10 @@ class GoEngineAdapter:
         responsive = [item for item in result.discovery.observations if item.status == "responsive"]
         if responsive:
             graph = build_topology(result.discovery, snapshot_id=result.snapshot_id)
+            for node_batch, edge_batch in _graph_event_batches(graph):
             await emit("asset", {
                 "engine": "go", "snapshot_id": result.snapshot_id,
-                "nodes": [node.to_dict() for node in graph.nodes],
-                "edges": [edge.to_dict() for edge in graph.edges],
+                "nodes": node_batch, "edges": edge_batch,
             })
         await emit("progress", {
             "status": result.status, "engine": "go",
