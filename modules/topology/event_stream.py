@@ -109,8 +109,10 @@ class DiscoveryEventServer:
                     return
                 supplied = parse_qs(parsed.query).get("token", [""])[0]
                 origin = self.headers.get("Origin", "")
-                allowed_origin = origin in {"http://127.0.0.1", "http://localhost", "http://[::1]"}
-                if origin and origin != "null" and not allowed_origin:
+                allowed_origin = origin == "null" or origin in {
+                    "http://127.0.0.1", "http://localhost", "http://[::1]"
+                }
+                if origin and not allowed_origin:
                     self.send_error(403)
                     return
                 if not secrets.compare_digest(supplied, token):
