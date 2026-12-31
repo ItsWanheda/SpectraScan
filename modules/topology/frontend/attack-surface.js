@@ -7,7 +7,7 @@ function attackSurfaceExternalLabel(service){
  const positive=new Set(["internet-facing","internet-exposed","external","external-facing","public","public-facing","publicly-exposed"]);
  return [service.internet_facing,service.internet_exposed,service.externally_reachable,service.publicly_exposed].some(value=>value===true)||labels.some(value=>positive.has(value));
 }
-function attackSurfaceExternalVantageRecord(record){
+function attackSurfaceExternalVantageClaimRecord(record){
  if(record?.external_vantage===true||record?.verified_external_vantage===true||record?.details?.external_vantage===true)return true;
  const d=record?.details&&typeof record.details==="object"?record.details:{};
  const named=[record?.vantage,record?.observer,record?.observer_type,record?.observer_role,record?.network_position,
@@ -17,9 +17,9 @@ function attackSurfaceExternalVantageRecord(record){
  const descriptions=[record?.source,record?.method,d.source,d.method].map(attackSurfaceNorm);
  return descriptions.some(value=>/(?:^|-)(?:external|internet|public)-(?:vantage|observer|scan|probe|perspective)(?:-|$)/.test(value));
 }
-function attackSurfaceExternalVantage(service){
+function attackSurfaceExternalVantageClaimed(service){
  const evidence=Array.isArray(service.evidence)?service.evidence:[];
- return evidence.length>0&&(attackSurfaceExternalVantageRecord(service)||evidence.some(attackSurfaceExternalVantageRecord));
+ return evidence.length>0&&(attackSurfaceExternalVantageClaimRecord(service)||evidence.some(attackSurfaceExternalVantageClaimRecord));
 }
 function attackSurfaceReachability(service){
  const state=attackSurfaceNorm(service.state||service.status||service.reachability_state);
@@ -89,10 +89,9 @@ function buildAttackSurfaceRecords(){
   const leads=[...linked.values()];
   const reachable=attackSurfaceReachability(service);
   const externalLabel=attackSurfaceExternalLabel(service);
-  const externalVantage=attackSurfaceExternalVantage(service);
-  const externalVerified=reachable&&externalVantage;
-  const exposureState=externalVerified?"External vantage verified":externalLabel?"External-facing label · vantage unverified":reachable?"Network reachable · vantage unspecified":"Exposure not verified";
-  return {service,host,serviceNode,evidence,leads,reachable,externalLabel,externalVantage,externalVerified,exposureState,
+  const externalVantageClaimed=attackSurfaceExternalVantageClaimed(service);
+  const exposureState=externalVantageClaimed?"External vantage claim · unverified":externalLabel?"External-facing label · vantage unverified":reachable?"Network reachable · vantage unspecified":"Exposure not verified";
+  return {service,host,serviceNode,evidence,leads,reachable,externalLabel,externalVantageClaimed,exposureState,
    qualifiedLeads:leads.filter(f=>Array.isArray(f.evidence)&&f.evidence.length>0)};
  });
 }
@@ -110,11 +109,11 @@ function renderAttackSurface(){
  const actions=make("div","dashboard-actions");
  actions.append(button("Open topology","",()=>showTab("details")),button("Attack paths","",()=>showTab("attack-paths")),button("Review security findings","",()=>showTab("findings")));
  head.append(intro,actions);root.append(head);
- const externalVerified=records.filter(row=>row.externalVerified).length;
+ const externalVantageClaims=records.filter(row=>row.externalVantageClaimed).length;
  const metrics=[["Service records",records.length,"Matching imported observations"],
   ["Reported reachable",records.filter(row=>row.reachable).length,"Open or reachable state supplied by the report"],
   ["External-facing labels",records.filter(row=>row.externalLabel).length,"Explicit classification; vantage may be unknown"],
-  ["External vantage verified",externalVerified,"Reachable record plus explicit external vantage evidence"],
+  ["External vantage claims",externalVantageClaims,"Report-provided claim; not independently verified"],
   ["Evidence-backed leads",uniqueQualified.length,"Linked findings with attached evidence"],
   ["High / critical leads",critical,"Severity labels from supplied findings"]];
  const grid=make("section","attack-surface-metrics");grid.setAttribute("aria-label","Attack surface metrics");
@@ -124,7 +123,7 @@ function renderAttackSurface(){
  const query=document.createElement("input");query.type="search";query.className="search attack-surface-search";query.placeholder="Filter address, hostname, service, port…";query.setAttribute("aria-label","Filter attack surface services");query.value=attackSurfaceQuery;
  query.addEventListener("input",()=>{attackSurfaceQuery=query.value;renderAttackSurface();const next=$("attackSurfaceQuery");next?.focus();if(next){next.setSelectionRange(attackSurfaceQuery.length,attackSurfaceQuery.length);}});
  const filters=make("div","attack-surface-filter-buttons");
- for(const [key,label] of [["all","All services"],["reachable","Reachable"],["external-label","External-facing"],["external-vantage","External vantage"],["leads","With evidence-backed leads"]]){
+ for(const [key,label] of [["all","All services"],["reachable","Reachable"],["external-label","External-facing"],["external-vantage","External vantage claims"],["leads","With evidence-backed leads"]]){
   const b=button(label,"attack-surface-filter"+(attackSurfaceFilter===key?" active":""),()=>{attackSurfaceFilter=key;renderAttackSurface();});
   b.setAttribute("aria-pressed",String(attackSurfaceFilter===key));filters.append(b);
  }
@@ -136,12 +135,12 @@ function renderAttackSurface(){
   if(q&&!hay.includes(q))return false;
   if(attackSurfaceFilter==="reachable"&&!row.reachable)return false;
   if(attackSurfaceFilter==="external-label"&&!row.externalLabel)return false;
-  if(attackSurfaceFilter==="external-vantage"&&!row.externalVerified)return false;
+  if(attackSurfaceFilter==="external-vantage"&&!row.externalVantageClaimed)return false;
   if(attackSurfaceFilter==="leads"&&!row.qualifiedLeads.length)return false;
   return true;
- }).sort((a,b)=>Number(b.externalVerified)-Number(a.externalVerified)||Number(b.externalLabel)-Number(a.externalLabel)||Number(b.reachable)-Number(a.reachable)||String(a.service.address||"").localeCompare(String(b.service.address||""))||Number(a.service.port||0)-Number(b.service.port||0));
+ }).sort((a,b)=>Number(b.externalVantageClaimed)-Number(a.externalVantageClaimed)||Number(b.externalLabel)-Number(a.externalLabel)||Number(b.reachable)-Number(a.reachable)||String(a.service.address||"").localeCompare(String(b.service.address||""))||Number(a.service.port||0)-Number(b.service.port||0));
  const inventory=make("section","dashboard-section attack-surface-inventory");
- inventory.append(make("h2","","Exposed service inventory"),make("p","dashboard-subtitle",visible.length+" displayed · "+records.length+" matching service records"));
+ inventory.append(make("h2","","Service observation inventory"),make("p","dashboard-subtitle",visible.length+" displayed · "+records.length+" matching service records"));
  if(!visible.length)inventory.append(make("div","dashboard-empty",records.length?"No service records match this local filter.":"No service observations were supplied for this snapshot."));
  const list=make("div","attack-surface-list");
  for(const row of visible.slice(0,500)){
@@ -156,13 +155,13 @@ function renderAttackSurface(){
   card.setAttribute("aria-label",title+" "+endpoint+" port "+port);
   const top=make("span","attack-surface-row-top");
   const label=make("span","attack-surface-row-title");label.append(make("strong","",title),make("small","",port+"/"+transport+" · "+endpoint));
-  const state=make("span","attack-surface-state "+(row.externalVerified?"verified":row.externalLabel?"external":row.reachable?"reachable":"unknown"),row.externalVerified?"External verified":row.externalLabel?"External label":row.reachable?"Reachable":"Unverified");
+  const state=make("span","attack-surface-state "+(row.externalVantageClaimed?"external":row.externalLabel?"external":row.reachable?"reachable":"unknown"),row.externalVantageClaimed?"Vantage claim":row.externalLabel?"External label":row.reachable?"Reachable":"Unverified");
   top.append(label,state);card.append(top);
   const meta=make("span","attack-surface-row-meta");
   meta.append(make("span","",host?.label||"Host identity not linked"),make("span","",row.evidence.length+" evidence record(s)"),
    make("span","",row.qualifiedLeads.length+" evidence-backed lead(s)"));
   card.append(meta);
-  const context=make("span","attack-surface-row-context",row.externalVerified?"An external-vantage service observation is attached.":row.externalLabel?"External-facing classification is supplied, but explicit external-vantage evidence is absent.":row.reachable?"Service is reported reachable; vantage unspecified.":"No explicit open/reachable service state was supplied.");
+  const context=make("span","attack-surface-row-context",row.externalVantageClaimed?"The report claims an external vantage; this claim is not independently verified.":row.externalLabel?"External-facing classification is supplied, but external vantage is unverified.":row.reachable?"Service is reported reachable; vantage unspecified.":"No explicit open/reachable service state was supplied.");
   card.append(context);list.append(card);
  }
  inventory.append(list);root.append(inventory);
