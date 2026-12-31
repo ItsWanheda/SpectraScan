@@ -20,7 +20,10 @@ function remediationValidTask(task){
  if(!Array.isArray(task.source_evidence)||task.source_evidence.length>30||task.source_evidence.some(x=>!remediationObject(x)))return false;
  if(!Array.isArray(task.audit)||task.audit.length>REMEDIATION_MAX_EVENTS||task.audit.some(x=>!remediationObject(x)||typeof x.action!=="string"||x.action.length>80||typeof x.actor!=="string"||x.actor.length>120))return false;
  if(!Array.isArray(task.notes)||task.notes.length>REMEDIATION_MAX_NOTES||task.notes.some(x=>!remediationObject(x)||typeof x.text!=="string"||x.text.length>2000))return false;
- if(!Array.isArray(task.approvals)||task.approvals.length>100)return false;
+ if(!Array.isArray(task.approvals)||task.approvals.length>100||task.approvals.some(x=>!remediationObject(x)||typeof x.decision!=="string"||!["approved","rejected","accepted_risk"].includes(x.decision)||typeof x.reviewer!=="string"||x.reviewer.length>120||typeof x.rationale!=="string"||x.rationale.length>1000))return false;
+ if(task.execution!=="planning_only"||!Number.isSafeInteger(task.source_evidence_count)||task.source_evidence_count<0||task.source_evidence_count>100000)return false;
+ if(typeof task.owner!=="string"||task.owner.length>120||typeof task.due_at!=="string"||task.due_at.length>10||typeof task.verification_reference!=="string"||task.verification_reference.length>500)return false;
+ if(task.source_evidence.some(x=>Object.values(x).some(v=>typeof v!=="string"||v.length>500)))return false;
  return typeof task.created_by==="string"&&task.created_by.length<=120&&typeof task.proposed_action==="string"&&task.proposed_action.length<=80;
 }
 function validateRemediationWorkspace(value){return remediationObject(value)&&value.schema===REMEDIATION_SCHEMA&&value.version===REMEDIATION_VERSION&&Array.isArray(value.tasks)&&value.tasks.length<=REMEDIATION_MAX_TASKS&&new Set(value.tasks.map(x=>x?.id)).size===value.tasks.length&&value.tasks.every(remediationValidTask);}

@@ -473,3 +473,17 @@ K35 adds large-inventory rendering controls and route-scoped runtime observabili
 - Monitoring runs only while the performance route is open. Measurements are explicitly labelled as browser callback cadence, not GPU frame time or total process memory. Thresholds are observational, not certification benchmarks.
 
 **K35 implementation status:** source, docs and Python/Chromium contract coverage are committed. Browser execution, representative large-network profiling and full Linux/Windows regression gates remain to be run.
+
+
+## K36 — Security & Regression execution record (2026-12-31)
+
+K36 adds a dedicated release-critical regression workflow and hardens local workspace lifecycle/validation:
+
+- Added a cross-platform Python matrix (Ubuntu/Windows, Python 3.10/3.12) running the full unittest suite, locked dependency checks, compile checks and CLI compatibility smoke tests.
+- Added Bandit and pip-audit jobs; added Ubuntu/Windows Go module verification, unit/vet tests and the Linux race detector. Go tests include the discovery authorization package.
+- Added a Chromium end-to-end job for the offline 3D workbench and K35 pagination/performance route.
+- Added static security regression checks for bounded frontend assembly, offline/local-only workspace APIs, safe DOM sinks, K32 planning-only import validation, K33 unauthenticated role semantics and K35 worker/resource cleanup.
+- Fixed K33 presence identity to be tab-scoped so same-origin tabs can observe one another; remove the previous case storage listener when switching rooms.
+- Hardened K32 imported task validation for the planning-only invariant, bounded evidence metadata, approvals, owner, due date and verification reference.
+
+**K36 implementation status:** workflow, contract tests, hardening changes and documentation are committed. The phase is not accepted until its full matrix passes on one exact commit SHA.
