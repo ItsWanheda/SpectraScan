@@ -390,3 +390,18 @@ A phase is complete only when:
 - The graph is an evidence-navigation and correlation view, not proof of exploitability, identity ownership, compromise, or live reachability. It performs no probing, network mutation, remediation, or automatic external enrichment.
 
 **K29 acceptance still requires:** deterministic offline bundle/syntax tests, Python and Chromium browser suites, and Linux/Windows regression CI. Implementation commits alone do not constitute release-gate success.
+
+
+## K30 execution record (2026-12-31)
+
+K30 Investigation Workspace is implemented on `feat/network-intelligence-3.0.0`:
+
+- Added a dedicated case workspace route, dashboard shortcut and command-palette action.
+- Added local-first investigation sessions with create/select, open/closed status, timestamped analyst notes, evidence bookmarks and pivot records. Sessions retain the topology snapshot IDs they reference.
+- Evidence bookmarks retain stable record IDs, record type, classification, source snapshot, evidence count and a bounded summary of provenance. They do not rewrite or promote the source evidence.
+- Added portable JSON case export/import with schema/version checks, a 2 MiB package limit, bounded session/note/bookmark/pivot counts, and explicit snapshot-reference limitations.
+- Local persistence uses browser storage only. Case notes and references are not uploaded, synchronized or shared automatically. Exported packages do not contain raw scan artifacts and importing a package does not recreate the original network snapshot.
+- Added responsive workspace styles, command navigation, frontend route contract, required DOM checks and Chromium coverage for case creation, notes, evidence bookmarks, pivots, export and mobile/tablet/desktop layout.
+- Detailed behavior and limitations: `docs/investigation-workspace-k30.md`.
+
+**K30 implementation status:** code and regression coverage are committed; Python/browser suites and the required GitHub Actions gates must complete before K30 can be marked accepted. The local browser-storage implementation is intentionally scoped to this offline viewer; cross-device collaboration and server-side case persistence remain out of scope for K30.
