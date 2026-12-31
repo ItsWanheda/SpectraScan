@@ -1,4 +1,5 @@
 """Real browser viewport and interaction tests for the generated 3D workbench."""
+import json
 import unittest
 
 try:
@@ -1126,5 +1127,53 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                     self.assertLessEqual(dimensions["scroll"], dimensions["width"])
                     self.assertFalse(errors, errors)
                     page.close()
+            finally:
+                browser.close()
+
+
+    def test_k30_case_import_rename_status_and_delete(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        package = {
+            "schema": "spectrascan-investigation-workspace",
+            "version": "1.0.0",
+            "session": {
+                "id": "case-import-fixture",
+                "title": "Imported incident review",
+                "status": "open",
+                "created_at": "2026-12-31T00:00:00Z",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "snapshot_ids": ["fixture-snapshot"],
+                "notes": [{"id": "note-1", "text": "Imported analyst note", "created_at": "2026-12-31T00:00:00Z", "snapshot_id": "fixture-snapshot"}],
+                "bookmarks": [{"id": "host-fixture", "record_type": "host", "label": "fixture-host", "classification": "observed", "snapshot_id": "fixture-snapshot", "evidence_count": 1, "evidence": []}],
+                "pivots": [{"id": "pivot-1", "entity_id": "host-fixture", "label": "fixture-host", "record_type": "host", "snapshot_id": "fixture-snapshot", "reason": "explicit pivot", "created_at": "2026-12-31T00:00:00Z"}],
+                "context": {"initial_snapshot_id": "fixture-snapshot"}
+            }
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#investigationToggle").click()
+                page.locator("#investigationPane button").filter(has_text="Import case").click()
+                page.locator("#investigationImportFile").set_input_files({
+                    "name": "case.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(package).encode("utf-8")
+                })
+                self.assertIn("Imported incident review (imported)", page.locator("#investigationPane").inner_text())
+                self.assertIn("Imported analyst note", page.locator("#investigationPane").inner_text())
+                page.locator("#investigationCaseTitle").fill("Reviewed incident")
+                page.locator("#investigationPane button").filter(has_text="Rename case").click()
+                self.assertIn("Reviewed incident", page.locator("#investigationPane").inner_text())
+                page.locator("#investigationPane label").filter(has_text="Case status").locator("select").select_option("closed")
+                self.assertIn("closed", page.locator("#investigationSessionSelect").inner_text())
+                page.locator("#investigationPane button").filter(has_text="Delete case").click()
+                self.assertIn("Create an investigation", page.locator("#investigationPane").inner_text())
+                self.assertFalse(errors, errors)
             finally:
                 browser.close()
