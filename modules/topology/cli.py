@@ -340,23 +340,6 @@ def _discover(args):
     scan_timeout = profile.scan_timeout if scan_timeout_arg is None else scan_timeout_arg
     rate_per_second = profile.rate_per_second if rate_arg is None else rate_arg
     hub = DiscoveryEventHub()
-    server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
-    stream_url = server.start()
-    if engine == "go":
-        print(f"Discovery event stream (Go post-scan replay): {stream_url}")
-    else:
-        print(f"Live discovery event stream: {stream_url}")
-    if args.workbench:
-        from .models import NetworkGraph
-        from .viewer import write_topology_html
-        initial = {"topology": NetworkGraph("live-discovery-pending").to_dict(),
-                   "discovery_status": {"status":"starting","stream_url":stream_url,
-                                        "progress":{"percent":0}}}
-        workbench_path = write_topology_html(initial, args.workbench, overwrite=args.overwrite)
-        if engine == "go":
-            print(f"Open this workbench now; Go publishes its completed graph after scan: {workbench_path}")
-        else:
-            print(f"Open this workbench while discovery runs: {workbench_path}")
     if getattr(args, "resume", False) and not getattr(args, "checkpoint", None):
         raise ValueError("--resume requires --checkpoint")
     if getattr(args, "checkpoint", None) and Path(args.checkpoint).exists() and not getattr(args, "resume", False):
@@ -440,7 +423,24 @@ def _discover(args):
             for item in values)
         active = DiscoveryResult(observations=observations, started_at=time.time(), completed_at=time.time())
         return merge_discovery_results(local, active)
+    server = DiscoveryEventServer(hub, host=args.events_host, port=args.events_port, token=args.events_token)
     try:
+        stream_url = server.start()
+        if engine == "go":
+            print(f"Discovery event stream (Go post-scan replay): {stream_url}")
+        else:
+            print(f"Live discovery event stream: {stream_url}")
+        if args.workbench:
+            from .models import NetworkGraph
+            from .viewer import write_topology_html
+            initial = {"topology": NetworkGraph("live-discovery-pending").to_dict(),
+                       "discovery_status": {"status":"starting","stream_url":stream_url,
+                                            "progress":{"percent":0}}}
+            workbench_path = write_topology_html(initial, args.workbench, overwrite=args.overwrite)
+            if engine == "go":
+                print(f"Open this workbench now; Go publishes its completed graph after scan: {workbench_path}")
+            else:
+                print(f"Open this workbench while discovery runs: {workbench_path}")
         execution = asyncio.run(run())
         if engine == "go":
             go_result = execution
@@ -482,13 +482,13 @@ def _discover(args):
                                            "engine":"python",
                                            "progress":{"percent":100},"started_at":result.started_at,
                                            "completed_at":result.completed_at}
+        from ..report_store import atomic_write_text
         destination = Path(args.output)
-        if destination.exists() and not args.overwrite:
-            raise FileExistsError(f"refusing to overwrite existing output: {destination}")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(destination.name + ".tmp")
-        temporary.write_text(json.dumps(payload,ensure_ascii=False,indent=2,allow_nan=False)+"\n",encoding="utf-8")
-        temporary.replace(destination)
+        atomic_write_text(
+            destination,
+            json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            overwrite=args.overwrite,
+        )
         print(f"Topology snapshot written: {destination}")
         if getattr(args, "history_dir", None):
             from .history import SnapshotStore
