@@ -44,6 +44,49 @@ def test_coordinator_requires_mutual_tls_and_tracks_health() -> None:
     assert coordinator.health()[0].completed_tasks == 0
 
 
+def test_coordinator_rejects_duplicate_agent_registration() -> None:
+    auth = AgentAuthenticator()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.verify_mode = ssl.CERT_REQUIRED
+    coordinator = AgentCoordinator(auth, context)
+    registration = AgentRegistration(
+        "edge-duplicate", ("192.0.2.0/24",), ("tcp-connect",), b"d" * 32,
+        time.time() + 3600,
+    )
+    coordinator.register(registration)
+    with pytest.raises(ValueError, match="already registered"):
+        coordinator.register(registration)
+
+
+def test_coordinator_submit_is_atomic_for_duplicate_task_ids() -> None:
+    async def scenario():
+        auth = AgentAuthenticator()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.verify_mode = ssl.CERT_REQUIRED
+        coordinator = AgentCoordinator(auth, context)
+        coordinator.register(AgentRegistration(
+            "edge-atomic", ("192.0.2.0/24",), ("tcp-connect",), b"a" * 32,
+            time.time() + 3600,
+        ))
+        approval = authorization()
+        async def submit():
+            try:
+                await coordinator.submit(
+                    "edge-atomic", "same-task", ("192.0.2.0/28",), (443,),
+                    authorization=approval,
+                )
+                return True
+            except ValueError:
+                return False
+        results = await asyncio.gather(*(submit() for _ in range(12)))
+        assert results.count(True) == 1
+        assert len(coordinator._queues["edge-atomic"]) == 1
+        assert list(coordinator._assignments) == ["same-task"]
+    asyncio.run(scenario())
+
+
 def test_coordinator_dispatch_requires_agent_and_authorization_scope() -> None:
     async def scenario():
         auth = AgentAuthenticator()
