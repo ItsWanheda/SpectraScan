@@ -10,7 +10,7 @@
   </a>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg" alt="Linux, Windows and macOS">
-  <img src="https://img.shields.io/badge/Snapshot-2.6.0-blue.svg" alt="SpectraScan 2.6.0 development snapshot">
+  <img src="https://img.shields.io/badge/Latest%20stable-3.0.0-brightgreen.svg" alt="SpectraScan 3.0.0 latest stable release">
   <img src="https://img.shields.io/badge/CLI-Rich-8A2BE2.svg" alt="Rich CLI">
 </p>
 
@@ -45,7 +45,7 @@ It combines an interactive terminal interface with one-shot CLI commands, protoc
 
 | Project detail | Value |
 |---|---|
-| 🏷️ Development snapshot | `2.6.0` (pre-release) |
+| 🏷️ Latest stable release | [`3.0.0`](https://github.com/ItsWanheda/SpectraScan/releases/tag/v3.0.0) |\n| 🧰 Legacy supported line | `2.6.x` (maintenance and security fixes) |
 | 🐍 Python | `3.10+` |
 | 🖥️ Entry point | `SpectraScan.py` |
 | 📄 License | MIT |
@@ -162,7 +162,7 @@ Set `SPECTRASCAN_HOME` to use a different directory.
 
 **SpectraScan 2.6.0 — Bug Bounty Workbench**
 
-This snapshot expands the scan engine, protocol reliability, reporting, validation, and operational safety. It is the current 2.6.0 development snapshot; it is not an official stable release until the release gates pass and a GitHub Release is published.
+Version 2.6.0 is the legacy supported release line. SpectraScan 3.0.x is the current stable and latest supported release line. The 2.6.x line continues to receive critical bug fixes and security updates, but does not receive new V3 features. See [GitHub Releases](https://github.com/ItsWanheda/SpectraScan/releases) for the latest stable release.
 
 ### Scan engine and reliability
 - ⏱️ Shared scan-wide deadlines and cooperative cancellation across supported scan workflows.
@@ -192,11 +192,12 @@ This snapshot expands the scan engine, protocol reliability, reporting, validati
 - 📦 Reproducible source-release archive tooling and package smoke tests.
 - 📚 Expanded documentation, examples, benchmarks, regression tests, and CI validation.
 
-### Compatibility and release status
+### Compatibility and support status
+- **3.0.x** is the current stable and latest supported release line.
+- **2.6.x** remains supported as a legacy maintenance line for critical bug fixes and security updates; new V3 features are not backported.
 - Python **3.10 or newer** is required.
 - Linux, Windows, and macOS are covered by the project's cross-platform CI matrix.
 - `modules/brute_forcer.py` remains unchanged in this development scope.
-- The canonical `VERSION` and package metadata remain unchanged until release validation is complete.
 - See [SECURITY.md](SECURITY.md) for supported release lines and the security-support policy, and [CHANGELOG.md](CHANGELOG.md) for the detailed change record.
 
 ---
