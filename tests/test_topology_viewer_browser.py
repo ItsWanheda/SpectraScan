@@ -807,7 +807,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("not proof of end-to-end reachability", details)
                 self.assertIn("connects_to", details)
                 self.assertIn("verified_tcp_reachability", details)
+                self.assertIn("Relationship hops\n2", details)
                 self.assertNotIn("may_reach", details)
+                self.assertNotIn("return_path", details)
             finally:
                 browser.close()
 
