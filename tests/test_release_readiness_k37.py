@@ -14,5 +14,7 @@ class ReleaseReadinessK37Tests(unittest.TestCase):
   official=(ROOT/".github"/"workflows"/"release.yml").read_text(encoding="utf-8")
   self.assertIn("workflow_dispatch",candidate);self.assertIn("feat/network-intelligence-3.0.0",candidate)
   self.assertNotIn("createRelease",candidate);self.assertNotIn("gh release",candidate);self.assertNotIn("contents: write",candidate)
-  self.assertIn('      - "v*"',official)
+  self.assertIn('tags: ["v*"]',official)
+  self.assertIn('branches: ["release/v3.0.0"]',official)
+  self.assertIn("if: startsWith(github.ref, 'refs/tags/v')",official)
 if __name__=="__main__":unittest.main()
