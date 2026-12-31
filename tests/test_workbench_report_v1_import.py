@@ -23,9 +23,12 @@ class WorkbenchReportV1ImportTests(unittest.TestCase):
         graph = import_legacy_reports([self.report], snapshot_id="report-v1-fixture")
         hosts = [node for node in graph.nodes if node.kind == "host"]
         services = [node for node in graph.nodes if node.kind == "service"]
+        segments = [node for node in graph.nodes if node.kind == "subnet"]
 
         self.assertEqual(len(hosts), 3)
         self.assertEqual(len(services), 4)
+        self.assertEqual(len(segments), 1)
+        self.assertEqual(segments[0].attributes["cidr"], "192.0.2.0/24")
         self.assertTrue(any(node.attributes.get("port") == 443 for node in services))
         self.assertTrue(any(node.attributes.get("port") == 5432 for node in services))
         self.assertTrue(any(edge.relationship == "provides_service" for edge in graph.edges))
