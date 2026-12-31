@@ -575,10 +575,13 @@ def build_validation_report(
     asset_criticality=None, started_at=None, status: str = "completed",
     stop_reason: Optional[str] = None,
 ) -> ValidationReport:
-    if status not in {"completed", "partial"}:
+    if not isinstance(status, str) or status not in {"completed", "partial"}:
         raise ValueError("validation status must be completed or partial")
     if (status == "completed" and stop_reason is not None) or (
-        status == "partial" and stop_reason not in {"scan_timeout", "user_cancelled"}
+        status == "partial" and (
+            not isinstance(stop_reason, str) or
+            stop_reason not in {"scan_timeout", "user_cancelled"}
+        )
     ):
         raise ValueError("partial validation requires a supported stop reason")
     start_time = _utc(started_at) if started_at is not None else datetime.now(timezone.utc)
