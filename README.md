@@ -5,7 +5,7 @@
 ### 🟢 RECONNAISSANCE · NETWORK INTELLIGENCE · SECURITY INVESTIGATION
 
 <p>
-  <img src="https://img.shields.io/badge/3.0.0-STABLE-00FF9C?style=for-the-badge&logo=hackthebox&logoColor=00FF9C&labelColor=101820" alt="SpectraScan 3.0.0 stable">
+  <img src="https://img.shields.io/badge/Version-3.0.0-STABLE-00FF9C?style=for-the-badge&logo=hackthebox&logoColor=00FF9C&labelColor=101820" alt="SpectraScan 3.0.0 stable">
   <img src="https://img.shields.io/badge/OPERATOR-TOOLKIT-00FF9C?style=for-the-badge&logo=gnubash&logoColor=00FF9C&labelColor=101820" alt="Operator toolkit">
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/Go-Platform%20Tools-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go platform tools">
@@ -33,6 +33,10 @@
 </div>
 
 ---
+
+| Metadata | Value |
+|---|---|
+| 🏷️ Release version | `3.0.0` |
 
 ## 🧭 Contents
 
