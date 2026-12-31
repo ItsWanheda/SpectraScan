@@ -117,15 +117,33 @@ class AuthorizationScope:
             if not exact and not self.networks:
                 raise PermissionError(f"target {host} is outside the authorized scope")
         allowed_networks = tuple(ipaddress.ip_network(x) for x in self.networks)
-        addresses = tuple(sorted({str(ipaddress.ip_address(x.split("%",1)[0])) for x in resolved}))
-        if not addresses:
+        resolved_values = tuple(resolved)
+        if not resolved_values:
             if _is_ip(host):
-                addresses = (host,)
+                resolved_values = (host,)
             else:
                 try:
-                    addresses = tuple(sorted({x[4][0] for x in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}))
+                    resolved_values = tuple(
+                        item[4][0] for item in socket.getaddrinfo(
+                            host, None, type=socket.SOCK_STREAM
+                        )
+                    )
                 except OSError as exc:
                     raise ValueError(f"DNS resolution failed for {host}") from exc
+        address_set = set()
+        for value in resolved_values:
+            if not isinstance(value, str):
+                raise ValueError("resolved addresses must be IP address strings")
+            try:
+                address = str(ipaddress.ip_address(value.split("%", 1)[0]))
+            except ValueError as exc:
+                raise ValueError("DNS returned an invalid IP address") from exc
+            address_set.add(address)
+            if len(address_set) > MAX_TARGETS:
+                raise PermissionError(f"target {host} resolved to more than {MAX_TARGETS} addresses")
+        addresses = tuple(sorted(address_set))
+        if not addresses:
+            raise ValueError(f"DNS resolution returned no addresses for {host}")
         for address in addresses:
             ip = ipaddress.ip_address(address)
             if host in self.targets:
