@@ -14,6 +14,7 @@ function initCommandPalette(){
   {label:"Open investigation assistant",hint:"Ask questions grounded in loaded topology and source evidence",route:"investigation-assistant",keywords:"investigation assistant evidence source citation provenance uncertainty ask question analyze"},
   {label:"Open remediation workspace",hint:"Track finding-linked defensive plans, approvals and verification",route:"remediation",keywords:"remediation defense response approval tasks audit verification containment"},
   {label:"Open collaboration workspace",hint:"Discuss a case with role-labelled participants and an auditable local thread",route:"collaboration",keywords:"collaboration shared case comments replies participant roles presence audit"},
+  {label:"Open saved views and settings",hint:"Restore named filters, customize accessibility and learn keyboard shortcuts",route:"ui-advanced",keywords:"saved views preferences accessibility high contrast compact density keyboard shortcuts"},
   {label:"Review security findings",hint:"Evidence-backed findings",route:"findings",keywords:"security risk vulnerability"},
   {label:"Open traffic intelligence",hint:"Imported flow records",route:"traffic",keywords:"flows packets communication"},
   {label:"Open history",hint:"Historical snapshots",route:"history",keywords:"timeline snapshots changes"},

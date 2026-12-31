@@ -229,6 +229,18 @@
       ]
     },
     {
+      "id": "ui-advanced",
+      "path": "ui-advanced.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "panels",
+        "advanced-filters",
+        "collaboration",
+        "remediation-workspace"
+      ]
+    },
+    {
       "id": "commands",
       "path": "commands.js",
       "depends_on": [
@@ -260,7 +272,8 @@
         "investigation-workspace",
         "investigation-assistant",
         "remediation-workspace",
-        "collaboration"
+        "collaboration",
+        "ui-advanced"
       ]
     }
   ]

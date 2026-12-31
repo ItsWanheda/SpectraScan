@@ -448,3 +448,16 @@ K33 adds case-linked collaboration records to the offline workbench:
 - **Explicit limitation:** this offline viewer has no authenticated server, remote invitation mechanism, cross-device synchronization or server-enforced role authorization. Role labels and participant identity are self-asserted workflow metadata, not a security boundary.
 
 **K33 implementation status:** source, docs and contract tests are committed. Cross-browser multi-tab behavior and the full regression gates remain to be run.
+
+
+## K34 — UI Advanced Features execution record (2026-12-31)
+
+K34 adds a saved-view and accessible workspace-customization layer:
+
+- Adds 50 bounded, named saved views capturing query, base filters, advanced filter conditions/logic, relationship filter, layout and selected stable entity ID.
+- Restoring a view updates only UI state. Selection is restored only when the entity exists in the active snapshot; no source data is mutated.
+- Adds standard/high contrast, comfortable/compact density, focus mode and opt-in reduced-motion preferences, persisted locally.
+- Adds a visible keyboard reference and Alt+1 through Alt+7 workspace navigation, plus ? to open the reference. Existing command palette and search shortcuts remain.
+- Saved view data is schema-validated and limited to 20 conditions/view, bounded text and local browser storage.
+
+**K34 implementation status:** source, docs and contract tests are committed. Browser accessibility checks, keyboard behavior and full regression gates remain to be run.
