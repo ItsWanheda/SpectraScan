@@ -5,7 +5,7 @@ import asyncio
 import ipaddress
 import ssl
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -150,7 +150,7 @@ def test_worker_requires_verified_tls_and_local_authorization() -> None:
 
 def test_real_mutual_tls_agent_dispatch_and_result_round_trip(tmp_path) -> None:
     async def scenario():
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SpectraScan Test CA")])
         ca_cert = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name)
