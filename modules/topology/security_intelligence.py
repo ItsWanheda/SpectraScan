@@ -178,18 +178,25 @@ class SecurityIntelligenceReport:
 
 def _normalize_scope_target(value: Any) -> str:
     text = _bounded_text(value, "authorization scope target", 253)
-    candidate = text.split("%", 1)[0]
+    candidate = text
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
     try:
-        return str(ipaddress.ip_address(candidate))
+        return str(ipaddress.ip_address(candidate.split("%", 1)[0]))
     except ValueError:
-        host = text.rstrip(".").lower()
-        if not host or "/" in host or any(char.isspace() for char in host):
-            raise ValueError("authorization scope target is not a valid host or IP address")
-        try:
-            host.encode("idna")
-        except UnicodeError as exc:
-            raise ValueError("authorization scope target is not valid IDNA text") from exc
-        return host
+        pass
+    try:
+        host = candidate.rstrip(".").encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError("authorization scope target is not valid IDNA text") from exc
+    labels = host.split(".")
+    if (not host or len(host) > 253 or
+            any(not label or len(label) > 63 or not label[0].isalnum() or
+                not label[-1].isalnum() or
+                any(not (char.isalnum() or char == "-") for char in label)
+                for label in labels)):
+        raise ValueError("authorization scope target is not a valid hostname")
+    return host
 
 
 def _validation_rows(validation: Any) -> tuple[
