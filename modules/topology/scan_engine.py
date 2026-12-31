@@ -397,7 +397,7 @@ class AgentAuthenticator:
             return False
         agent = self._agents.get(agent_id)
         now = self._clock()
-        if agent is None or now > agent.expires_at or not isinstance(nonce, str) or not 16 <= len(nonce) <= 128:
+        if agent is None or now >= agent.expires_at or not isinstance(nonce, str) or not 16 <= len(nonce) <= 128:
             return False
         if isinstance(timestamp, bool) or not isinstance(timestamp, int) or abs(now - timestamp) > self.max_skew:
             return False
@@ -418,11 +418,13 @@ class AgentAuthenticator:
         # The check-and-record must be atomic: concurrent deliveries of the
         # same correctly signed message must not both pass verification.
         with self._nonce_lock:
-            if self._agents.get(agent_id) is not agent:
+            current = self._clock()
+            if (self._agents.get(agent_id) is not agent or current >= agent.expires_at
+                    or abs(current - timestamp) > self.max_skew):
                 return False
             seen = self._nonces.setdefault(agent_id, {})
             expired = [value for value, signed_at in seen.items()
-                       if abs(now - signed_at) > self.max_skew]
+                       if abs(current - signed_at) > self.max_skew]
             for value in expired:
                 del seen[value]
             if nonce in seen or len(seen) >= self._max_nonces_per_agent:
