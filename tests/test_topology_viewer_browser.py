@@ -1178,3 +1178,60 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
+
+
+class K31InvestigationAssistantBrowserTests(unittest.TestCase):
+    def test_k31_assistant_answers_with_source_citations_and_uncertainty(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#investigationAssistantToggle").click()
+                self.assertEqual(page.evaluate("location.hash"), "#investigation-assistant")
+                self.assertTrue(page.locator("#investigationAssistantPane").is_visible())
+                page.locator("#investigationAssistantQuestion").fill("mobile-lab-host")
+                page.locator("#investigationAssistantPane button").filter(has_text="Analyze loaded evidence").click()
+                answer = page.locator(".investigation-assistant-result").first
+                self.assertIn("matching source record", answer.inner_text())
+                self.assertIn("Source references", answer.inner_text())
+                self.assertIn("browser-fixture", answer.inner_text())
+                self.assertIn("Uncertainty:", answer.inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_k31_no_match_is_explicit_and_assistant_is_responsive(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for width in (390, 768, 1440):
+                    page = browser.new_page(viewport={"width": width, "height": 900})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    if width <= 820:
+                        page.locator("#dashboardToggle").click()
+                        page.locator("#dashboardPane .dashboard-actions button").filter(
+                            has_text="Investigation assistant").click()
+                    else:
+                        page.locator("#investigationAssistantToggle").click()
+                    self.assertEqual(page.evaluate("location.hash"), "#investigation-assistant")
+                    page.locator("#investigationAssistantQuestion").fill("unrelated-unknown-record-zzxq")
+                    page.locator("#investigationAssistantPane button").filter(has_text="Analyze loaded evidence").click()
+                    self.assertIn("cannot establish an answer", page.locator(".investigation-assistant-result").inner_text())
+                    dimensions = page.locator("#investigationAssistantPane").evaluate(
+                        "(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                    self.assertLessEqual(dimensions["scroll"], dimensions["width"])
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
