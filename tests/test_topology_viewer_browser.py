@@ -901,7 +901,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.locator("#snapshotPrevious").click()
                     self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getState().snapshotId"),
                                      "k27-baseline")
-                    page.locator("#digitalTwinToggle").click()
+                    page.locator("#dashboardToggle").click()
+                    page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Digital twin").click()
                     page.wait_for_selector("#digitalTwinSnapshotSelect")
                     self.assertEqual(page.locator("#digitalTwinSnapshotSelect").input_value(), "0")
                     self.assertEqual(page.locator("#digitalTwinTimeSlider").input_value(), "0")
