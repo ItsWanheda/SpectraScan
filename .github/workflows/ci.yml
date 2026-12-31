@@ -46,7 +46,7 @@ jobs:
         run: uv run python SpectraScan.py --version
       - name: Run regression suite with branch coverage
         run: |
-          uv run coverage run --branch --source=modules.topology,modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m unittest discover -s tests -p "test_*.py"
+          uv run coverage run --branch --source=modules.topology,modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m pytest -q tests
           uv run coverage report --fail-under=35
       - name: Static security checks for hardened modules
         if: runner.os == 'Linux'
