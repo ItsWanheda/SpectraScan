@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Avoid overlapping expensive Chromium suites when several fixes are pushed
+# in quick succession; only the newest run for this branch should execute.
+concurrency:
+  group: spectrascan-workbench-browser-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   chromium-viewports:
     runs-on: ubuntu-latest
