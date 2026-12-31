@@ -81,8 +81,8 @@ class DiscoveryEventServer:
             raise ValueError("event server host must be an IP address") from exc
         if token is not None and (not isinstance(token, str) or len(token) < 24):
             raise ValueError("event server token must contain at least 24 characters")
-        if not address.is_loopback and token is None:
-            raise ValueError("non-loopback event server binding requires a token of at least 24 characters")
+        if not address.is_loopback:
+            raise ValueError("event streams are restricted to loopback addresses until HTTPS transport is implemented")
         if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
             raise ValueError("port must be between 0 and 65535")
         # Loopback endpoints also need authentication: otherwise a hostile
