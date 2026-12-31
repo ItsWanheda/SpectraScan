@@ -31,6 +31,7 @@ class SecurityCommandTests(unittest.TestCase):
                 "started_at": "2026-12-29T09:59:00Z",
                 "completed_at": "2026-12-29T10:00:00Z",
                 "authorization": {"authorized_by": "unit-test", "ticket": "TEST-1",
+                                  "purpose": "unit test active validation",
                                   "expires_at": "2027-01-30T00:00:00Z"},
                 "audit": [{"event": "authorization_validated", "authorized_by": "unit-test",
                            "ticket": "TEST-1", "expires_at": "2027-01-30T00:00:00Z",
