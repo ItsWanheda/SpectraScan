@@ -483,7 +483,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.locator("#advancedFilterValue").fill("443")
                 page.locator("#advancedFilterAdd").click()
                 page.locator("#dashboardToggle").click()
-                self.assertIn("1 matching · 1 total", page.locator("#dashboardPane").inner_text())
+                self.assertIn("1 reported open · 3 total", page.locator("#dashboardPane").inner_text())
 
                 page.evaluate("""() => { window.prompt = (message) => message.includes("Save") ? "HTTPS exposure review" : "HTTPS review renamed"; }""")
                 page.locator("#advancedPresetSave").click()
