@@ -19,7 +19,7 @@ K36 adds a dedicated cross-platform gate for the K32–K35 workbench changes and
 1. Python full regression on Ubuntu and Windows with Python 3.10 and 3.12, locked dependencies and CLI smoke tests.
 2. Bandit and pip-audit on Ubuntu/Python 3.12.
 3. Go module verification, unit tests, authorization tests and vet on Ubuntu and Windows; race detector on Ubuntu.
-4. Chromium workbench regression, including the responsive viewer and K35 pagination/performance route.
+4. Chromium workbench regression, including responsive viewer behavior, K32 remediation approvals, K33 case comments/roles, K34 saved views/accessibility and K35 pagination/performance route.
 
 ## Acceptance rule
 

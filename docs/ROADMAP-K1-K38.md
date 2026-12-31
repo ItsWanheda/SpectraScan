@@ -481,7 +481,7 @@ K36 adds a dedicated release-critical regression workflow and hardens local work
 
 - Added a cross-platform Python matrix (Ubuntu/Windows, Python 3.10/3.12) running the full unittest suite, locked dependency checks, compile checks and CLI compatibility smoke tests.
 - Added Bandit and pip-audit jobs; added Ubuntu/Windows Go module verification, unit/vet tests and the Linux race detector. Go tests include the discovery authorization package.
-- Added a Chromium end-to-end job for the offline 3D workbench and K35 pagination/performance route.
+- Added a Chromium end-to-end job for the offline 3D workbench, K32 remediation approvals, K33 case comments/roles, K34 saved views/accessibility and K35 pagination/performance route.
 - Added static security regression checks for bounded frontend assembly, offline/local-only workspace APIs, safe DOM sinks, K32 planning-only import validation, K33 unauthenticated role semantics and K35 worker/resource cleanup.
 - Fixed K33 presence identity to be tab-scoped so same-origin tabs can observe one another; remove the previous case storage listener when switching rooms.
 - Hardened K32 imported task validation for the planning-only invariant, bounded evidence metadata, approvals, owner, due date and verification reference.

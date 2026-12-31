@@ -114,4 +114,4 @@ jobs:
           uv pip install --python .venv/bin/python playwright
           uv run --no-sync python -m playwright install --with-deps chromium
       - name: Validate full 3D workbench and performance pagination
-        run: uv run --no-sync python -m pytest -q tests/test_topology_viewer_browser.py tests/test_performance_optimization_k35.py
+        run: uv run --no-sync python -m pytest -q tests/test_topology_viewer_browser.py tests/test_performance_optimization_k35.py tests/test_workbench_k32_k34_browser.py
