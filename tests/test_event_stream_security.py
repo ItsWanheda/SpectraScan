@@ -55,6 +55,33 @@ def test_event_stream_rejects_missing_or_invalid_bearer_token():
         server.close()
 
 
+def test_event_stream_encodes_custom_tokens_in_url():
+    token = "token+with/slash=" * 3
+    hub = DiscoveryEventHub()
+    server = DiscoveryEventServer(hub, token=token, port=0)
+    try:
+        url = server.start()
+        assert parse_qs(urlsplit(url).query)["token"][0] == token
+        hub.publish("complete", {"status": "closed"})
+        request = Request(url, headers={"Origin": "null"})
+        with urlopen(request, timeout=3) as response:
+            assert b"event: complete" in response.read()
+    finally:
+        server.close()
+
+
+def test_ipv6_loopback_event_stream_uses_bracketed_address():
+    server = DiscoveryEventServer(DiscoveryEventHub(), host="::1", port=0)
+    try:
+        try:
+            url = server.start()
+        except OSError as error:
+            pytest.skip(f"IPv6 loopback is unavailable: {error}")
+        assert url.startswith("http://[::1]:")
+    finally:
+        server.close()
+
+
 def test_non_loopback_event_stream_is_rejected_without_tls():
     hub = DiscoveryEventHub()
     with pytest.raises(ValueError, match="loopback"):
