@@ -261,6 +261,20 @@ def _validation_rows(validation: Any) -> tuple[
         raise ValueError("active validation audit events are missing, duplicated or out of order")
     authorization_event = authorization_events[0]
     completion_event = completion_events[0]
+    status = payload.get("status", "completed")
+    stop_reason = payload.get("stop_reason")
+    if not isinstance(status, str) or status not in {"completed", "partial"}:
+        raise ValueError("active validation report has an invalid completion status")
+    if (status == "completed" and stop_reason is not None) or (
+        status == "partial" and (
+            not isinstance(stop_reason, str) or
+            stop_reason not in {"scan_timeout", "user_cancelled"}
+        )
+    ):
+        raise ValueError("active validation report has an invalid partial stop reason")
+    if (completion_event.get("status", status) != status
+            or completion_event.get("stop_reason", stop_reason) != stop_reason):
+        raise ValueError("active validation completion audit does not match report status")
     if (authorization_event.get("authorized_by") != authorization["authorized_by"]
             or authorization_event.get("ticket") != authorization["ticket"]
             or _utc(authorization_event.get("expires_at"), "audit authorization expires_at") != expires_at):
