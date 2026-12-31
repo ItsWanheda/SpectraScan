@@ -73,6 +73,53 @@ def test_agent_authentication_enforces_scope_expiry_and_replay() -> None:
     assert not auth.verify("edge-1", 1000, "another-nonce-123", payload, signature)
 
 
+def test_agent_authentication_replay_cache_never_evicts_live_nonces() -> None:
+    clock = [1000.0]
+    auth = AgentAuthenticator(clock=lambda: clock[0])
+    auth.register(AgentRegistration("edge-cache", ("192.0.2.0/24",), ("tcp-connect",),
+                                    b"r" * 32, 5000.0))
+    payload = {"status": "complete"}
+    first_nonce = "nonce-" + "0" * 16
+    first_signature = auth.sign("edge-cache", 1000, first_nonce, payload)
+    assert auth.verify("edge-cache", 1000, first_nonce, payload, first_signature)
+
+    # Fill the bounded cache. Live entries must never be randomly evicted to
+    # make room, otherwise a still-valid signed message becomes replayable.
+    for index in range(1, 10000):
+        nonce = f"{index:016x}"
+        signature = auth.sign("edge-cache", 1000, nonce, payload)
+        assert auth.verify("edge-cache", 1000, nonce, payload, signature)
+    assert not auth.verify("edge-cache", 1000, first_nonce, payload, first_signature)
+    blocked_nonce = "nonce-" + "1" * 16
+    blocked_signature = auth.sign("edge-cache", 1000, blocked_nonce, payload)
+    assert not auth.verify("edge-cache", 1000, blocked_nonce, payload, blocked_signature)
+
+    # Once the signed timestamp is outside the acceptance window, old entries
+    # can be safely pruned and new messages can be accepted.
+    clock[0] = 1061.0
+    fresh_nonce = "nonce-" + "2" * 16
+    fresh_signature = auth.sign("edge-cache", 1061, fresh_nonce, payload)
+    assert auth.verify("edge-cache", 1061, fresh_nonce, payload, fresh_signature)
+
+
+def test_agent_authentication_replay_check_is_atomic() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    auth = AgentAuthenticator()
+    auth.register(AgentRegistration("edge-race", ("192.0.2.0/24",), ("tcp-connect",),
+                                    b"c" * 32, time.time() + 3600))
+    timestamp = int(time.time())
+    nonce = "concurrent-replay-nonce"
+    payload = {"status": "complete"}
+    signature = auth.sign("edge-race", timestamp, nonce, payload)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(pool.map(
+            lambda _: auth.verify("edge-race", timestamp, nonce, payload, signature),
+            range(12),
+        ))
+    assert results.count(True) == 1
+
+
 def test_recurring_schedule_skips_missed_intervals() -> None:
     schedule = RecurringSchedule(60, next_run_at=100.0)
     assert not schedule.due(99.0)
