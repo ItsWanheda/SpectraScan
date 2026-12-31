@@ -36,6 +36,27 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(python_args.engine, "python")
         self.assertEqual(go_args.engine, "go")
 
+    def test_discover_rejects_existing_output_before_starting_event_server(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorization = root / "authorization.json"
+            authorization.write_text(json.dumps({
+                "authorized": True, "authorized_by": "test", "ticket": "CLI-PREFLIGHT-1",
+                "expires_at": "2099-01-01T00:00:00Z", "networks": ["192.0.2.0/24"],
+            }), encoding="utf-8")
+            output = root / "topology.json"
+            output.write_text("existing report", encoding="utf-8")
+            args = build_parser().parse_args([
+                "discover", "--scope", "192.0.2.7/32", "--authorization", str(authorization),
+                "-o", str(output),
+            ])
+            with patch("modules.topology.event_stream.DiscoveryEventServer") as server_factory:
+                with self.assertRaises(FileExistsError):
+                    _discover(args)
+                server_factory.assert_not_called()
+            self.assertEqual(output.read_text(encoding="utf-8"), "existing report")
+
+
     def test_discover_does_not_follow_predictable_temporary_symlink(self):
         from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
 
