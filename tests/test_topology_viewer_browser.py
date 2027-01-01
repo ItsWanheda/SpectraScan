@@ -186,6 +186,47 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 browser.close()
 
 
+    def test_native_report_import_links_ipv6_hosts_to_ipv6_segments(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        fixture = Path(__file__).resolve().parents[1] / "examples" / "workbench-report-v1-fixture.json"
+        report = json.loads(fixture.read_text(encoding="utf-8"))
+        report["network_inventory"]["hosts"].append({
+            "ip": "2001:db8:20::10",
+            "address_family": "IPv6",
+            "services": [{"port": 443, "protocol": "tcp", "state": "open", "service": "https"}],
+        })
+        report["network_inventory"]["segments"].append({
+            "name": "IPv6 lab segment",
+            "cidr": "2001:db8:20::/64",
+        })
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "ipv6-report.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(report).encode("utf-8"),
+                })
+                page.wait_for_function(
+                    "document.querySelector('#investigationStatus').textContent.includes('Scan report imported:')"
+                )
+                result = page.evaluate("""() => ({
+                    status: document.querySelector('#investigationStatus').textContent,
+                    inventory: document.querySelector('#inventory').textContent
+                })""")
+                self.assertIn("10 entities", result["status"])
+                self.assertIn("9 relationships", result["status"])
+                self.assertIn("2001:db8:20::10", result["inventory"])
+                self.assertIn("IPv6 lab segment", result["inventory"])
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_webgl_renderer_tracks_layout_changes_and_renders_traffic(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
