@@ -126,7 +126,7 @@ class PhaseJTests(unittest.TestCase):
             )
         self.assertEqual(results, ())
         self.assertEqual(len(observed_timeouts), 1)
-        self.assertLessEqual(observed_timeouts[0], 0.15)
+        self.assertLessEqual(observed_timeouts[0], 0.15 + 1e-9)  # allow IEEE-754 subtraction noise
 
     def test_segmentation_probe_is_bounded_by_authorization_expiry(self):
         authorization = AuthorizationScope(
@@ -155,7 +155,7 @@ class PhaseJTests(unittest.TestCase):
                     authorization, timeout=5.0,
                 )
         self.assertEqual(len(observed_timeouts), 1)
-        self.assertLessEqual(observed_timeouts[0], 0.15)
+        self.assertLessEqual(observed_timeouts[0], 0.15 + 1e-9)  # allow IEEE-754 subtraction noise
 
     def test_active_tcp_reachability_loopback(self):
         server,port,thread=self.listener()
