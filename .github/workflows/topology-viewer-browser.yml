@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/network-intelligence-3.0.0
+      - "feat/ui-**"
       - "release/**"
   pull_request:
     branches:

@@ -8,7 +8,7 @@ LOCAL_MODULES=("remediation-workspace.js","collaboration.js","ui-advanced.js","p
 class SecurityRegressionK36Tests(unittest.TestCase):
  def test_manifest_and_bundle_are_bounded_and_deterministic(self):
   manifest=read_frontend_manifest();ids=[x["id"] for x in manifest["modules"]]
-  self.assertEqual(len(ids),31);self.assertEqual(ids[-1],"interactions")
+  self.assertEqual(len(ids),32);self.assertEqual(ids[-1],"interactions")
   bundle=build_frontend_bundle();self.assertEqual(bundle,build_frontend_bundle());self.assertLessEqual(len(bundle.encode("utf-8")),3*1024*1024);self.assertNotIn("</script",bundle.casefold())
  def test_new_local_workspaces_do_not_create_remote_transports_or_dynamic_html_sinks(self):
   forbidden=("fetch(","XMLHttpRequest","WebSocket","EventSource","navigator.sendBeacon","importScripts(","innerHTML","outerHTML","document.write(","eval(","new Function(")

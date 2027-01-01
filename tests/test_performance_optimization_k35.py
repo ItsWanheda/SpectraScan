@@ -13,7 +13,7 @@ class PerformanceOptimizationK35Tests(unittest.TestCase):
  def test_manifest_dependency_and_module_count(self):
   modules=read_frontend_manifest()["modules"];ids=[x["id"] for x in modules];position={v:i for i,v in enumerate(ids)}
   performance=next(x for x in modules if x["id"]=="performance")
-  self.assertIn("three-engine",performance["depends_on"]);self.assertIn("ui-advanced",performance["depends_on"]);self.assertLess(position["performance"],position["interactions"]);self.assertEqual(len(ids),31)
+  self.assertIn("three-engine",performance["depends_on"]);self.assertIn("ui-advanced",performance["depends_on"]);self.assertLess(position["performance"],position["interactions"]);self.assertEqual(len(ids),32)
  def test_inventory_cache_paging_and_worker_fallback(self):
   source=(FRONTEND/"performance.js").read_text(encoding="utf-8")
   for value in ("PERFORMANCE_INVENTORY_PAGE=180","PERFORMANCE_WORKER_THRESHOLD=4000","function performanceInventoryKey","function performanceCommitInventory","function performanceSynchronousSort","function performanceGetSortWorker","performanceStopWorker()","performance-show-more"):self.assertIn(value,source)
