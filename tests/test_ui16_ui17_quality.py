@@ -11,7 +11,7 @@ class UI16UI17QualityTests(unittest.TestCase):
 
     def test_ui16_storage_limit_and_live_quality_diagnostics(self):
         source = (ROOT / "modules/topology/frontend/ui-advanced.js").read_text(encoding="utf-8")
-        for token in ("UI_ADVANCED_MAX_STORAGE_BYTES=512*1024", "ui16QualityMetrics", "activeAnimations", "UI-16 · Performance & security hardening"):
+        for token in ("UI_ADVANCED_MAX_STORAGE_BYTES=512*1024", "ui16QualityMetrics", "uiAdvancedByteLength", "activeAnimations", "UI-16 · Performance & security hardening"):
             self.assertIn(token, source)
         self.assertIn("Saved workspace data exceeds the 512 KiB limit.", source)
 
