@@ -26,8 +26,8 @@ function sceneItemTitle(item){return item.type==="edge"?String(item.relationship
 function showSceneHover(item,clientX,clientY){
  const card=$("sceneHoverCard");if(!item){hideSceneHover();return;}
  const title=document.createElement("strong"),line=document.createElement("span");title.textContent=sceneItemTitle(item);
- if(item.type==="edge"){line.textContent=(nodeById.get(item.source)?.label||item.source)+" → "+(nodeById.get(item.target)?.label||item.target)+" · "+item.classification+" · "+(item.evidence?.length||0)+" evidence record(s)";}
- else{line.textContent=kindName(item.kind)+" · "+item.classification+" · "+(item.evidence?.length||0)+" evidence record(s)";}
+ if(item.type==="edge"){line.textContent=(nodeById.get(item.source)?.label||item.source)+" → "+(nodeById.get(item.target)?.label||item.target)+" · "+item.classification+" · "+confidence(item.confidence)+" confidence · "+(item.evidence?.length||0)+" evidence record(s)";}
+ else{const address=item.attributes?.address||item.attributes?.ip||item.identity||"Address not supplied";line.textContent=kindName(item.kind)+" · "+item.classification+" · "+confidence(item.confidence)+" confidence · "+String(address)+" · "+(item.evidence?.length||0)+" evidence record(s)";}
  card.replaceChildren(title,line);const stage=$("workspace").getBoundingClientRect();card.hidden=false;
  const left=Math.max(8,Math.min(stage.width-card.offsetWidth-8,clientX-stage.left+14));
  const top=Math.max(8,Math.min(stage.height-card.offsetHeight-8,clientY-stage.top+14));
