@@ -27,7 +27,7 @@ class UI16UI17QualityTests(unittest.TestCase):
             self.assertIn(heading, docs)
         for path in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "docs/README.md"):
             content = path.read_text(encoding="utf-8")
-            self.assertNotRegex(content, r"(?i)\\broadmap\\b|\\bphase [A-J]\\b|\\bUI-\\d{2}\\b|\\bK\\d{1,2}\\b")
+            self.assertNotRegex(content, r"(?i)roadmap|phase [A-J]|UI-\d{2}|K\d{1,2}")
 
 if __name__ == "__main__":
     unittest.main()
