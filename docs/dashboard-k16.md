@@ -2,7 +2,7 @@
 
 **Status: implementation committed; CI validation pending.**
 
-K16 adds an operational landing dashboard to the self-contained offline investigation workbench. It is generated exclusively from the normalized topology/report payload and existing live discovery/traffic stream state.
+K16 adds an operational landing dashboard to the self-contained offline investigation workbench. The dashboard's visual presentation is subsequently refreshed by UI-06; the original K16 data and navigation contracts remain in force. It is generated exclusively from the normalized topology/report payload and existing live discovery/traffic stream state.
 
 ## Operational metrics
 

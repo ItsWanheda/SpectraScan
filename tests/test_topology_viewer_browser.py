@@ -1641,3 +1641,92 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 self.assertIn("Import cancelled", page.locator("#investigationStatus").inner_text())
             finally:
                 browser.close()
+
+
+
+class UI06DashboardRedesignBrowserTests(unittest.TestCase):
+    def test_ui06_dashboard_redesign_is_responsive_accessible_and_data_driven(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                for width in (360, 390, 768, 1024, 1440):
+                    with self.subTest(width=width):
+                        page = browser.new_page(viewport={"width": width, "height": 900})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.set_content(_html(), wait_until="domcontentloaded")
+                        page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                        page.wait_for_selector("#dashboardPane .dashboard-hero")
+                        pane = page.locator("#dashboardPane")
+                        self.assertEqual(pane.locator("h1").count(), 1)
+                        self.assertEqual(pane.locator(".dashboard-card").count(), 8)
+                        self.assertEqual(pane.locator(".dashboard-chart-card").count(), 7)
+                        self.assertGreater(pane.locator(".dashboard-chart-track[role='meter']").count(), 0)
+                        self.assertEqual(pane.locator(".dashboard-actions button").count(), 8)
+                        self.assertTrue(pane.locator(".dashboard-stream-badge[role='status']").is_visible())
+                        self.assertTrue(pane.locator(".dashboard-panel-title").filter(has_text="Priority findings").is_visible())
+                        self.assertTrue(pane.locator(".dashboard-panel-title").filter(has_text="Snapshot & collection state").is_visible())
+                        self.assertTrue(pane.locator(".dashboard-section-title").filter(has_text="Network intelligence").is_visible())
+                        self.assertIn("does not establish throughput or utilization", pane.inner_text())
+                        dimensions = pane.evaluate("(el) => ({width: el.clientWidth, scroll: el.scrollWidth})")
+                        self.assertGreater(dimensions["width"], 0)
+                        self.assertLessEqual(dimensions["scroll"], dimensions["width"] + 1)
+                        self.assertNotIn("security score", pane.inner_text().lower())
+                        self.assertFalse(errors, errors)
+                        page.close()
+            finally:
+                browser.close()
+
+    def test_ui06_dashboard_empty_data_and_missing_timestamps_are_explicit(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(render_topology_html(NetworkGraph("ui06-empty-dashboard")), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                text = page.locator("#dashboardPane").inner_text()
+                self.assertIn("No security findings were supplied with this snapshot.", text)
+                self.assertIn("No timestamped evidence activity is available", text)
+                self.assertIn("No entities match the active filters.", text)
+                self.assertIn("No relationships match the active filters.", text)
+                self.assertIn("Snapshot only", text)
+                self.assertIn("No live discovery stream", page.locator(".dashboard-stream-badge").get_attribute("aria-label"))
+                self.assertIn("No live discovery stream", page.locator(".dashboard-context-note").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_ui06_dashboard_metric_and_workspace_shortcuts_keep_existing_routes(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                for label, route in [
+                    ("Attack surface", "#attack-surface"),
+                    ("Attack paths", "#attack-paths"),
+                    ("Digital twin", "#digital-twin"),
+                    ("Security graph", "#security-graph"),
+                    ("Investigation workspace", "#investigation"),
+                    ("Investigation assistant", "#investigation-assistant")
+                ]:
+                    page.locator("#dashboardPane .dashboard-actions button").filter(has_text=label).click()
+                    self.assertEqual(page.evaluate("location.hash"), route)
+                    page.locator("#dashboardToggle").click()
+                page.locator("#dashboardPane .dashboard-card[data-action='findings']").click()
+                self.assertEqual(page.evaluate("location.hash"), "#findings")
+                self.assertTrue(page.locator("#findingsPane").is_visible())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()

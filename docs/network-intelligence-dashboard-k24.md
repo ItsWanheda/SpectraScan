@@ -2,7 +2,7 @@
 
 **Status: implementation committed; CI validation pending.**
 
-K24 expands the existing K16 operational landing page into a network-intelligence dashboard. It retains the existing route, baseline metric cards, priority findings, collection-state reporting, recent evidence activity, and navigation to the investigation workbench.
+K24 expands the existing K16 operational landing page into a network-intelligence dashboard. Its evidence-grounded intelligence panels are retained in the UI-06 dashboard redesign, with the same source-data and uncertainty constraints. It retains the existing route, baseline metric cards, priority findings, collection-state reporting, recent evidence activity, and navigation to the investigation workbench.
 
 ## Intelligence panels
 
