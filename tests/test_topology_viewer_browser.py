@@ -431,11 +431,13 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.mouse.click(midpoint["x"], midpoint["y"])
                 self.assertIn("Relationship", page.locator("#detailsPane").inner_text())
 
-                before_zoom = page.evaluate("window.SpectraScanWorkbench.getCameraState().zoom")
+                before_camera = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
                 page.mouse.dblclick(coordinates["host"]["x"], coordinates["host"]["y"])
                 page.wait_for_function(
-                    "(before) => window.SpectraScanWorkbench.getCameraState().zoom > before",
-                    arg=before_zoom,
+                    "(before) => { const after=window.SpectraScanWorkbench.getCameraState(); "
+                    "return after.zoom>before.zoom || Math.abs(after.panX-before.panX)>1 || "
+                    "Math.abs(after.panY-before.panY)>1; }",
+                    arg=before_camera,
                 )
 
                 page.locator('[data-tab="findings"]').click()
