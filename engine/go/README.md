@@ -71,7 +71,7 @@ The versioned bridge is implemented in `modules/topology/go_engine.py`:
 - Go discovery report: `spectrascan-discovery/1.0`
 - Python bridge wrapper: `spectrascan-python-go-bridge/1.0`
 - JSON Schema: `schemas/go-discovery-report-v1.schema.json`
-- Integration guide: `docs/go-python-bridge-k10.md`
+- Integration guide: `../../docs/network-discovery.md`
 
 The adapter pins authorized DNS answers to numeric IPs before launching Go, validates the report against the submitted authorization and exact scope, converts observations into the existing Python `DiscoveryResult` and `ServiceObservation` models, and feeds the canonical Python intelligence graph. It publishes a post-scan graph replay through the existing `DiscoveryEventHub`; the current Go CLI does not provide live per-probe streaming. The Python topology CLI also accepts `discover --engine go --history-dir <directory>` to archive the canonical graph through the existing immutable Python `SnapshotStore`.
 
@@ -101,7 +101,7 @@ The real process integration test runs only when `SPECTRASCAN_GO_ENGINE` points 
 
 K11 hardens file and JSON input handling, OUI parsing, network protocol banners/headers, direct probe arguments and subprocess output concurrency. The current Go configuration exposes operational limits only and carries no credential fields; the Go module has no native secret store. A shared bounded reader rejects symlink/non-regular inputs; JSON pre-validation rejects duplicate keys and malformed/trailing input. The Go Engine CI also verifies module integrity and runs the Linux race detector.
 
-See [`docs/go-security-k11.md`](../../docs/go-security-k11.md) for control details, regression coverage and residual limitations. Authorization records remain operator-supplied JSON rather than cryptographically signed approvals; the Go engine remains subject to the explicit 4,096-target and eight-TCP-port ceilings.
+See [`docs/go-security-k11.md`](../../docs/controlled-discovery-engine.md) for control details, regression coverage and residual limitations. Authorization records remain operator-supplied JSON rather than cryptographically signed approvals; the Go engine remains subject to the explicit 4,096-target and eight-TCP-port ceilings.
 
 
 ## Versioning and release packages — K12
