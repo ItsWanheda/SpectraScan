@@ -1637,6 +1637,7 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#reportImportDialog').open")
                 page.locator("#reportImportCancel").click()
                 self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getDataSummary().nodes"), 4)
+                page.wait_for_function("document.querySelector('#investigationStatus').textContent.includes('Import cancelled')")
                 self.assertIn("Import cancelled", page.locator("#investigationStatus").inner_text())
             finally:
                 browser.close()
