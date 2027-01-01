@@ -457,6 +457,10 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertNotIn("ui10-segment", page.locator("#inventory").inner_text())
                 page.locator("#layerTraffic").uncheck()
                 self.assertFalse(page.locator("#layerTraffic").is_checked())
+                for layer_id in ("layerSegments", "layerRelationships", "layerFindings",
+                                 "layerAttackPaths", "layerHistory", "layerBoundaries"):
+                    page.locator("#" + layer_id).uncheck()
+                    page.locator("#" + layer_id).check()
 
                 page.locator("#layerDevices").check()
                 page.locator("#layerSubnets").check()
