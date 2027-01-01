@@ -25,6 +25,7 @@ MAX_PORTS = 256
 MAX_TESTS = 4096
 MAX_CONCURRENCY = 32
 MAX_TIMEOUT = 15.0
+DEADLINE_SAFETY_MARGIN = 0.001  # avoid scheduling new work at a timer/clock boundary
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 _TLS_VERSIONS = {
     "TLSv1": getattr(ssl.TLSVersion, "TLSv1", None),
@@ -248,7 +249,7 @@ def _probe_one(
     cancel: threading.Event, deadline: Optional[float] = None,
 ) -> ProbeResult:
     def remaining_time() -> float:
-        return timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        return timeout if deadline is None else max(0.0, min(timeout, deadline - time.monotonic() - DEADLINE_SAFETY_MARGIN))
 
     if cancel.is_set() or remaining_time() <= 0:
         raise InterruptedError("validation cancelled or authorization expired")
@@ -316,7 +317,7 @@ def _probe_one(
     except InterruptedError:
         raise
     except (OSError, TimeoutError) as exc:
-        if cancel.is_set() or (deadline is not None and time.monotonic() >= deadline):
+        if cancel.is_set() or (deadline is not None and time.monotonic() >= deadline - DEADLINE_SAFETY_MARGIN):
             raise InterruptedError("authorization expired during active validation") from exc
         state = "timeout" if isinstance(exc, TimeoutError) or isinstance(exc, socket.timeout) else "closed_or_filtered"
         return ProbeResult(host, address, port, state, service, "", "", None, {},
@@ -381,7 +382,7 @@ def validate_services(
         raise PermissionError("authorization record has expired")
     authorization_deadline = time.monotonic() + remaining
     deadline = min(authorization_deadline, float(scan_deadline)) if scan_deadline is not None else authorization_deadline
-    deadline_wait = max(0.0, deadline - time.monotonic())
+    deadline_wait = max(0.0, deadline - time.monotonic() - DEADLINE_SAFETY_MARGIN)
     deadline_timer = threading.Timer(deadline_wait, cancel.set)
     deadline_timer.daemon = True
     deadline_timer.start()
@@ -396,7 +397,7 @@ def validate_services(
                 if cancel.is_set():
                     break
                 remaining = deadline - time.monotonic()
-                if remaining <= 0:
+                if remaining <= DEADLINE_SAFETY_MARGIN:
                     cancel.set()
                     break
                 wait = max(0.0, next_allowed - time.monotonic())
@@ -440,7 +441,7 @@ def validate_services(
                 results.append(result)
     finally:
         deadline_timer.cancel()
-    if (time.monotonic() >= authorization_deadline or
+    if (time.monotonic() >= authorization_deadline - DEADLINE_SAFETY_MARGIN or
             datetime.now(timezone.utc) >= authorization.expires_at):
         raise PermissionError("authorization expired during active validation")
     return tuple(sorted(results, key=lambda x: (x.target, x.port, x.address)))
@@ -471,7 +472,7 @@ def test_segmentation_paths(
     deadline = min(authorization_deadline, float(scan_deadline)) if scan_deadline is not None else authorization_deadline
     out = []
     for row in rows:
-        if cancel.is_set() or time.monotonic() >= deadline:
+        if cancel.is_set() or time.monotonic() >= deadline - DEADLINE_SAFETY_MARGIN:
             break
         source = _host(row.get("source"))
         destination = _host(row.get("destination"))
@@ -492,7 +493,7 @@ def test_segmentation_paths(
                 path_completed = False
                 break
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            if remaining <= DEADLINE_SAFETY_MARGIN:
                 path_completed = False
                 break
             try:
@@ -512,7 +513,8 @@ def test_segmentation_paths(
                     path_completed = False
                     break
                 continue
-        if datetime.now(timezone.utc) >= authorization.expires_at or time.monotonic() >= authorization_deadline:
+        if (datetime.now(timezone.utc) >= authorization.expires_at or
+                time.monotonic() >= authorization_deadline - DEADLINE_SAFETY_MARGIN):
             raise PermissionError("authorization expired during segmentation validation")
         if not path_completed:
             break
