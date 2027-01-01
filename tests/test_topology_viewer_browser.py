@@ -398,7 +398,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.evaluate("payload => window.SpectraScanWorkbench.replaceData(payload)", payload)
                 page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().nodes === 3")
-                coordinates = page.evaluate("""() => {
+                page.wait_for_timeout(400)
+                coordinates = page.evaluate("""({hostId,peerId}) => {
                     const positions = window.SpectraScanWorkbench.getRenderedNodePositions();
                     const camera = window.SpectraScanWorkbench.getCameraState();
                     const rect = document.querySelector('#scene').getBoundingClientRect();
@@ -411,10 +412,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         return {x:rect.left+rect.width/2+camera.panX+x*scale,
                                 y:rect.top+rect.height/2+camera.panY-y*scale};
                     };
-                    const ids=Object.keys(positions);
-                    return {host:project(positions[ids[0]]),peer:project(positions[ids[1]]),
+                    return {host:project(positions[hostId]),peer:project(positions[peerId]),
                             camera:camera,rect:{left:rect.left,top:rect.top}};
-                }""")
+                }""", {"hostId": host.id, "peerId": peer.id})
                 page.mouse.move(coordinates["host"]["x"], coordinates["host"]["y"])
                 self.assertTrue(page.locator("#sceneHoverCard").is_visible())
                 self.assertIn("ui10-host", page.locator("#sceneHoverCard").inner_text())
@@ -447,6 +447,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("Device inspector", page.locator("#detailsPane").inner_text())
                 self.assertIn("ui10-host", page.locator("#detailsPane").inner_text())
 
+                page.locator("#sceneLayerMenu > summary").click()
                 page.locator("#layerDevices").uncheck()
                 self.assertNotIn("ui10-host", page.locator("#inventory").inner_text())
                 self.assertIn("ui10-segment", page.locator("#inventory").inner_text())
