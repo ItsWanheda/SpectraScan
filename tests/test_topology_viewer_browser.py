@@ -424,19 +424,19 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.get_by_role("menuitem", name="Inspect details").click()
                 self.assertIn("ui10-host", page.locator("#detailsPane").inner_text())
 
-                before_zoom = page.evaluate("window.SpectraScanWorkbench.getCameraState().zoom")
-                page.mouse.dblclick(coordinates["host"]["x"], coordinates["host"]["y"])
-                page.wait_for_function(
-                    "(before) => window.SpectraScanWorkbench.getCameraState().zoom > before",
-                    arg=before_zoom,
-                )
-
                 midpoint = {
                     "x": (coordinates["host"]["x"] + coordinates["peer"]["x"]) / 2,
                     "y": (coordinates["host"]["y"] + coordinates["peer"]["y"]) / 2,
                 }
                 page.mouse.click(midpoint["x"], midpoint["y"])
                 self.assertIn("Relationship", page.locator("#detailsPane").inner_text())
+
+                before_zoom = page.evaluate("window.SpectraScanWorkbench.getCameraState().zoom")
+                page.mouse.dblclick(coordinates["host"]["x"], coordinates["host"]["y"])
+                page.wait_for_function(
+                    "(before) => window.SpectraScanWorkbench.getCameraState().zoom > before",
+                    arg=before_zoom,
+                )
 
                 page.locator('[data-tab="findings"]').click()
                 page.locator('[data-finding="ui10-finding"]').click()
