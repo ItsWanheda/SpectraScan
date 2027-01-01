@@ -155,7 +155,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
  function resize(w,h){if(disposed||!renderer||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return;width=Math.max(1,w);height=Math.max(1,h);const deviceRatio=Number(window.devicePixelRatio)||1,pixelRatio=Math.min(2,Math.max(1,deviceRatio),4096/Math.max(width,height));renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.renderScale=pixelRatio;state.resolution={width:Math.round(width*pixelRatio),height:Math.round(height*pixelRatio)};state.textureResolution=deviceModels.textureResolution||0;}
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
-  const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,hovered,hoveredEdge,relationshipFilter,trafficFlows:flowRows=[],signalsEnabled=true,inferDeviceType:unused}=input;
+  const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,hovered,hoveredEdge,relationshipFilter,trafficFlows:flowRows=[],signalsEnabled=true,highlightedNodeIds=[],highlightedEdgeIds=[],inferDeviceType:unused}=input;
   const items=[],positions=new Map(),byId=new Map(nodes.map(node=>[node.id,node])),modelCounts={},modelEvidence={explicit:0,heuristic:0,unidentified:0};let devices=0,high=0,medium=0,low=0;
   for(let i=0;i<nodes.length;i++){
    const node=nodes[i];if(!visibleNode(node))continue;const point=points[i]||{x:0,y:0,z:0};positions.set(node.id,point);
@@ -172,7 +172,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   for(const batch of batches.values()){
    batch.meshes.forEach(({mesh,part})=>{
     batch.items.forEach((item,index)=>{
-     const p=item.point,offset=part.position||[0,0,0],partScale=part.scale||[1,1,1],selectedNode=!!(selected&&selected.id===item.node.id);
+     const p=item.point,offset=part.position||[0,0,0],partScale=part.scale||[1,1,1],selectedNode=!!(selected&&(selected.id===item.node.id||selected.type==="edge"&&(selected.source===item.node.id||selected.target===item.node.id)))||highlightedNodeIds.includes(item.node.id);
      dummy.position.set(p.x+offset[0],p.y+offset[1],p.z+offset[2]);dummy.rotation.set(0,0,0);const factor=selectedNode?1.2:1;
      dummy.scale.set(partScale[0]*factor,partScale[1]*factor,partScale[2]*factor);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
      const classification=String(item.node.classification||"observed").toLowerCase(),base=palette[item.node.kind]||palette.unknown;
@@ -187,7 +187,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    const a=positions.get(edge.source),b=positions.get(edge.target);if(!a||!b)continue;
    const category=relationshipCategory(edge),filter=input.relationshipFilter||"all";if(filter!=="all"&&filter!==category)continue;
    const connected=!!(activeNode&&(edge.source===activeNode||edge.target===activeNode)),hoverConnected=!!(hoverNode&&(edge.source===hoverNode||edge.target===hoverNode));
-   const highlighted=!!(selectedEdge&&selectedEdge.id===edge.id)||connected||!!(hoveredEdge&&hoveredEdge.id===edge.id)||hoverConnected;
+   const highlighted=!!(selectedEdge&&selectedEdge.id===edge.id)||highlightedEdgeIds.includes(edge.id)||connected||!!(hoveredEdge&&hoveredEdge.id===edge.id)||hoverConnected;
    const isolated=!!(activeNode||selectedEdge||hoverNode||hoveredEdge)&&!highlighted;
    const inferred=edge.classification==="inferred",directed=relationshipIsDirected(edge);if(directed)directedEdges++;
    const opacity=relationshipOpacity(edge,category),strengthBucket=Math.round(opacity*10);const key=[category,edge.classification,strengthBucket,highlighted?"active":"normal",isolated?"dim":"full"].join("|");
