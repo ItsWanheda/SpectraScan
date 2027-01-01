@@ -59,6 +59,7 @@ class WorkbenchReportV1ImportTests(unittest.TestCase):
             self.assertIn("192.0.2.20", html)
             self.assertIn("192.0.2.30", html)
             self.assertIn("SSH service exposed on lab server", html)
+            self.assertIn("spectrascan-report/1.0.0", html)
             self.assertIn('"packets":42', html)
             self.assertIn('"destination_port":443', html)
             expected_host_id = stable_entity_id("host", "192.0.2.20")
