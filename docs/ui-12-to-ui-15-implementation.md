@@ -14,7 +14,7 @@
 ## UI-14 — Investigation and evidence workflows
 - Added a snapshot-wide provenance coverage ledger across entities, relationships and findings.
 - Reports missing source, method and timestamp fields as missing rather than filling them with inferred values.
-- Added direct bookmark-current-selection and export-active-case actions using the existing bounded, local-first investigation store. Case packages contain references and notes, not raw scan artifacts.
+- Added selection-aware bookmark-current-selection and active-case export actions using the existing bounded, local-first investigation store; the settings ledger refreshes on route, selection and snapshot state changes. Case packages contain references and notes, not raw scan artifacts.
 
 ## UI-15 — Accessibility and responsive refinement
 - Added keyboard focus trapping and focus restoration for mobile inventory/inspector drawers, with aria-modal state while open.
