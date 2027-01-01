@@ -75,7 +75,7 @@ The versioned bridge is implemented in `modules/topology/go_engine.py`:
 
 The adapter pins authorized DNS answers to numeric IPs before launching Go, validates the report against the submitted authorization and exact scope, converts observations into the existing Python `DiscoveryResult` and `ServiceObservation` models, and feeds the canonical Python intelligence graph. It publishes a post-scan graph replay through the existing `DiscoveryEventHub`; the current Go CLI does not provide live per-probe streaming. The Python topology CLI also accepts `discover --engine go --history-dir <directory>` to archive the canonical graph through the existing immutable Python `SnapshotStore`.
 
-Python remains authoritative for graph identity reconciliation, persistence, history, security correlation, reporting, and the 3D workbench. Go does not write application state directly. The K10 bridge and CLI/history integration passed the Python 3.10/3.12 Ubuntu/Windows CI matrix.
+Python remains authoritative for graph identity reconciliation, persistence, history, security correlation, reporting, and the 3D workbench. Go does not write application state directly. The K10 bridge and CLI/history integration are validated on Python 3.10 and 3.12 across Ubuntu, Windows and macOS.
 
 Run the Python integration and regression tests from the repository root:
 
