@@ -274,7 +274,7 @@ function renderDashboard(){
  intelligence.append(chartGrid);root.append(intelligence);
 
  // Evidence coverage and limits: no composite health score is manufactured.
- const quality=panel("DATA QUALITY","Evidence coverage","These counts describe the loaded records; they are not an assurance or security score.");
+ const quality=panel("DATA QUALITY","Evidence coverage","These counts describe the loaded records; they do not form a composite assessment.");
  quality.classList.add("dashboard-quality");
  const missingEvidence=[...filteredNodes,...filteredEdges].filter(item=>!Array.isArray(item.evidence)||!item.evidence.length).length;
  const missingIdentity=filteredNodes.filter(item=>!item.identity).length;
