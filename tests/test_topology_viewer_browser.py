@@ -223,7 +223,43 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 )
                 after = page.evaluate("window.SpectraScanWorkbench.getRenderedNodePositions()")
                 self.assertNotEqual(before, after)
+                prevented = page.evaluate("""() => {
+                    const canvas = document.getElementById("sceneWebGL");
+                    const event = new Event("webglcontextlost", {cancelable:true});
+                    canvas.dispatchEvent(event);
+                    return event.defaultPrevented;
+                }""")
+                self.assertTrue(prevented)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getRendererStatus().state"), "context-lost")
+                page.evaluate("document.getElementById('sceneWebGL').dispatchEvent(new Event('webglcontextrestored'))")
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state === 'ready'")
+                page.locator("#layoutMode").select_option("layered")
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().packetInstances > 0")
                 self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_traffic_aliases_prefer_host_when_service_shares_address(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"])
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#topologyToggle").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state === 'ready'")
+                page.evaluate("""() => window.SpectraScanWorkbench.replaceData({
+                    topology: {snapshot_id:"alias-priority", topology_schema:{version:"1.0.0"}, edges:[], nodes:[
+                        {id:"service:alias",kind:"service",identity:"192.0.2.50:tcp:22",label:"SSH",attributes:{address:"192.0.2.50"}},
+                        {id:"host:source",kind:"host",identity:"192.0.2.50",label:"source",attributes:{address:"192.0.2.50"}},
+                        {id:"host:destination",kind:"host",identity:"192.0.2.51",label:"destination",attributes:{address:"192.0.2.51"}}
+                    ]},
+                    findings:[], services:[], traffic_flows:[{source:"192.0.2.50",destination:"192.0.2.51",protocol:"tcp",packets:4,bytes:256}]
+                })""")
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().trafficRenderedFlows === 1")
+                status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                self.assertGreaterEqual(status["packetInstances"], 2)
             finally:
                 browser.close()
 
