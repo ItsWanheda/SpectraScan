@@ -63,30 +63,36 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
         return identifier
 
     def add_edge(source: str, target: str, relationship: str,
-                 evidence: ObservationEvidence, attributes: Mapping[str, Any] | None = None) -> None:
+                 evidence: ObservationEvidence, attributes: Mapping[str, Any] | None = None,
+                 classification: str = "observed", confidence: float = 0.75) -> None:
         if source == target or source not in nodes or target not in nodes:
             return
+        if classification not in {"observed", "inferred"}:
+            classification = "inferred"
         identifier = stable_entity_id("legacyrel", f"{source}:{target}:{relationship}")
         if identifier in edges:
             edge_evidence[identifier].append(evidence)
             old = edges[identifier]
             edges[identifier] = NetworkEdge(old.id, old.source, old.target, old.relationship,
-                                            old.classification, old.confidence,
+                                            old.classification, max(old.confidence or 0, confidence),
                                             tuple(edge_evidence[identifier]), old.attributes)
         else:
             edge_evidence[identifier] = [evidence]
             edges[identifier] = NetworkEdge(identifier, source, target, relationship,
+                                             classification=classification, confidence=confidence,
                                              evidence=(evidence,), attributes=attributes or {})
 
     for report_index, report in enumerate(report_list):
         source_name = str(report.get("module") or report.get("scan_type") or report.get("tool") or "legacy scan report")[:120]
         inventory = report.get("network_inventory")
         inventory_hosts = _records(inventory.get("hosts")) if isinstance(inventory, Mapping) else []
-        # SpectraScan report-v1 stores its normalized host/service inventory under
-        # network_inventory.hosts. Older imports only inspected top-level hosts,
-        # results and devices, silently producing an empty graph for native reports.
+        inventory_nodes = _records(inventory.get("nodes")) if isinstance(inventory, Mapping) else []
+        inventory_host_nodes = [row for row in inventory_nodes if isinstance(row, Mapping)
+                                and str(row.get("kind") or row.get("type") or "").lower() == "host"]
+        # Native report-v1 may provide either a normalized hosts inventory or
+        # topology node records. Import both, then deduplicate by canonical IP.
         host_rows = (_records(report.get("hosts")) + _records(report.get("results"))
-                     + _records(report.get("devices")) + inventory_hosts)
+                     + _records(report.get("devices")) + inventory_hosts + inventory_host_nodes)
         if not host_rows and any(key in report for key in ("target", "ip", "address", "host")):
             host_rows = [report]
         for host_index, host in enumerate(host_rows):
@@ -163,6 +169,76 @@ def import_legacy_reports(reports: Iterable[Mapping[str, Any]], *,
                     classification="inferred", confidence=device_confidence,
                     evidence=(device_evidence,),
                 ))
+
+    # Preserve explicit topology relationships from native report-v1 payloads.
+    # Report node IDs are aliases only; the graph uses SpectraScan canonical IDs.
+    for report_index, report in enumerate(report_list):
+        inventory = report.get("network_inventory")
+        topology = report.get("network_topology")
+        raw_nodes = (_records(inventory.get("nodes")) if isinstance(inventory, Mapping) else [])
+        raw_edges = (_records(inventory.get("edges")) if isinstance(inventory, Mapping) else [])
+        if isinstance(topology, Mapping):
+            raw_nodes += _records(topology.get("nodes"))
+            raw_edges += _records(topology.get("edges"))
+        aliases: dict[str, str] = {}
+        for node_index, row in enumerate(raw_nodes):
+            if not isinstance(row, Mapping):
+                continue
+            raw_id = row.get("id")
+            kind = str(row.get("kind") or row.get("type") or "").strip().lower()
+            attrs = row.get("attributes") if isinstance(row.get("attributes"), Mapping) else {}
+            if kind not in {"host", "device", "gateway", "network", "subnet", "interface", "domain"}:
+                continue
+            raw_identity = (row.get("identity") or attrs.get("address") or attrs.get("ip")
+                            or row.get("address") or row.get("ip") or raw_id)
+            if not isinstance(raw_identity, str) or not raw_identity.strip():
+                continue
+            identity = raw_identity.strip()
+            if kind == "host":
+                try:
+                    identity = str(ipaddress.ip_address(identity))
+                except ValueError:
+                    continue
+            evidence = _evidence(source_name, "report-topology-node-import",
+                                 {"report_index": report_index, "node_index": node_index,
+                                  "record": dict(row)})
+            node_id = add_node(kind, identity, str(row.get("label") or identity)[:300],
+                               evidence, dict(attrs))
+            if isinstance(raw_id, str) and raw_id:
+                aliases[raw_id] = node_id
+            aliases[identity] = node_id
+        for edge_index, row in enumerate(raw_edges):
+            if not isinstance(row, Mapping):
+                continue
+            source_raw = row.get("source") or row.get("src")
+            target_raw = row.get("target") or row.get("destination") or row.get("dst")
+            source_id = aliases.get(source_raw) if isinstance(source_raw, str) else None
+            target_id = aliases.get(target_raw) if isinstance(target_raw, str) else None
+            if source_id is None and isinstance(source_raw, str):
+                try:
+                    source_id = stable_entity_id("host", str(ipaddress.ip_address(source_raw)))
+                except ValueError:
+                    source_id = None
+            if target_id is None and isinstance(target_raw, str):
+                try:
+                    target_id = stable_entity_id("host", str(ipaddress.ip_address(target_raw)))
+                except ValueError:
+                    target_id = None
+            if source_id not in nodes or target_id not in nodes:
+                continue
+            relationship = str(row.get("relationship") or row.get("type") or "observed_communication").strip()[:80]
+            if not relationship:
+                continue
+            classification = str(row.get("classification") or "observed").lower()
+            confidence = row.get("confidence", 0.75)
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                confidence = 0.75
+            evidence = _evidence(source_name, "report-topology-edge-import",
+                                 {"report_index": report_index, "edge_index": edge_index,
+                                  "record": dict(row)})
+            attributes = row.get("attributes") if isinstance(row.get("attributes"), Mapping) else {}
+            add_edge(source_id, target_id, relationship, evidence, dict(attributes),
+                     classification=classification, confidence=float(confidence))
 
     # Import explicitly declared network segments and connect only hosts whose
     # addresses are actually members of the supplied CIDR. Do not infer a subnet
