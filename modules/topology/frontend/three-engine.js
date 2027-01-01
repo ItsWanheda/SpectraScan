@@ -13,7 +13,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   if(!window.WebGLRenderingContext){fail("WebGL is not supported by this browser.");return;}
   try{
    renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:"high-performance",preserveDrawingBuffer:false});
-   renderer.setPixelRatio(2);renderer.setClearColor(0x000000,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;if(deviceModels.metalTexture&&renderer.capabilities?.getMaxAnisotropy){deviceModels.metalTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());deviceModels.metalTexture.needsUpdate=true;}
+   renderer.setClearColor(0x000000,0);renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;if(deviceModels.metalTexture&&renderer.capabilities?.getMaxAnisotropy){deviceModels.metalTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());deviceModels.metalTexture.needsUpdate=true;}
    if("outputColorSpace" in renderer)renderer.outputColorSpace=THREE.SRGBColorSpace;
    scene=new THREE.Scene();scene.fog=new THREE.Fog(0x08121d,28,96);camera=new THREE.PerspectiveCamera(58,1,.1,2000);root=new THREE.Group();scene.add(root);nodeRoot=new THREE.Group();root.add(nodeRoot);
    scene.add(new THREE.HemisphereLight(0xdceeff,0x152333,1.55));
@@ -145,7 +145,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   lastNodeKey=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");
  }
  function clearRelationshipBatches(){for(const batch of relationshipBatches.values()){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}}relationshipBatches.clear();}
- function resize(w,h){if(disposed||!renderer||!w||!h)return;width=Math.max(1,w);height=Math.max(1,h);const pixelRatio=Math.min(2,4096/Math.max(width,height));renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.renderScale=pixelRatio;state.resolution={width:Math.round(width*pixelRatio),height:Math.round(height*pixelRatio)};state.textureResolution=deviceModels.textureResolution||0;}
+ function resize(w,h){if(disposed||!renderer||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return;width=Math.max(1,w);height=Math.max(1,h);const deviceRatio=Number(window.devicePixelRatio)||1,pixelRatio=Math.max(.75,Math.min(2,deviceRatio,4096/Math.max(width,height)));renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();state.renderScale=pixelRatio;state.resolution={width:Math.round(width*pixelRatio),height:Math.round(height*pixelRatio)};state.textureResolution=deviceModels.textureResolution||0;}
  function render(input){
   if(disposed||!renderer||contextLost||state.state!=="ready")return;
   const {nodes,edges,points,visibleNode,selected,rotationX,rotationY,zoom,panX,panY,showEdges,hovered,hoveredEdge,relationshipFilter,trafficFlows:flowRows=[],signalsEnabled=true,inferDeviceType:unused}=input;
@@ -154,7 +154,14 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    const node=nodes[i];if(!visibleNode(node))continue;const point=points[i]||{x:0,y:0,z:0};positions.set(node.id,point);
    const info=modelInfo(node),lod=isDevice(node)?lodFor(point,zoom):0;items.push({node,point,info,lod});if(isDevice(node)){devices++;modelCounts[info.type]=(modelCounts[info.type]||0)+1;modelEvidence[info.evidence]=(modelEvidence[info.evidence]||0)+1;if(lod===2)high++;else if(lod===1)medium++;else low++;}
   }
-  const key=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");if(key!==lastNodeKey)rebuild(items);
+  const key=items.map(item=>item.node.id+"|"+item.info.type+"|"+item.lod).join(";");if(key!==lastNodeKey)rebuild(items);else{
+   // Layout engines replace point objects without changing entity membership. Refresh
+   // cached batch records so WebGL instances follow the current 3D coordinates.
+   const currentItems=new Map(items.map(item=>[item.node.id,item]));
+   for(const batch of batches.values())for(let index=0;index<batch.items.length;index++){
+    const current=currentItems.get(batch.items[index].node.id);if(current)batch.items[index]=current;
+   }
+  }
   for(const batch of batches.values()){
    batch.meshes.forEach(({mesh,part})=>{
     batch.items.forEach((item,index)=>{
@@ -201,7 +208,7 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
    if(group.arrows.length){
     if(!batch.arrows||batch.arrows.count!==group.arrows.length){if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}const arrowMaterial=new THREE.MeshBasicMaterial({color:RELATIONSHIP_STYLES[group.category].color,transparent:true,opacity:group.opacity,depthWrite:false});batch.arrows=new THREE.InstancedMesh(arrowGeometry,arrowMaterial,group.arrows.length);batch.arrows.frustumCulled=false;root.add(batch.arrows);}
     group.arrows.forEach((arrow,index)=>{dummy.position.set(arrow.x,arrow.y,arrow.z);arrowQuaternion.setFromUnitVectors(direction,new THREE.Vector3(arrow.dx,arrow.dy,arrow.dz).normalize());dummy.quaternion.copy(arrowQuaternion);dummy.scale.setScalar(group.isolated?.65:1);dummy.updateMatrix();batch.arrows.setMatrixAt(index,dummy.matrix);});batch.arrows.instanceMatrix.needsUpdate=true;batch.arrows.material.color.setHex(group.highlighted?0xe9fbff:RELATIONSHIP_STYLES[group.category].color);batch.arrows.material.opacity=group.opacity*(group.isolated?.16:1);
-   }
+   }else if(batch.arrows){batch.arrows.count=0;}
   }
   for(const [key,batch] of relationshipBatches)if(!retained.has(key)){root.remove(batch.lines);batch.geometry.dispose();batch.material.dispose();if(batch.arrows){root.remove(batch.arrows);batch.arrows.material.dispose();}relationshipBatches.delete(key);}
   root.rotation.set(0,0,0);const scale=12/(Math.max(1,Math.min(width,height))*.82*zoom),px=-panX*scale,py=panY*scale,distance=12/Math.max(.35,zoom),pitch=rotationX,yaw=-rotationY;camera.position.set(px-Math.sin(yaw)*Math.cos(pitch)*distance,py+Math.sin(pitch)*distance,Math.cos(yaw)*Math.cos(pitch)*distance);camera.up.set(0,1,0);camera.lookAt(px,py,0);
