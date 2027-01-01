@@ -18,7 +18,7 @@ function createMotionSystem({window,document,lifecycle}){
  const easings=Object.freeze({standard:t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,decelerate:t=>1-Math.pow(1-t,3),accelerate:t=>t*t*t,linear:t=>t});
  const active=new Set();let reduced=!!media.matches,disposed=false;
  function finishAll(){for(const finish of [...active])finish(true);}
- function syncPreference(){reduced=!!media.matches;document.documentElement.dataset.motionPreference=reduced?"reduced":"full";if(reduced)finishAll();}
+ function syncPreference(){reduced=!!media.matches||document.documentElement.dataset.uiReducedMotion==="true";document.documentElement.dataset.motionPreference=reduced?"reduced":"full";if(reduced)finishAll();}
  syncPreference();const onChange=()=>syncPreference();
  if(media.addEventListener)media.addEventListener("change",onChange);else if(media.addListener)media.addListener(onChange);
  lifecycle.defer(()=>{disposed=true;if(media.removeEventListener)media.removeEventListener("change",onChange);else if(media.removeListener)media.removeListener(onChange);for(const stop of [...active])stop(false);});

@@ -18,7 +18,7 @@
 
 ## UI-15 — Accessibility and responsive refinement
 - Added keyboard focus trapping and focus restoration for mobile inventory/inspector drawers, with aria-modal state while open.
-- Added high-contrast, density, focus-mode and reduced-motion controls in the settings surface.
+- Added high-contrast, density, focus-mode and reduced-motion controls in the settings surface; the reduced-motion override governs JavaScript camera transitions as well as CSS animation.
 - Added a polite live announcement region for scene camera changes and responsive layouts for the new diagnostics.
 - Accessibility diagnostics are descriptive and are not represented as a formal WCAG conformance certification.
 
