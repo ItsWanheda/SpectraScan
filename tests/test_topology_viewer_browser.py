@@ -1667,3 +1667,25 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                     page.close()
             finally:
                 browser.close()
+
+    def test_ui11_motion_system_honors_reduced_motion_and_exposes_tokens(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for preference, expected in (("reduce", 0), ("no-preference", 320)):
+                    page = browser.new_page(viewport={"width": 1280, "height": 800})
+                    page.emulate_media(reduced_motion=preference)
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.set_content(_html(), wait_until="domcontentloaded")
+                    page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                    state = page.evaluate("window.SpectraScanWorkbench.getMotionState()")
+                    self.assertEqual(state["reduced"], preference == "reduce")
+                    self.assertEqual(state["durations"]["camera"], expected)
+                    self.assertEqual(page.locator("html").get_attribute("data-motion"), "reduced" if preference == "reduce" else "full")
+                    self.assertFalse(errors, errors)
+                    page.close()
+            finally:
+                browser.close()
