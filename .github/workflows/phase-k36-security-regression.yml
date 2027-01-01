@@ -2,7 +2,7 @@ name: K36 Security and Regression Gate
 
 on:
   push:
-    branches: ["feat/network-intelligence-3.0.0"]
+    branches: ["feat/network-intelligence-3.0.0", "feat/ui-01-ui-05-workbench-foundation"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.10", "3.12"]
+        python-version: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

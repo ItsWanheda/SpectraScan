@@ -44,6 +44,10 @@ jobs:
         run: uv run python -c "import SpectraScan; from modules.async_scanner import AsyncPortScanner; from modules.vuln_scanner import VulnScanner; from modules.reporting import prepare_report; from modules.models import ScanResult"
       - name: CLI version smoke test
         run: uv run python SpectraScan.py --version
+      - name: UI-16 security/performance and UI-17 release preflight
+        run: |
+          uv run python scripts/check_workbench_quality.py
+          uv run python scripts/release_readiness.py
       - name: Run regression suite with branch coverage
         run: |
           uv run coverage run --branch --source=modules.topology,modules.models,modules.scan_config,modules.findings,modules.reporting,modules.report_store,modules.web_enumerator,modules.async_scanner,modules.vuln_scanner -m pytest -q tests

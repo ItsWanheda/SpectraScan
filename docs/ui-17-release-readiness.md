@@ -1,42 +1,26 @@
-# K37 / UI-17 — Release preparation and final acceptance
+# UI-17 — Full roadmap completion and release acceptance
 
-## Purpose
+## Acceptance scope
 
-Prepare a reviewable SpectraScan 3.0.0 candidate without publishing it or creating a version tag.
+UI-17 is the final acceptance milestone for UI-01 through UI-17. It consolidates the earlier work; it does not introduce a release tag, merge a release branch, or publish a GitHub Release.
 
-## Deterministic preflight
+## Required exact-commit checks
 
-Run from the repository root:
+1. **Cross-platform Python:** Python 3.10, 3.11 and 3.12 on Ubuntu, Windows and macOS.
+2. **Browser:** Chromium tests for desktop, tablet and narrow mobile; fail on uncaught page errors, broken interactions or horizontal overflow.
+3. **Security:** Bandit, pip-audit, offline frontend security checks, safe manifest/bundle validation and bounded local storage.
+4. **Go:** module verification, tests and vet on Ubuntu, Windows and macOS; race detector on Ubuntu.
+5. **Compatibility:** CLI version/help, report-v1 schema, importer behavior, backward compatibility and release package reproducibility.
+6. **Release preflight:** SemVer, docs, stable/development messaging, candidate workflow non-publication and tag-gated official release.
 
-```bash
-python scripts/check_workbench_quality.py
-python scripts/release_readiness.py
-python scripts/release_readiness.py --json
-python scripts/release_readiness.py --run-tests
-```
+## Acceptance rules
 
-The preflight checks required UI/K milestones, SemVer agreement, stable/development messaging, the offline frontend manifest and bundle, local-workspace security constraints, the 512 KiB saved-view storage bound, and the non-publishing candidate / tag-gated release separation.
+- All required checks must run against the same commit SHA.
+- All required jobs must complete with success. Queued, cancelled, skipped, stale or partial results are not passes.
+- Do not weaken assertions or skip a failing platform to manufacture a green result.
+- Fix defects, commit the correction and rerun the full affected matrix.
+- A release-readiness report is not a substitute for human review.
 
-## Required exact-commit CI
+## Release boundary
 
-- Python full regression and smoke tests: Ubuntu, Windows and macOS; Python 3.10, 3.11 and 3.12.
-- Chromium browser regression: desktop, tablet and narrow mobile.
-- Bandit and pip-audit.
-- Go module verification, unit tests and vet on Ubuntu, Windows and macOS; race detector on Ubuntu.
-- Frontend deterministic bundle and security regression.
-- CLI version, topology command help, report schema and backward-compatibility checks.
-
-A green result from another commit does not satisfy this gate. A workflow still running, cancelled, skipped or partially successful is not green.
-
-## Release boundaries
-
-The candidate workflow is branch/manual, read-only and non-publishing. It may create review artifacts only. The official workflow remains separately gated by a `v*` tag and validates the stable `release/v3.0.0` branch. UI-17 does not create the tag, open/merge the release PR, or publish a GitHub Release.
-
-## Final checklist
-
-- UI-01 through UI-17 documentation and regression coverage are present.
-- Python 3.10/3.11/3.12 pass on Ubuntu, Windows and macOS.
-- Browser, Go, security and dependency gates pass on the exact candidate.
-- Release readiness reports every check PASS.
-- Human review confirms the 3.0.x stable / 2.6.x legacy-supported policy and release notes.
-- Final PR is opened from `feat/ui-01-ui-05-workbench-foundation` to `release/v3.0.0` only after all gates pass.
+After every UI milestone and exact-commit CI gate passes, the final PR may be opened from `feat/ui-01-ui-05-workbench-foundation` to `release/v3.0.0`. Actual publication remains controlled by the separate `v*` tag workflow.
