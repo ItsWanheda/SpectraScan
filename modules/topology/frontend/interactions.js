@@ -44,3 +44,7 @@ function safeName(s){return String(s||"snapshot").replace(/[^a-z0-9._-]+/gi,"_")
 function download(text,name,type){const blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 lifecycle.listen(window,"keydown",e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;if(e.key==="/"){e.preventDefault();$("search").focus();}if(e.key.toLowerCase()==="r")reset();if(e.key.toLowerCase()==="f")$("fullscreen").click();if(e.key==="Escape"&&document.fullscreenElement)document.exitFullscreen?.();});
 init();
+
+// Final UI render bindings. Keep the richer panels as the last-loaded implementations.
+function renderFindings(){renderFindingsUI07();}
+function renderTraffic(){renderTrafficUI08();}
