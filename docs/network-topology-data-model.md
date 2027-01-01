@@ -1,7 +1,7 @@
-# Network topology data model (Phase A)
+# Network topology data model
 
 ## Status
-This document defines the Phase A canonical data contract for SpectraScan 3.0.0. Discovery, inference, and 3D rendering are not claimed as implemented.
+This document defines the canonical data contract used by SpectraScan 3.0.0 for network discovery, evidence-backed inference, topology analysis, and visualization.
 
 ## Goals
 - Provide one versioned interchange model for discovery, correlation, reporting, and visualization.
@@ -36,7 +36,7 @@ The Python models reject malformed IDs, unsupported node kinds, missing evidence
 ## Compatibility
 The topology schema is independently versioned. Breaking changes to required fields, classifications, identifiers, or relationship semantics require a new schema major version. Existing report schema 1.0.0 remains unchanged.
 
-## Phase A non-goals
+## Data-model boundaries
 - Network scanning or device discovery.
 - Inferring physical topology from IP reachability alone.
 - Automatic router, switch, firewall, or device classification.

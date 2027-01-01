@@ -26,7 +26,7 @@
 - Add authorized segmentation path tests and correlation against caller-supplied ingress/egress expectations.
 - Add conservative vulnerability exposure leads requiring reachable services and exact product/version evidence; findings remain suspected.
 - Add expiry, target/CIDR authorization, cancellation, probe budgets, concurrency/rate limits, and audit records.
-- Add a unified unified 3D workbench CLI that imports phase findings into a shared evidence review queue.
+- Add a unified 3D workbench CLI that imports findings into a shared evidence review queue.
 - Add a core SpectraScan topology command family, documentation, tests, and cross-platform cross-platform CI gate.
 
 ### Added — security operations and posture monitoring
