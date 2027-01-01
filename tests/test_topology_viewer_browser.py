@@ -1753,6 +1753,7 @@ class UI07AssetFindingInterfaceBrowserTests(unittest.TestCase):
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
                 page.locator("#inventoryToggle").click()
                 page.locator("#inventory .ui07-search").fill("peer-lab-host")
                 self.assertIn("peer-lab-host", page.locator("#inventory").inner_text())
