@@ -1,18 +1,5 @@
-# UI-09 — 3D Visual Redesign
+# UI-09 — 3D scene visual redesign
 
-- Adds responsive scene-layer controls for devices, relationships, recorded flows, and labels, mapped to existing workbench controls.
-- Adds scene status chrome without replacing the existing Three.js renderer or changing topology data.
-- Empty data remains explicitly empty; it is not represented as a clean network.
+The workbench provides nine renderer-backed visibility layers: devices, network segments, subnets, relationships, recorded traffic, findings, attack paths, history and boundaries. A single shared layer-state model controls the WebGL renderer, Canvas fallback, inventory, minimap and scene hit testing. Controls are keyboard-operable and expose state through `aria-pressed`.
 
-# UI-10 — 3D Interaction and Inspector
-
-- Adds entity hover cards with stable identity, entity kind, and supplied evidence classification.
-- Adds context actions for inspect, focus, and copy identifier.
-- Escape and outside-pointer close the context menu. Existing selection and focus functions remain authoritative.
-- Relationship association does not establish verified reachability; inferred exposure is not confirmed exposure; internal observations do not imply public exposure; suspected fingerprints do not establish CVEs.
-
-# UI-11 — Animation and Effects
-
-- Adds a single selection-pulse motion token with a reduced-motion override and live preference tracking.
-- Effects are presentation-only and do not mutate topology, evidence, findings, or traffic.
-- Injected UI and media-query listeners are disposed with the workbench lifecycle.
+Evidence styling remains explicit: inferred nodes and edges are visually distinct from observed records; findings and history overlays are independently switchable; traffic playback uses imported flow records only; boundary groupings are visualization aids and do not establish network reachability. An empty scene remains explicitly empty and is never presented as a clean network.

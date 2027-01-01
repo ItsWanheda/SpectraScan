@@ -1809,3 +1809,61 @@ class UI08ServiceFlowExplorerBrowserTests(unittest.TestCase):
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
+
+
+class UI09ToUI11SceneInteractionBrowserTests(unittest.TestCase):
+    def test_nine_scene_layers_filter_the_shared_workbench_model(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                self.assertEqual(page.locator("#sceneLayers [data-scene-layer]").count(), 9)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSceneLayers()"), {
+                    "devices": True, "segments": True, "subnets": True,
+                    "relationships": True, "traffic": True, "findings": True,
+                    "attackPaths": True, "history": True, "boundaries": True
+                })
+                page.locator('[data-scene-layer="devices"]').click()
+                self.assertFalse(page.evaluate("window.SpectraScanWorkbench.getSceneLayers().devices"))
+                self.assertEqual(page.locator("#inventory .item").count(), 0)
+                self.assertEqual(page.locator('[data-scene-layer="devices"]').get_attribute("aria-pressed"), "false")
+                page.locator('[data-scene-layer="devices"]').click()
+                self.assertGreater(page.locator("#inventory .item").count(), 0)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_search_selection_finding_highlight_and_reduced_motion_are_integrated(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#search").fill("peer-lab-host")
+                page.locator("#search").press("Enter")
+                summary = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
+                self.assertEqual(summary["selectionType"], "entity")
+                self.assertIsNotNone(summary["selectionId"])
+                page.locator("[data-tab='findings']").click()
+                page.locator("#findingsPane .ui07-finding-card").first.click()
+                summary = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
+                self.assertEqual(summary["findingId"], "finding:browser-risk")
+                self.assertIn("host:" + "a" * 24, summary["findingEntityIds"])
+                page.emulate_media(reduced_motion="reduce")
+                state = page.evaluate("window.SpectraScanWorkbench.getMotionState()")
+                self.assertTrue(state["reduced"])
+                self.assertTrue(all(value == 0 for value in state["durations"].values()))
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()

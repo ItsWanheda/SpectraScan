@@ -871,6 +871,21 @@ input::placeholder,textarea::placeholder{color:var(--ss-color-text-subtle);opaci
 .ui07-empty{margin:12px}
 @media(max-width:820px){.ui07-findings-toolbar{grid-template-columns:1fr 1fr}.ui07-findings-toolbar .ui07-search{grid-column:1/-1}.ui07-finding-card{width:calc(100% - 12px);margin:6px}.ui07-finding-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.ui07-inventory-toolbar{grid-template-columns:1fr}.ui07-findings-toolbar{grid-template-columns:1fr}.ui07-findings-toolbar .ui07-search{grid-column:auto}.ui07-finding-card-top{gap:5px}}
+
+/* UI-09 — evidence-aware 3D scene layers and responsive interaction surfaces. */
+.scene-layer-panel{position:absolute;z-index:4;top:66px;left:14px;display:flex;flex-wrap:wrap;gap:5px;max-width:min(650px,calc(100% - 220px));padding:7px;border:1px solid #2c4054;border-radius:10px;background:rgba(9,16,25,.88);box-shadow:0 10px 28px #0005;backdrop-filter:blur(10px)}
+.scene-layer-panel button{min-height:27px;padding:4px 8px;border-color:#354d64;background:#122031;color:#c5d6e8;font-size:9px;white-space:nowrap}
+.scene-layer-panel button[aria-pressed="false"]{opacity:.5;text-decoration:line-through;background:#0d151f}
+.scene-layer-panel button:focus-visible{outline:2px solid var(--ss-color-focus);outline-offset:2px}
+.scene-hover-card{position:absolute;z-index:7;display:grid;gap:4px;min-width:190px;max-width:min(320px,calc(100% - 16px));padding:10px 12px;border:1px solid #52718d;border-radius:9px;background:rgba(7,14,23,.97);box-shadow:0 12px 32px #0009;color:#e5eef7;font-size:10px;pointer-events:none;overflow-wrap:anywhere}
+.scene-hover-card[hidden],.scene-context-menu[hidden]{display:none}
+.scene-hover-card strong{font-size:12px}.scene-hover-card span{color:#aabed1;line-height:1.45}
+.scene-context-menu{position:absolute;z-index:9;display:grid;gap:3px;min-width:190px;padding:6px;border:1px solid #45617c;border-radius:10px;background:#0e1926;box-shadow:0 16px 38px #000a}
+.scene-context-menu button{min-height:32px;text-align:left;background:transparent;border-color:transparent;font-size:10px}
+.scene-context-menu button:hover,.scene-context-menu button:focus-visible{background:#1b3044;border-color:#38536c}
+@media(max-width:820px){.scene-layer-panel{top:94px;left:7px;right:7px;max-width:none;gap:4px;padding:5px}.scene-layer-panel button{min-height:26px;padding:4px 6px;font-size:8px}.scene-hover-card{max-width:min(270px,calc(100% - 12px))}}
+@media(max-width:560px){.scene-layer-panel{top:93px;left:5px;right:5px;justify-content:flex-start}.scene-layer-panel button{min-height:25px;padding:3px 5px}}
+@media(prefers-reduced-motion:reduce){.scene-layer-panel button,.scene-context-menu button{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -971,6 +986,25 @@ input::placeholder,textarea::placeholder{color:var(--ss-color-text-subtle);opaci
   </section>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
+  <div id="sceneLayers" class="scene-layer-panel" role="group" aria-label="3D scene visibility layers">
+    <button type="button" data-scene-layer="devices" aria-pressed="true">Devices</button>
+    <button type="button" data-scene-layer="segments" aria-pressed="true">Segments</button>
+    <button type="button" data-scene-layer="subnets" aria-pressed="true">Subnets</button>
+    <button type="button" data-scene-layer="relationships" aria-pressed="true">Relationships</button>
+    <button type="button" data-scene-layer="traffic" aria-pressed="true">Recorded traffic</button>
+    <button type="button" data-scene-layer="findings" aria-pressed="true">Findings</button>
+    <button type="button" data-scene-layer="attackPaths" aria-pressed="true">Attack paths</button>
+    <button type="button" data-scene-layer="history" aria-pressed="true">History</button>
+    <button type="button" data-scene-layer="boundaries" aria-pressed="true">Boundaries</button>
+  </div>
+  <div id="sceneHoverCard" class="scene-hover-card" role="status" aria-live="polite" hidden></div>
+  <div id="sceneContextMenu" class="scene-context-menu" role="menu" aria-label="Scene entity actions" hidden>
+    <button type="button" role="menuitem" data-scene-action="inspect">Inspect selected item</button>
+    <button type="button" role="menuitem" data-scene-action="focus">Focus in scene</button>
+    <button type="button" role="menuitem" data-scene-action="source">Set source / inspect source endpoint</button>
+    <button type="button" role="menuitem" data-scene-action="target">Trace to target / inspect target endpoint</button>
+    <button type="button" role="menuitem" data-scene-action="copy">Copy stable identifier</button>
+  </div>
   <canvas id="minimap" width="180" height="120" aria-label="Top-down topology minimap. Click to center the main view." title="Topology minimap · click to center"></canvas>
   <div class="legend"><span><i class="dot" style="background:#62d8ef"></i>Host / Network</span><span><i class="dot" style="background:#b99aff"></i>Device</span><span><i class="dot" style="background:#64d6a0"></i>Service</span><span><i class="dot" style="background:#f2bd66"></i>Inferred</span><span><i class="dot" style="background:#64d6a0"></i>Observed signal</span><span><i class="dot" style="background:#ff6e79"></i>High risk</span><span><i class="dot" style="background:#f2bd66"></i>Medium risk</span><span><i class="dot" style="background:#91a9ff"></i>Low risk</span></div>
   <div class="hud" id="hud">Drag to rotate · Wheel to zoom · Click to inspect</div><div class="toast" id="toast" role="status"></div>
