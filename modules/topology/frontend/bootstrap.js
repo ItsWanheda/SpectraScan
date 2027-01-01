@@ -38,7 +38,7 @@ function replaceWorkbenchData(payload){
  DATA.topology=activeTopology;DATA.findings=findings;DATA.services=services;DATA.traffic_flows=trafficFlows;
  DATA.history=history;DATA.phase_reports=phaseReports;DATA.discovery_status=discoveryStatus;
  historySnapshots.splice(0,historySnapshots.length,{topology:activeTopology,diff:null});activeSnapshotIndex=0;
- selected=null;rebuildIndexes();points=makePositions();dispatchWorkbench("selection",null);dispatchWorkbench("snapshot",activeTopology.snapshot_id);
+ selected=null;activeFinding=null;rebuildIndexes();points=makePositions();dispatchWorkbench("selection",null);dispatchWorkbench("snapshot",activeTopology.snapshot_id);
  for(const id of ["kindFilter","zoneFilter"]){const select=$(id);if(select)select.replaceChildren(new Option("All "+(id==="kindFilter"?"types":"zones"),"all"));}
  for(const kind of [...new Set(nodes.map(node=>node.kind))].sort()){$("kindFilter").add(new Option(kindName(kind),kind));}
  for(const zone of [...new Set(nodes.map(networkGroup))].sort()){$("zoneFilter").add(new Option(zone,zone));}
