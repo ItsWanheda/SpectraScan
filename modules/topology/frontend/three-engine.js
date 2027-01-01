@@ -216,5 +216,12 @@ function createThreeEngine({document,window,lifecycle,overlay,deviceModels,infer
   renderer.render(scene,camera);state.nodes=items.length;state.devices=devices;state.edges=groupedEdges.size?Array.from(groupedEdges.values()).reduce((sum,group)=>sum+group.edges.length,0):0;state.drawCalls=renderer.info.render.calls;state.lod={high,medium,low};state.models=modelCounts;state.modelEvidence=modelEvidence;state.modelParts=items.reduce((sum,item)=>sum+(item.info.parts||[]).filter(part=>part.lod<=item.lod).length,0);state.modelCatalogParts=items.reduce((sum,item)=>sum+(item.info.parts||[]).length,0);state.textureResolution=deviceModels.textureResolution||0;state.relationshipCategories=categoryCounts;state.directedEdges=directedEdges;state.relationshipDrawCalls=relationshipBatches.size;
  }
  function dispose(){if(disposed)return;disposed=true;clearBatches();clearRelationshipBatches();for(const mesh of [packetMesh,glowMesh,trailMesh,ringMesh])if(mesh)root.remove(mesh);for(const material of surfaceMaterials.values())material.dispose();surfaceMaterials.clear();if(packetGeometry)packetGeometry.dispose();if(packetMaterial)packetMaterial.dispose();if(glowGeometry)glowGeometry.dispose();if(glowMaterial)glowMaterial.dispose();if(trailGeometry)trailGeometry.dispose();if(trailMaterial)trailMaterial.dispose();if(ringGeometry)ringGeometry.dispose();if(ringMaterial)ringMaterial.dispose();if(nodeGeometry)nodeGeometry.dispose();arrowGeometry.dispose();if(edgeGeometry)edgeGeometry.dispose();if(edgeMaterial)edgeMaterial.dispose();deviceModels.dispose();if(renderer){renderer.dispose();renderer=null;}if(canvas.parentNode)canvas.parentNode.removeChild(canvas);state.state="disposed";}
- init();lifecycle.defer(dispose);return Object.freeze({resize,render,dispose,getStatus:()=>Object.freeze({...state,lod:Object.freeze({...state.lod})})});
+ function getRenderedNodePositions(){
+  const result={};
+  for(const batch of batches.values())for(const item of batch.items){
+   const point=item.point;if(point&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&Number.isFinite(point.z))result[item.node.id]={x:point.x,y:point.y,z:point.z};
+  }
+  return result;
+ }
+ init();lifecycle.defer(dispose);return Object.freeze({resize,render,dispose,getRenderedNodePositions,getStatus:()=>Object.freeze({...state,lod:Object.freeze({...state.lod})})});
 }
