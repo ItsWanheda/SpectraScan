@@ -1,8 +1,8 @@
 ## [3.0.0] — Network Intelligence & 3D Visualization
 
-> **Release:** SpectraScan 3.0.0 integrates the A–J network-intelligence foundation and K32–K37 investigation workbench milestones. The tag-triggered release workflow validates the exact tagged source, runs regression and security checks, builds six reproducible Go platform packages, and publishes the source archive with SHA-256 checksums. The legacy report schema remains unchanged.
+> **Release:** SpectraScan 3.0.0 adds network intelligence, evidence-led investigation, the interactive workbench and cross-platform release tooling. The tag-triggered release workflow validates the exact tagged source, runs regression and security checks, builds six reproducible Go platform packages, and publishes the source archive with SHA-256 checksums. The legacy report schema remains unchanged.
 
-### Added — K32–K37 investigation workbench and release preparation
+### Added — investigation workbench and release preparation
 - Add evidence-linked remediation proposals with explicit status transitions, approval rationale, audit history, provenance retention and planning-only behavior.
 - Add case-linked comments, replies, role-labelled participants, local activity audit, portable room packages and same-browser-tab presence; no authenticated remote collaboration server is claimed.
 - Add named saved views, advanced filter restoration, configurable contrast/density/focus/reduced-motion settings and keyboard navigation.
@@ -17,41 +17,41 @@
 - Keep active-validation security-intelligence fixtures aligned with the required versioned report, authorization provenance and audit events.
 - Consume bounded metadata-only traffic events in the live 3D workbench and allow traffic-only signal playback.
 - Make the browser interaction suite safe for standard-library unittest discovery when Playwright is not installed.
-- Import Phase F risks into the shared evidence queue while retaining finding classification, confidence, reasons and evidence.
-- Require explicit approval and authorization metadata on every Phase H response recommendation; response plans remain planning-only.
+- Import attack-surface risks into the shared evidence queue while retaining finding classification, confidence, reasons and evidence.
+- Require explicit approval and authorization metadata on every defensive response recommendation; response plans remain planning-only.
 
-### Added — Phase J
+### Added — authorized active network validation
 - Add explicitly authorized, scope-checked TCP reachability and bounded service fingerprint validation.
 - Add TLS 1.0–1.3 negotiation checks, certificate verification evidence, and cipher reporting where supported by the runtime.
 - Add authorized segmentation path tests and correlation against caller-supplied ingress/egress expectations.
 - Add conservative vulnerability exposure leads requiring reachable services and exact product/version evidence; findings remain suspected.
 - Add expiry, target/CIDR authorization, cancellation, probe budgets, concurrency/rate limits, and audit records.
-- Add a unified Phase A–J 3D workbench CLI that imports phase findings into a shared evidence review queue.
-- Add a core SpectraScan topology command family, documentation, tests, and cross-platform Phase J CI gate.
+- Add a unified unified 3D workbench CLI that imports phase findings into a shared evidence review queue.
+- Add a core SpectraScan topology command family, documentation, tests, and cross-platform cross-platform CI gate.
 
-### Added — Phase I
+### Added — security operations and posture monitoring
 - Add continuous topology snapshot monitoring, posture scoring, configurable compliance policies, attack-surface inventory, control verification, and a consolidated security-operations report.
 - Feed verified/failed/unknown control outcomes into posture scoring.
-- Add independent Phase I tests and cross-platform validation workflow.
+- Add independent security-operations tests and cross-platform validation workflow.
 
-### Added — Phase H
+### Added — defensive response planning
 - Add evidence-linked defensive response planning, firewall-rule analysis, dependency-aware containment planning, remediation task tracking, and defensive snapshot validation.
 - Keep response planning simulation-only and require external approval for real control-plane changes.
 
-### Added — Phase G
+### Added — threat intelligence and anomaly analysis
 - Add behavioural network anomaly detection, threat-indicator correlation, suspicious communication analysis, explainable risk scoring, and a standalone threat-intelligence workbench.
 - Preserve observed versus inferred evidence and treat findings as leads rather than compromise verdicts.
 
-### Added — Phase F
+### Added — attack-surface and path investigation
 - Add offline attack-path analysis between caller-designated entry points and sensitive assets, with observed/inferred separation, confidence, evidence, impact, priority, and explicit trust-boundary crossings.
 - Add segmentation intelligence using explicit segment metadata, gateway identification, and cross-segment relationship inventory without treating missing edges as proof of isolation.
 - Add degree and Brandes betweenness centrality, connected components, articulation points, bridges, and explainable critical-node selection; large graphs use deterministic source sampling.
 - Add risk correlation for observed management-service leads and management-to-sensitive-asset paths, with evidence and reasons; open ports alone are not vulnerability verdicts.
-- Extend Phase E historical comparison with new/removed attack-path and risk tracking while retaining conservative absence semantics.
+- Extend historical comparison with new/removed attack-path and risk tracking while retaining conservative absence semantics.
 - Add standalone offline HTML investigation workbench and JSON export, with topology, critical nodes, segmentation, paths, risk reasoning, and historical data.
-- Add independent Phase F tests, documentation, and a Python 3.10–3.12 Ubuntu/Windows CI gate with Bandit.
+- Add independent attack-surface tests, documentation, and a Python 3.10–3.12 Ubuntu/Windows CI gate with Bandit.
 
-### Added — Phase A
+### Added — topology data model
 - Add a separately versioned network-topology schema, `spectrascan-network-topology` 1.0.0.
 - Add canonical node, edge, graph, and observation-evidence models.
 - Add deterministic, type-scoped entity identifiers and deterministic graph serialization.
@@ -59,7 +59,7 @@
 - Validate graph references, duplicate identifiers, confidence bounds, and JSON-compatible metadata.
 - Add topology-model regression tests and data-model documentation.
 
-### Added — Phase B
+### Added — network discovery
 - Add IPv4/IPv6 address validation, A/AAAA resolution, interface-address normalization, and deterministic subnet derivation.
 - Add interface collection through optional psutil or the existing Scapy dependency, with a standard-library fallback.
 - Parse Linux IPv4/IPv6 default routes and use Scapy routing-table fallback on supported non-Linux platforms to identify gateways and associated interfaces.
@@ -71,24 +71,24 @@
 - Add independent IPv4/IPv6 route fixtures, resolver fixtures, validation tests, and topology regression tests.
 - Document provider boundaries and platform limitations.
 
-### Added — Phase C
+### Added — network intelligence
 - Add an offline intelligence engine that consumes discovery results and optional service observations without initiating additional network traffic.
 - Add explainable device fingerprints using hostnames, caller-supplied vendor hints, MAC OUI hints, and observed port combinations, with conservative unknown defaults and confidence metadata.
 - Add service inventory entities, observed host-to-service relationships, bounded banner-version parsing, and explicit TCP/UDP service-dependency edges.
 - Add bounded inferred shared-subnet peer and shared-default-gateway relationships, IPv4/IPv6 subnet overlap analysis, and evidence-backed findings for potentially risky services, exposed data/management services, and conflicting service fingerprints.
-- Preserve observed versus inferred semantics, stable identifiers, evidence provenance, confidence, and Phase A topology schema compatibility.
-- Reconcile stronger Phase C device fingerprints with weaker Phase B inferred labels instead of retaining contradictory device nodes.
+- Preserve observed versus inferred semantics, stable identifiers, evidence provenance, confidence, and topology schema compatibility.
+- Reconcile stronger stronger device fingerprints with weaker earlier inferred labels instead of retaining contradictory device nodes.
 - Add independent fixtures for mixed device classes, OUI hints, service versions, dependency relationships, gateway correlations, overlapping subnets, conflicting banners, malformed inputs, and JSON serialization.
-- Add an isolated Phase C CI workflow that runs Phase C fixtures and Bandit without using Phase B tests as the Phase C acceptance suite.
+- Add an isolated network-intelligence CI workflow that runs network intelligence fixtures and Bandit without using network-discovery tests as the network-intelligence acceptance suite.
 
-### Added — Phase D
-- Add a self-contained, dependency-free interactive 3D topology workbench that runs offline from Phase A topology JSON or Phase C intelligence reports.
+### Added — interactive topology visualization
+- Add a self-contained, dependency-free interactive 3D topology workbench that runs offline from native topology JSON or intelligence reports.
 - Add deterministic perspective layout, camera rotation/zoom/pan, node and relationship selection, observed/inferred visual distinction, searchable inventory, and entity/evidence inspection.
 - Add finding review and snapshot overview panels, responsive mobile inventory/inspection drawers, keyboard shortcuts, focus states, and screen-reader announcements.
 - Add full source-payload JSON export and current-scene PNG export.
 - Add schema, duplicate-ID, dangling-edge, entity-count, payload-size, JSON-finiteness, script-injection, and safe-output validation.
 - Add atomic output writing with overwrite protection and symlink rejection, plus a Python CLI for generating portable HTML workbenches.
-- Add independent Phase D regression fixtures and a dedicated Python 3.10–3.12 Linux/Windows CI gate with embedded JavaScript syntax validation and Bandit.
+- Add independent topology visualization regression fixtures and a dedicated Python 3.10–3.12 Linux/Windows CI gate with embedded JavaScript syntax validation and Bandit.
 
 ### Release verification
 - The published release assets are generated from the tagged source commit. Verify each package against its accompanying SHA-256 file before installation.

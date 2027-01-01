@@ -3468,12 +3468,110 @@ def print_main_menu():
     console.print("[bold red]4.[/bold red] Exit")
  
  
+def _print_cli_documentation(parser):
+    """Print expanded, operator-oriented documentation for every root CLI option."""
+    console.print(Panel.fit(
+        "[bold cyan]SpectraScan CLI — expanded reference[/bold cyan]\n"
+        "Use only on assets you own or are explicitly authorized to assess. "
+        "Choose one target mode, define scope, then add only the checks you need.",
+        border_style="cyan",
+    ))
+    console.print("\n[bold]Quick start[/bold]")
+    console.print("  python SpectraScan.py -t 192.0.2.10 -p 22,80,443 -o report.json")
+    console.print("  python SpectraScan.py -t 192.0.2.0/24 --ping-sweep --max-targets 256")
+    console.print("  python SpectraScan.py topology --help")
+    console.print("\n[bold]How to read this reference[/bold]")
+    console.print("Each entry lists the exact switch, its purpose, where it applies, and important defaults or constraints.")
+    console.print("Target selectors are mutually exclusive. Scan switches apply to -t/--target unless stated otherwise.")
+    console.print("OSINT selectors use their own target mode. Topology commands are documented by the topology subcommand.")
+    console.print("\n[bold cyan]Options[/bold cyan]")
+    for action in parser._actions:
+        if action.dest in {"help", "show_documentation"}:
+            continue
+        flags = ", ".join(action.option_strings) if action.option_strings else action.dest
+        description = action.help or "No short description is available."
+        details = {
+            "target": "Use for an IP address, hostname, HTTP(S) URL, or CIDR. This is the primary selector for host, port, protocol and web checks.",
+            "domain": "Use instead of --target for domain/DNS intelligence. Add --links or --dns-zone only when those domain operations are intended.",
+            "ip": "Use instead of --target for IP intelligence. --shodan can enrich this mode when SHODAN_API_KEY is configured.",
+            "email": "Use instead of --target to query supported public email-reputation sources. Provider availability and quotas apply.",
+            "phone": "Use instead of --target for supported phone-number intelligence. Supply the number in international format when possible.",
+            "image": "Use instead of --target to extract metadata from a local image file; the path must be readable.",
+            "ports": "Applies to a port scan. Accepts comma-separated ports, ranges, common, or all; large ranges require --yes.",
+            "timing": "Controls the built-in worker/timeout profile. T0 is slowest and T5 is fastest/noisiest; use conservatively on production systems.",
+            "profile": "Selects a named scan configuration. Explicit CLI values override profile defaults; custom leaves parameters under direct control.",
+            "scan_timeout": "Sets the overall wall-clock budget for a scan, separate from the per-connection --timeout.",
+            "osint_timeout": "Sets one shared deadline for a one-shot OSINT operation so provider calls do not run indefinitely.",
+            "memory_limit_mb": "Requests a process memory cap. Platform support differs; unsupported hard-limit behavior is reported rather than silently substituted.",
+            "compare_report": "Compares current output with a prior native SpectraScan JSON report; use this to identify changes between assessments.",
+            "scan_type": "Selects TCP connect, raw SYN, or UDP probing. SYN requires suitable privileges/platform support; UDP silence is not proof of an open port.",
+            "timeout": "Sets the timeout for an individual connection/probe. It does not replace the global scan deadline.",
+            "threads": "Sets bounded workers for synchronous port scanning. Higher values increase load and may trigger rate limits.",
+            "async_scan": "Uses the asynchronous TCP-connect scanner instead of the synchronous scanner; useful for bounded high-concurrency connection checks.",
+            "async_concurrency": "Sets the maximum simultaneous asynchronous connections. Keep it within the authorized target's capacity.",
+            "async_timeout": "Sets the per-connection timeout for --async-scan, in seconds.",
+            "vuln_scan": "Enables evidence-backed vulnerability checks where supported. An open port or banner alone is never a vulnerability verdict.",
+            "cve_correlate": "Queries NVD for detected product/version correlations. Results are leads for review, not confirmation that the target is vulnerable.",
+            "max_cve_lookups": "Caps distinct NVD product/version lookups to bound external requests and execution time.",
+            "os_detect": "Collects conservative operating-system fingerprint evidence from a single target.",
+            "http_enum": "Collects HTTP headers, safe methods and common paths on detected web services.",
+            "tls_scan": "Inspects TLS negotiation, certificate verification and cipher details on supported TLS services.",
+            "web_enum": "Runs wordlist-based web path discovery. Pair with --wordlist and keep rate/depth/path limits appropriate to scope.",
+            "web_recursive_depth": "Caps recursive discovery depth; zero disables recursion beyond the supplied paths.",
+            "web_request_rate": "Caps web enumeration requests per second. Reduce this on fragile or production services.",
+            "web_max_paths": "Caps the total number of web paths requested, preventing an unexpectedly large crawl.",
+            "web_threads": "Sets worker count for web path enumeration; it is separate from port-scan concurrency.",
+            "ping_sweep": "Discovers responsive hosts in an IPv4 CIDR supplied through --target.",
+            "arp_scan": "Reads local ARP-cache evidence for an IPv4 CIDR. It is local-network context, not a remote internet scan.",
+            "traceroute": "Collects hop/path evidence toward --target; raw ICMP privileges and network policy may affect results.",
+            "firewall_check": "Collects ICMP/TCP reachability evidence. Results describe observed filtering/reachability, not definitive firewall configuration.",
+            "wordlist": "Path to a local wordlist used by --web-enum. Use a curated, appropriately sized list.",
+            "links": "Collects links for a domain selected with -d/--domain.",
+            "shodan": "Requests optional Shodan enrichment in -i/--ip mode and requires SHODAN_API_KEY.",
+            "brute_force": "Runs bounded credential validation for an explicitly authorized SSH/FTP service. This is intrusive; use only with written permission and strict attempt limits.",
+            "service": "Selects ssh or ftp for --brute-force; required to identify the protocol being validated.",
+            "port": "Selects the service port for --brute-force; use the actual authorized service port.",
+            "max_attempts": "Caps candidate passwords tested by --brute-force. Keep this low and within written rules of engagement.",
+            "ssh_known_hosts": "Optional known_hosts file used to validate SSH host identity during credential validation.",
+            "ssh_host_fingerprint": "Pins the expected SSH host-key SHA256 fingerprint to reduce the risk of validating credentials against an impersonated host.",
+            "allow_insecure_ftp": "Explicitly permits plaintext FTP credentials; requires --yes and --service ftp. Avoid unless the authorized test specifically requires it.",
+            "smb": "Runs SMB enumeration against a single host selected with --target.",
+            "ldap": "Runs LDAP enumeration against a single host selected with --target.",
+            "dns_zone": "Checks DNS zone-transfer behavior for the domain selected with -d/--domain.",
+            "output": "Writes the resulting report to the supplied path. Parent directory must be writable; existing files are protected unless --overwrite-output is supplied.",
+            "format": "Selects JSON, HTML, CSV or Markdown output. If omitted, the format is inferred from the output extension where supported.",
+            "overwrite_output": "Allows replacement of an existing report at --output. Without this flag, existing output is preserved.",
+            "severity": "Filters exported findings by severity. Repeat the switch to include multiple severity levels.",
+            "exclude": "Excludes an IP address or CIDR from a network scan. Repeat for multiple exclusions.",
+            "max_targets": "Hard cap on addresses in a CIDR scan. Increase only when the approved scope and resource budget justify it.",
+            "yes": "Confirms large scans/ranges and the explicitly unsafe plaintext FTP mode. It does not grant authorization or bypass scope checks.",
+            "config": "Loads validated options from a UTF-8 JSON configuration file. Explicit CLI options take precedence where supported.",
+            "quiet": "Suppresses routine output and progress while preserving the command's exit status and report output.",
+            "verbose": "Enables diagnostic logging to help troubleshoot configuration and execution.",
+            "version": "Prints the installed SpectraScan version and exits.",
+        }.get(action.dest, "Use this option only with the command mode described by its short help. Check the listed default and choices before running.")
+        console.print(f"\n[bold cyan]{flags}[/bold cyan]")
+        console.print(f"  [bold]Purpose:[/bold] {description}")
+        console.print(f"  [bold]Usage:[/bold] {details}")
+        if action.default not in (None, False, argparse.SUPPRESS):
+            console.print(f"  [bold]Default:[/bold] {action.default}")
+        if action.choices:
+            console.print(f"  [bold]Accepted values:[/bold] {', '.join(map(str, action.choices))}")
+    console.print("\n[bold yellow]Safety and evidence[/bold yellow]")
+    console.print("Only assess authorized targets. Suspected CVEs, inferred relationships and service fingerprints remain leads until independently verified.")
+    console.print("Use --help for the compact synopsis, -Doc for this reference, and topology --help for topology-specific commands.")
+
+
 def _cli_parser():
     parser = argparse.ArgumentParser(
         description="SpectraScan 3.0 — authorized network reconnaissance, topology intelligence and active validation",
-        epilog="Topology and unified 3D workbench: python SpectraScan.py topology --help",
+        epilog="Use -Doc for the expanded option handbook. Topology: python SpectraScan.py topology --help",
         allow_abbrev=False,
+        add_help=False,
     )
+    parser.add_argument("-h", "--help", "-help", action="help", help="Show the concise option list and exit")
+    parser.add_argument("-Doc", "--doc", dest="show_documentation", action="store_true",
+                        help="Show the expanded CLI handbook: purpose, scope, defaults and usage guidance for every option")
     parser.add_argument("--version", action="version", version=f"SpectraScan {PROJECT_VERSION}")
     parser.add_argument("--config", help="Load validated scan options from a UTF-8 JSON configuration file")
     verbosity = parser.add_mutually_exclusive_group()
@@ -3650,6 +3748,9 @@ def main(argv: Optional[List[str]] = None):
     if argv:
         parser = _cli_parser()
         args = parser.parse_args(argv)
+        if args.show_documentation:
+            _print_cli_documentation(parser)
+            return 0
 
         def option_was_provided(*names):
             return any(

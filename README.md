@@ -1,11 +1,11 @@
 <div align="center">
 
-# 🕵🏻‍♂️ SpectraScan
+<img src="assets/spectrascan-wordmark.svg" alt="SpectraScan" width="520">
 
 ### 🟢 RECONNAISSANCE · NETWORK INTELLIGENCE · SECURITY INVESTIGATION
 
 <p>
-  <img src="https://img.shields.io/badge/Version-3.0.0-STABLE-00FF9C?style=for-the-badge&logo=hackthebox&logoColor=00FF9C&labelColor=101820" alt="SpectraScan 3.0.0 stable">
+  <img src="https://img.shields.io/badge/Version-3.0.0-brightgreen?style=for-the-badge&logo=hackthebox&logoColor=00FF9C&labelColor=101820" alt="SpectraScan 3.0.0 stable">
   <img src="https://img.shields.io/badge/OPERATOR-TOOLKIT-00FF9C?style=for-the-badge&logo=gnubash&logoColor=00FF9C&labelColor=101820" alt="Operator toolkit">
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer">
   <img src="https://img.shields.io/badge/Go-Platform%20Tools-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go platform tools">
@@ -241,7 +241,7 @@ Start the interactive terminal interface:
 python SpectraScan.py
 ```
 
-Display command-line help:
+Display concise or expanded command-line help:
 
 ```bash
 python SpectraScan.py --help
@@ -252,7 +252,7 @@ python SpectraScan.py --help
 
 ## ⌨️ Command-line handbook
 
-SpectraScan supports an interactive terminal menu and one-shot CLI commands. The examples below illustrate common workflows. For the exact options available in your checkout, use `python SpectraScan.py --help` and the relevant subcommand help.
+SpectraScan supports an interactive terminal menu and one-shot CLI commands. The examples below illustrate common workflows. Use `python SpectraScan.py --help` for concise descriptions, `python SpectraScan.py -Doc` for the expanded purpose/scope/defaults guide, and the relevant subcommand help for topology commands.
 
 ### 🆘 Help & discovery
 
