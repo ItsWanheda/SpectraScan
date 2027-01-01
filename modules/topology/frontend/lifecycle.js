@@ -22,7 +22,7 @@ function createMotionSystem({window,document,lifecycle}){
  syncPreference();const onChange=()=>syncPreference();
  if(media.addEventListener)media.addEventListener("change",onChange);else if(media.addListener)media.addListener(onChange);
  lifecycle.defer(()=>{disposed=true;if(media.removeEventListener)media.removeEventListener("change",onChange);else if(media.removeListener)media.removeListener(onChange);for(const stop of [...active])stop(false);});
- function duration(value){const resolved=typeof value==="number"?value:(durations[value]??durations.normal);return reduced?0:Math.max(0,Number(resolved)||0);}
+ function duration(value){syncPreference();const resolved=typeof value==="number"?value:(durations[value]??durations.normal);return reduced?0:Math.max(0,Number(resolved)||0);}
  function animate({duration:durationValue="normal",easing="standard",update,complete}={}){
   if(typeof update!=="function")throw new TypeError("motion.animate requires an update callback");
   const total=duration(durationValue),curve=easings[easing]||easings.standard;
@@ -33,5 +33,5 @@ function createMotionSystem({window,document,lifecycle}){
   const tick=now=>{if(finished||disposed)return;if(started===null)started=now;const progress=Math.min(1,Math.max(0,(now-started)/total));update(curve(progress));if(progress<1)frame=lifecycle.requestAnimationFrame(tick);else{finished=true;frame=0;active.delete(settle);if(typeof complete==="function")complete();}};
   active.add(settle);frame=lifecycle.requestAnimationFrame(tick);return()=>settle(false);
  }
- return Object.freeze({animate,duration,reduced:()=>reduced,getState:()=>Object.freeze({reduced,durations:Object.freeze(Object.fromEntries(Object.entries(durations).map(([key,value])=>[key,reduced?0:value]))),activeAnimations:active.size})});
+ return Object.freeze({animate,duration,reduced:()=>{syncPreference();return reduced;},getState:()=>{syncPreference();return Object.freeze({reduced,durations:Object.freeze(Object.fromEntries(Object.entries(durations).map(([key,value])=>[key,reduced?0:value]))),activeAnimations:active.size});}});
 }
