@@ -4,10 +4,13 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-
-from modules.topology.frontend.build import build_frontend_bundle, read_frontend_manifest
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from modules.topology.frontend.build import build_frontend_bundle, read_frontend_manifest
 LOCAL_MODULES = ("remediation-workspace.js", "collaboration.js", "ui-advanced.js", "performance.js")
 FORBIDDEN = (
     "fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "navigator.sendBeacon",
