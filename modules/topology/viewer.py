@@ -53,7 +53,7 @@ _HTML = r'''<!doctype html>
  --ss-space-1:2px;--ss-space-2:4px;--ss-space-3:6px;--ss-space-4:8px;--ss-space-5:12px;--ss-space-6:16px;--ss-space-7:20px;--ss-space-8:24px;--ss-space-9:32px;
  --ss-radius-control:6px;--ss-radius-card:8px;--ss-radius-panel:10px;--ss-radius-pill:999px;--ss-border-width:1px;
  --ss-shadow-panel:0 12px 32px rgba(0,0,0,.24);--ss-focus-ring:0 0 0 2px var(--ss-color-canvas),0 0 0 4px var(--ss-color-focus);
- --ss-motion-fast:120ms;--ss-motion-normal:180ms;
+ --ss-motion-fast:120ms;--ss-motion-normal:180ms;--ss-motion-slow:280ms;--ss-motion-camera:320ms;--ss-ease-standard:cubic-bezier(.2,.8,.2,1);--ss-ease-enter:cubic-bezier(.16,1,.3,1);
  /* Compatibility aliases retained while component styles migrate to semantic tokens. */
  --bg:var(--ss-color-canvas);--panel:var(--ss-color-surface);--panel2:var(--ss-color-surface-raised);--line:var(--ss-color-border);
  --text:var(--ss-color-text);--muted:var(--ss-color-text-muted);--cyan:var(--ss-color-accent);--blue:var(--ss-color-accent-blue);
@@ -68,7 +68,15 @@ _HTML = r'''<!doctype html>
 /* Token-backed component contract. */
 html,body{font-family:var(--ss-font-sans);font-size:var(--ss-type-body);line-height:var(--ss-line-body)}
 button,input,select{border-radius:var(--ss-radius-control)}
-button{transition:background-color var(--ss-motion-fast) ease,border-color var(--ss-motion-fast) ease,color var(--ss-motion-fast) ease}
+button{transition:background-color var(--ss-motion-fast) var(--ss-ease-standard),border-color var(--ss-motion-fast) var(--ss-ease-standard),color var(--ss-motion-fast) var(--ss-ease-standard),transform var(--ss-motion-fast) var(--ss-ease-standard)}
+button:hover:not(:disabled){transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(0) scale(.985)}
+.item,.metric,.stat,.evidence,.finding,.scene-context-menu,.scene-layer-options{transition:background-color var(--ss-motion-normal) var(--ss-ease-standard),border-color var(--ss-motion-normal) var(--ss-ease-standard),box-shadow var(--ss-motion-normal) var(--ss-ease-standard),transform var(--ss-motion-normal) var(--ss-ease-standard)}
+.item:hover,.finding:hover{transform:translateY(-1px)}
+.scene-hover-card,.toast{transition:opacity var(--ss-motion-fast) var(--ss-ease-enter),transform var(--ss-motion-fast) var(--ss-ease-enter)}
+.toast{transform:translateX(-50%) translateY(5px)}.toast.show{transform:translateX(-50%) translateY(0)}
+.scene-context-menu{animation:ss-surface-enter var(--ss-motion-fast) var(--ss-ease-enter) both}
+@keyframes ss-surface-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+html[data-motion="reduced"] *,html[data-motion="reduced"] *::before,html[data-motion="reduced"] *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:0;box-shadow:var(--ss-focus-ring)}
 .topbar{background:var(--ss-color-surface-overlay)}
 .panel-head{padding:var(--ss-space-6) var(--ss-space-6) var(--ss-space-5)}
