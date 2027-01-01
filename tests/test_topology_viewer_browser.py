@@ -1727,7 +1727,9 @@ class UI06DashboardRedesignBrowserTests(unittest.TestCase):
                 page.locator("#dashboardPane .dashboard-card[data-action='findings']").click()
                 self.assertEqual(page.evaluate("location.hash"), "#findings")
                 page.wait_for_function("document.querySelector('#right').classList.contains('mobile-open') && !document.querySelector('#findingsPane').hidden")
-                self.assertTrue(page.locator("#findingsPane").is_visible())
+                self.assertTrue(page.locator("#right").is_visible())
+                self.assertFalse(page.locator("#findingsPane").evaluate("(el) => el.hidden"))
+                self.assertIn("Evidence-backed review queue", page.locator("#findingsPane").inner_text())
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
