@@ -1,6 +1,7 @@
 """Real browser viewport and interaction tests for the generated 3D workbench."""
 import json
 import unittest
+from pathlib import Path
 
 try:
     from playwright.sync_api import sync_playwright
@@ -152,6 +153,39 @@ def _history_timeline_html():
 
 
 class TopologyViewerBrowserTests(unittest.TestCase):
+    def test_native_report_v1_import_populates_inventory_findings_and_traffic(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        fixture = Path(__file__).resolve().parents[1] / "examples" / "workbench-report-v1-fixture.json"
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#scanReportImportFile").set_input_files(str(fixture))
+                page.wait_for_function("document.querySelector('#investigationStatus').textContent.includes('Scan report imported:')")
+                result = page.evaluate("""() => ({
+                    nodes: window.SpectraScanWorkbench.getRendererStatus().nodes,
+                    status: document.querySelector('#investigationStatus').textContent,
+                    inventory: document.querySelector('#inventory').textContent,
+                    findings: document.querySelector('#findingsPane').textContent,
+                    traffic: document.querySelector('#trafficPane').textContent
+                })""")
+                self.assertIn("8 entities", result["status"])
+                self.assertIn("3 relationships", result["status"])
+                self.assertIn("4 services", result["status"])
+                self.assertIn("1 findings", result["status"])
+                self.assertIn("2 traffic flows", result["status"])
+                self.assertIn("192.0.2.20", result["inventory"])
+                self.assertIn("SSH service exposed on lab server", result["findings"])
+                self.assertIn("192.0.2.20", result["traffic"])
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+
     def test_webgl_renderer_tracks_layout_changes_and_renders_traffic(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
