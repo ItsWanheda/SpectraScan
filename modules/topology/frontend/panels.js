@@ -428,7 +428,7 @@ function ui08RenderFlows(parent){
 function renderTrafficUI08(){
  const pane=$("trafficPane");if(!pane)return;pane.replaceChildren();
  const heading=ui08Element("div","eyebrow","Transport intelligence");
- pane.append(heading,ui08Element("h2","panel-title","Services & directional flows"),ui08Element("p","muted ui08-intro","Explore imported service observations and recorded source-to-destination flow records. Filters are local to this loaded snapshot."));
+ pane.append(heading,ui08Element("h2","panel-title","Services · Directional traffic playback"),ui08Element("p","muted ui08-intro","Explore imported service observations and recorded source-to-destination flow records. Filters are local to this loaded snapshot."));
  const serviceBytes=services.reduce((sum,item)=>sum+(ui08SafeCount(item.bytes)??0),0);
  const totalBytes=trafficFlows.reduce((sum,item)=>sum+(ui08SafeCount(item.bytes??item.bytes_total)??0),0);
  const totalPackets=trafficFlows.reduce((sum,item)=>sum+(ui08SafeCount(item.packets??item.packet_count)??0),0);
