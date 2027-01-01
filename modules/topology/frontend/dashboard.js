@@ -274,7 +274,7 @@ function renderDashboard(){
  intelligence.append(chartGrid);root.append(intelligence);
 
  // Evidence coverage and limits: no composite health score is manufactured.
- const quality=panel("DATA QUALITY","Evidence coverage","These counts describe the loaded records; they do not form a composite assessment.");
+ const quality=panel("DATA QUALITY","Evidence coverage and data limits","These counts describe the loaded records; they do not form a composite assessment.");
  quality.classList.add("dashboard-quality");
  const missingEvidence=[...filteredNodes,...filteredEdges].filter(item=>!Array.isArray(item.evidence)||!item.evidence.length).length;
  const missingIdentity=filteredNodes.filter(item=>!item.identity).length;
@@ -293,6 +293,6 @@ function renderDashboard(){
  }
  quality.append(qualityGrid);
  const disclaimer=make("p","dashboard-disclaimer");
- disclaimer.textContent="Subnet and VLAN labels do not prove segmentation enforcement. Reported open services do not prove current reachability. A flow count does not establish throughput or utilization. Missing source data is not inferred.";
+ disclaimer.textContent="These descriptive summaries do not establish segmentation, reachability, utilization or network health. Subnet and VLAN labels do not prove segmentation enforcement. Reported open services do not prove current reachability. A flow count does not establish throughput or utilization. Missing source data is not inferred.";
  quality.append(disclaimer);root.append(quality);
 }

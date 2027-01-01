@@ -505,6 +505,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertIn("browser-layout-current", values)
                 page.locator("#dashboardPane [data-action='findings']").click()
                 self.assertEqual(page.evaluate("location.hash"), "#findings")
+                page.locator("#inspectorToggle").click()
+                page.wait_for_function("document.querySelector('#findingsPane').getClientRects().length > 0")
                 self.assertTrue(page.locator("#findingsPane").is_visible())
                 page.locator("#dashboardToggle").click()
                 self.assertEqual(page.evaluate("location.hash"), "#dashboard")
