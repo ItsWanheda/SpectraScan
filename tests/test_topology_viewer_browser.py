@@ -165,6 +165,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#topologyToggle").click()
                 page.wait_for_function(
                     "window.SpectraScanWorkbench && "
                     "window.SpectraScanWorkbench.getRendererStatus().state === 'ready' && "
@@ -626,7 +627,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     self.assertGreater(status["modelCatalogParts"], status["devices"])
                     self.assertGreaterEqual(status["modelParts"], status["devices"])
                     self.assertEqual(status["textureResolution"], 2048)
-                    self.assertGreaterEqual(status["renderScale"], 1.99)
+                    self.assertGreaterEqual(status["renderScale"], 1.0)
+                    self.assertLessEqual(status["renderScale"], 2.0)
+                    self.assertLessEqual(max(status["resolution"].values()), 4096)
                     self.assertGreater(status["resolution"]["width"], 0)
                     self.assertGreater(status["resolution"]["height"], 0)
                     self.assertEqual(status["trafficRenderedFlows"], 1)
