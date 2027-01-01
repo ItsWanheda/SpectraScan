@@ -25,6 +25,7 @@ window.SpectraScanWorkbench=Object.freeze({
  replaceData:payload=>replaceWorkbenchData(payload),
  importReport:file=>importScanReport(file),
  getState:()=>workbenchStore.getState(),
+ getSelectionSummary:()=>Object.freeze({selectionId:selected?.id||null,selectionType:selected?.type==="edge"?"relationship":selected?"entity":"none",endpointIds:selected?.type==="edge"?[selected.source,selected.target]:[],findingId:activeFinding?.id||null,findingEntityIds:activeFinding&&Array.isArray(activeFinding.entities)?[...activeFinding.entities]:[]}),
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
 lifecycle.defer(()=>panelRouter.dispose());
