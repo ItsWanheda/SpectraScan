@@ -69,12 +69,52 @@ function reportAddressInCidr(address,cidr){
  if(!ip||!base||ip.version!==base.version||!Number.isInteger(bits)||bits<0||bits>ip.bits)return false;
  const shift=BigInt(ip.bits-bits);return bits===0||(ip.value>>shift)===(base.value>>shift);
 }
+function importNativeTopologyReport(file,report){
+ const topology=report.topology&&typeof report.topology==="object"&&!Array.isArray(report.topology)?report.topology:report;
+ const schema=topology.topology_schema;
+ if(!schema||schema.name!=="spectrascan-network-topology")return false;
+ if(schema.version!=="1.0.0")throw new Error("Unsupported topology snapshot version. Expected 1.0.0.");
+ if(!Array.isArray(topology.nodes)||!Array.isArray(topology.edges))throw new Error("Topology snapshot nodes and edges must be arrays.");
+ if(topology.nodes.length>50000||topology.edges.length>100000)throw new Error("Topology snapshot exceeds the 50,000 node / 100,000 relationship browser limit.");
+ const record=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+ const ids=new Set();
+ for(const node of topology.nodes){
+  if(!record(node)||typeof node.id!=="string"||!node.id||ids.has(node.id)||
+     typeof node.kind!=="string"||typeof node.identity!=="string"||
+     !["observed","inferred","unidentified"].includes(node.classification)||
+     !record(node.attributes)||!Array.isArray(node.evidence)||
+     (node.confidence!==undefined&&(!Number.isFinite(node.confidence)||node.confidence<0||node.confidence>1)))
+   throw new Error("Topology snapshot contains an invalid or duplicate node record.");
+  ids.add(node.id);
+ }
+ const edgeIds=new Set();
+ for(const edge of topology.edges){
+  if(!record(edge)||typeof edge.id!=="string"||!edge.id||edgeIds.has(edge.id)||
+     !ids.has(edge.source)||!ids.has(edge.target)||typeof edge.relationship!=="string"||
+     !["observed","inferred"].includes(edge.classification)||!Array.isArray(edge.evidence)||
+     (edge.confidence!==undefined&&(!Number.isFinite(edge.confidence)||edge.confidence<0||edge.confidence>1)))
+   throw new Error("Topology snapshot contains an invalid relationship or dangling endpoint.");
+  edgeIds.add(edge.id);
+ }
+ const result=window.SpectraScanWorkbench.replaceData({
+  topology,
+  findings:reportRows(report.findings),
+  services:reportRows(report.services),
+  traffic_flows:reportRows(report.traffic_flows||report.flows),
+  history:record(report.history)?report.history:{},
+  phase_reports:[...reportRows(report.phase_reports),{source:file.name,schema:"spectrascan-network-topology/1.0.0",data:{snapshot_id:reportText(topology.snapshot_id,200)}}],
+  discovery_status:record(report.discovery_status)?report.discovery_status:{source:file.name,schema:"spectrascan-network-topology/1.0.0",status:"imported"}
+ });
+ setInvestigationStatus("Topology snapshot imported: "+result.nodes+" entities, "+result.edges+" relationships, "+result.services+" services, "+result.findings+" findings and "+result.traffic_flows+" traffic flows.");
+ return true;
+}
 async function importScanReport(file){
  if(!file)return;
  try{
   if(file.size>32*1024*1024)throw new Error("Report exceeds the 32 MiB import limit.");
   const report=JSON.parse(await file.text());
   if(!report||typeof report!=="object"||Array.isArray(report))throw new Error("The selected file is not a JSON report object.");
+  if(importNativeTopologyReport(file,report))return;
   const schema=typeof report.schema==="string"?report.schema:
    report.report_schema&&typeof report.report_schema==="object"?
     String(report.report_schema.name||"")+"/"+String(report.report_schema.version||""):"";
