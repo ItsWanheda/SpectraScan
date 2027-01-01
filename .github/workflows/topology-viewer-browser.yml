@@ -23,8 +23,12 @@ concurrency:
 
 jobs:
   chromium-viewports:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,8 +40,17 @@ jobs:
           uv sync --locked
       - name: Install Playwright into the project environment
         run: |
-          uv pip install --python .venv/bin/python playwright
-          uv run --no-sync python -m playwright install --with-deps chromium
+          uv pip install playwright
+      - name: Install Chromium and Linux dependencies
+        if: runner.os == 'Linux'
+        run: uv run --no-sync python -m playwright install --with-deps chromium
+      - name: Install Chromium on Windows and macOS
+        if: runner.os != 'Linux'
+        run: uv run --no-sync python -m playwright install chromium
+      - name: UI-16/UI-17 deterministic preflight
+        run: |
+          uv run python scripts/check_workbench_quality.py
+          uv run python scripts/release_readiness.py
       - name: Validate responsive workbench interactions
         run: >-
           uv run --no-sync python -m pytest -q
