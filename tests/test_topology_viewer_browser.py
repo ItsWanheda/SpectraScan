@@ -284,8 +284,6 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         page.set_content(_html(), wait_until="domcontentloaded")
                         page.locator("#topologyToggle").click()
-                        self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 3)
-                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSnapshotData().history.events[0].id"), "existing-history-event")
                         self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
                         page.wait_for_function("document.querySelector('#scene').getBoundingClientRect().width > 0")
                         self.assertFalse(errors, errors)
@@ -1625,7 +1623,8 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 merged = page.evaluate("window.SpectraScanWorkbench.getDataSummary()")
                 self.assertEqual(merged["services"], 2)
                 self.assertEqual(merged["edges"], 2)
-                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 3)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSnapshotData().history.events[0].id"), "existing-history-event")
 
                 page.locator("#scanReportImportFile").set_input_files({
                     "name": "cancelled.json", "mimeType": "application/json",
