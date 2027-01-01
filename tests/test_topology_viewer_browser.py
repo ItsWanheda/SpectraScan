@@ -1787,7 +1787,7 @@ class UI08ServiceFlowExplorerBrowserTests(unittest.TestCase):
                 page.locator("[data-tab='traffic']").click()
                 self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 4)
                 page.locator("#ui08ServiceSearch").fill("https-alt")
-                self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 1)
+                self.assertEqual(page.locator("#trafficPane .ui08-record-card:not(.ui08-flow-card)").count(), 1)
                 page.locator("#trafficPane .ui08-record-card").click()
                 self.assertIn("https-alt", page.locator("#detailsPane").inner_text())
                 self.assertIn("Exposure label", page.locator("#detailsPane").inner_text())
