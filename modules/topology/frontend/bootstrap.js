@@ -21,6 +21,7 @@ window.SpectraScanWorkbench=Object.freeze({
  getSecurityRelationshipGraphSummary:()=>({...securityRelationshipGraph.summary}),
  getCameraState:()=>({rotationX,rotationY,zoom,panX,panY}),
  getLayoutPositions:mode=>makePositions(mode),
+ getRenderedNodePositions:()=>threeEngine?threeEngine.getRenderedNodePositions():{},
  getState:()=>workbenchStore.getState(),
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
