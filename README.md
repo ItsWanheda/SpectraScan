@@ -386,7 +386,7 @@ Open the generated HTML file in a modern browser. Available panels and analysis 
 
 ### 🛡️ Authorized active validation
 
-Active validation must be constrained by an authorization document and a validation configuration. Review the [active validation guide](docs/active-network-validation-phase-j.md) and command help before running a job.
+Active validation must be constrained by an authorization document and a validation configuration. Review the [active validation guide](docs/active-network-validation.md) and command help before running a job.
 
 ```bash
 python SpectraScan.py topology validate \
