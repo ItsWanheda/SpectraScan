@@ -266,7 +266,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                            "observed", 0.99, "192.0.2.90", (evidence,),
                            {"address": "192.0.2.90", "hostname": "ui09-native-host"})
         peer = NetworkNode(stable_entity_id("device", "192.0.2.91"), "device", "ui09-native-switch",
-                           "observed", 0.98, "192.0.2.91", (evidence,),
+                           "observed", None, None, (evidence,),
                            {"address": "192.0.2.91", "device_type": "switch"})
         edge = NetworkEdge(stable_entity_id("link", "ui09-native-link"), host.id, peer.id,
                            "connects_to", "observed", 0.95, (evidence,), {"directed": True})
