@@ -293,6 +293,6 @@ function renderDashboard(){
  }
  quality.append(qualityGrid);
  const disclaimer=make("p","dashboard-disclaimer");
- disclaimer.textContent="Subnet and VLAN labels do not prove segmentation enforcement. Reported open services do not prove current reachability. Flow counts do not establish throughput or utilization. Missing source data is not inferred.";
+ disclaimer.textContent="Subnet and VLAN labels do not prove segmentation enforcement. Reported open services do not prove current reachability. A flow count does not establish throughput or utilization. Missing source data is not inferred.";
  quality.append(disclaimer);root.append(quality);
 }
