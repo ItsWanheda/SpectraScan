@@ -469,14 +469,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                             self.assertFalse(page.locator("#left").evaluate("(el) => el.classList.contains('mobile-open')"))
                         else:
                             self.assertTrue(page.locator("#left").is_visible())
-                            right_state = page.locator("#right").evaluate("""el => {
-                    const style = getComputedStyle(el), rect = el.getBoundingClientRect();
-                    return {className: el.className, display: style.display, visibility: style.visibility,
-                        opacity: style.opacity, position: style.position, transform: style.transform,
-                        width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom,
-                        viewport: [innerWidth, innerHeight], parentVisibility: getComputedStyle(el.parentElement).visibility};
-                }""")
-                self.assertTrue(page.locator("#right").is_visible(), right_state)
+                            self.assertTrue(page.locator("#right").is_visible())
                         dims = page.locator("#workspace").evaluate("(el) => ({w:el.clientWidth,h:el.clientHeight,scroll:el.scrollWidth})")
                         self.assertGreater(dims["w"], 0)
                         self.assertGreater(dims["h"], 0)
@@ -1734,7 +1727,14 @@ class UI06DashboardRedesignBrowserTests(unittest.TestCase):
                 page.locator("#dashboardPane .dashboard-card[data-action='findings']").click()
                 self.assertEqual(page.evaluate("location.hash"), "#findings")
                 page.wait_for_function("document.querySelector('#right').classList.contains('mobile-open') && !document.querySelector('#findingsPane').hidden")
-                self.assertTrue(page.locator("#right").is_visible())
+                right_state = page.locator("#right").evaluate("""el => {
+                    const style = getComputedStyle(el), rect = el.getBoundingClientRect();
+                    return {className: el.className, display: style.display, visibility: style.visibility,
+                        opacity: style.opacity, position: style.position, transform: style.transform,
+                        width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom,
+                        viewport: [innerWidth, innerHeight], parentVisibility: getComputedStyle(el.parentElement).visibility};
+                }""")
+                self.assertTrue(page.locator("#right").is_visible(), right_state)
                 self.assertFalse(page.locator("#findingsPane").evaluate("(el) => el.hidden"))
                 self.assertIn("Evidence-backed review queue", page.locator("#findingsPane").inner_text())
                 self.assertFalse(errors, errors)
