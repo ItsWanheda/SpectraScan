@@ -430,6 +430,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 }
                 page.mouse.click(midpoint["x"], midpoint["y"])
                 self.assertIn("Relationship", page.locator("#detailsPane").inner_text())
+                relationship_selection = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
+                self.assertEqual(relationship_selection["selectionType"], "relationship")
+                self.assertEqual(set(relationship_selection["endpointIds"]), {host.id, peer.id})
 
                 before_camera = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
                 page.mouse.dblclick(coordinates["host"]["x"], coordinates["host"]["y"])
@@ -446,6 +449,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     page.evaluate("window.SpectraScanWorkbench.getState().selectedEntityId"),
                     host.id,
                 )
+                finding_selection = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
+                self.assertEqual(finding_selection["findingId"], "ui10-finding")
+                self.assertEqual(set(finding_selection["findingEntityIds"]), {host.id, peer.id})
                 self.assertIn("Device inspector", page.locator("#detailsPane").inner_text())
                 self.assertIn("ui10-host", page.locator("#detailsPane").inner_text())
 
