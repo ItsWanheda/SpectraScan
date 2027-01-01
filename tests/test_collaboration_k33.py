@@ -20,8 +20,9 @@ class CollaborationK33Tests(unittest.TestCase):
   self.assertIn("new BroadcastChannel",source);self.assertIn("COLLAB_PRESENCE_TTL=15000",source);self.assertIn("setInterval(heartbeat,5000)",source)
   self.assertIn("same origin/browser profile",source);self.assertNotIn("WebSocket",source);self.assertNotIn("fetch(",source);self.assertNotIn("XMLHttpRequest",source)
  def test_trust_boundaries_and_safe_dom(self):
-  source=(FRONTEND/"collaboration.js").read_text(encoding="utf-8");doc=(ROOT/"docs"/"collaboration-k33.md").read_text(encoding="utf-8")
-  self.assertIn("identity unverified",source);self.assertIn("not authenticated",doc);self.assertNotIn("innerHTML",source)
+  source=(FRONTEND/"collaboration.js").read_text(encoding="utf-8")
+  docs=(ROOT/"docs"/"README.md").read_text(encoding="utf-8")
+  self.assertIn("identity unverified",source);self.assertIn("explicit permission",docs);self.assertNotIn("innerHTML",source)
  def test_navigation_and_init(self):
   contracts=(FRONTEND/"contracts.js").read_text(encoding="utf-8");panels=(FRONTEND/"panels.js").read_text(encoding="utf-8");inter=(FRONTEND/"interactions.js").read_text(encoding="utf-8")
   self.assertIn('"collaboration"',contracts);self.assertIn("renderCollaborationWorkspace",panels);self.assertIn("initCollaboration()",inter)

@@ -1,4 +1,4 @@
-"""K36 static security, authorization-boundary and compatibility regression checks."""
+"""Static security, authorization-boundary and compatibility regression checks."""
 import unittest
 from pathlib import Path
 from modules.topology.frontend.build import build_frontend_bundle,read_frontend_manifest
@@ -30,5 +30,6 @@ class SecurityRegressionK36Tests(unittest.TestCase):
   workflow=(ROOT/".github"/"workflows"/"phase-k36-security-regression.yml").read_text(encoding="utf-8")
   self.assertIn("go test ./...",workflow);self.assertIn("go test -race ./...",workflow);self.assertIn("windows-latest",workflow);self.assertIn("macos-latest",workflow)
  def test_release_compatibility_contracts_remain_present(self):
-  for path in ("SpectraScan.py","engine/go/go.mod","docs/ROADMAP-K1-K38.md","docs/investigation-assistant-k31.md","docs/remediation-workspace-k32.md","docs/collaboration-k33.md","docs/ui-advanced-k34.md","docs/performance-optimization-k35.md"):self.assertTrue((ROOT/path).is_file(),path)
+  for path in ("SpectraScan.py","engine/go/go.mod","docs/README.md","docs/controlled-discovery-engine.md","docs/topology-history.md","docs/security-operations.md","docs/network-discovery.md"):
+   self.assertTrue((ROOT/path).is_file(),path)
 if __name__=="__main__":unittest.main()

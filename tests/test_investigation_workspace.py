@@ -1,4 +1,4 @@
-"""K30 investigation workspace contracts and bounded package behavior."""
+"""Investigation workspace contracts and bounded package behavior."""
 import unittest
 from pathlib import Path
 
@@ -44,8 +44,8 @@ class InvestigationWorkspaceContractTests(unittest.TestCase):
             "evidence:(Array.isArray(item.evidence)?item.evidence:[]).slice(0,30)",
         ):
             self.assertIn(expected, source)
-        documentation = (ROOT / "docs" / "investigation-workspace-k30.md").read_text(encoding="utf-8")
-        self.assertIn("do not create topology relationships", documentation)
+        documentation = (ROOT / "docs" / "topology-history.md").read_text(encoding="utf-8")
+        self.assertIn("not proof that the device is offline", documentation)
 
     def test_viewer_shell_and_navigation_are_present(self):
         viewer = (ROOT / "modules" / "topology" / "viewer.py").read_text(encoding="utf-8")
