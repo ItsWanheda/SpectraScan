@@ -1,7 +1,7 @@
 const DATA=__TOPOLOGY_DATA__;
 FRONTEND_CONTRACTS.assertBootstrap(DATA);
 const DOM=createDOMAdapter(document);
-DOM.assertRequired(["scene","minimap","snapshot","stageSub","search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter","showEdges","showZones","inventory","inventoryCount","detailsPane","findingsPane","trafficPane","historyPane","phasesPane","overviewPane","dashboardPane","attackSurfacePane","attackPathsPane","digitalTwinPane","securityGraphPane","investigationPane","investigationAssistantPane","investigationImportFile","scanReportImportFile","investigationStatus","dashboardToggle","attackSurfaceToggle","attackPathsToggle","digitalTwinToggle","securityGraphToggle","topologyToggle","commandOpen","commandClose","commandDialog","commandSearch","commandResults","commandStatus","advancedFilterField","advancedFilterOperator","advancedFilterValue","advancedFilterLogic","advancedPresetSelect","advancedFilterAdd","advancedFilterClear","advancedPresetSave","advancedPresetApply","advancedPresetRename","advancedPresetDelete","advancedFilterChips","advancedFilterSummary","advancedFilterStatus","findingTabCount","announcer","left","right","layoutScrim","inventoryToggle","inspectorToggle","layoutMode","relationshipFilter","fitView","signalToggle","resetView","toggleLabels","exportJson","exportPng","fullscreen","toast"]);
+DOM.assertRequired(["scene","minimap","snapshot","stageSub","search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter","showEdges","showZones","inventory","inventoryCount","detailsPane","findingsPane","trafficPane","historyPane","phasesPane","overviewPane","dashboardPane","attackSurfacePane","attackPathsPane","digitalTwinPane","securityGraphPane","investigationPane","investigationAssistantPane","investigationImportFile","scanReportImportFile","reportImportDialog","reportImportFileName","reportImportMetrics","reportImportWarnings","reportImportMerge","reportImportReplace","reportImportCancel","investigationStatus","workbenchEmptyState","workbenchEmptyTitle","workbenchEmptyDescription","emptyImportReport","emptyInventory","dashboardToggle","attackSurfaceToggle","attackPathsToggle","digitalTwinToggle","securityGraphToggle","topologyToggle","commandOpen","commandClose","commandDialog","commandSearch","commandResults","commandStatus","advancedFilterField","advancedFilterOperator","advancedFilterValue","advancedFilterLogic","advancedPresetSelect","advancedFilterAdd","advancedFilterClear","advancedPresetSave","advancedPresetApply","advancedPresetRename","advancedPresetDelete","advancedFilterChips","advancedFilterSummary","advancedFilterStatus","findingTabCount","announcer","left","right","layoutScrim","inventoryToggle","inspectorToggle","layoutMode","relationshipFilter","fitView","signalToggle","resetView","toggleLabels","exportJson","exportPng","fullscreen","toast"]);
 const $=DOM.get;
 const esc=DOM.escapeHTML;
 const UI_COLORS=(()=>{const style=getComputedStyle(document.documentElement),read=name=>style.getPropertyValue(name).trim();return{host:read("--ss-color-host"),network:read("--ss-color-network"),gateway:read("--ss-color-gateway"),interface:read("--ss-color-interface"),device:read("--ss-color-device"),service:read("--ss-color-service"),domain:read("--ss-color-domain"),finding:read("--ss-color-finding"),unknown:read("--ss-color-unknown"),observed:read("--ss-evidence-observed"),validated:read("--ss-evidence-validated"),inferred:read("--ss-evidence-inferred"),historical:read("--ss-evidence-historical"),focus:read("--ss-color-focus"),grid:read("--ss-color-grid"),edgeObserved:read("--ss-color-edge-observed"),inferredRgb:read("--ss-evidence-inferred-rgb")};})();
@@ -16,6 +16,8 @@ const panelRouter=createPanelRouter(window,PANEL_ROUTES,"dashboard");
 const workbenchStore=createWorkbenchStore({selectedEntityId:null,activePanel:panelRouter.current(),snapshotId:activeTopology.snapshot_id,streamStatus:"idle",lifecycle:"booting"});
 const lifecycle=createLifecycle(window);
 window.SpectraScanWorkbench=Object.freeze({
+ getDataSummary:()=>({nodes:nodes.length,edges:edges.length,services:services.length,findings:findings.length,traffic_flows:trafficFlows.length,segment_memberships:edges.filter(edge=>edge.relationship==="contains").length}),
+ getSnapshotData:()=>({topology:activeTopology,findings,services,traffic_flows:trafficFlows,history,history_snapshots:historySnapshots.slice(),phase_reports:phaseReports,discovery_status:discoveryStatus}),
  getHistorySnapshotCount:()=>historySnapshots.length,
  getTemporalTwinSummary:()=>({...temporalTwin.summary}),
  getSecurityRelationshipGraphSummary:()=>({...securityRelationshipGraph.summary}),
@@ -28,6 +30,7 @@ window.SpectraScanWorkbench=Object.freeze({
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
 lifecycle.defer(()=>panelRouter.dispose());
+function updateWorkbenchEmptyState(){const state=$("workbenchEmptyState");if(!state)return;const empty=nodes.length===0;state.hidden=!empty;document.documentElement.dataset.dataState=empty?"empty":"ready";if(empty){$("workbenchEmptyTitle").textContent="No topology data loaded";$("workbenchEmptyDescription").textContent="The current snapshot contains no renderable entities. Import a supported scan report or load a topology snapshot; empty results are not evidence of a clean network.";}}
 function replaceWorkbenchData(payload){
  if(!payload||typeof payload!=="object"||!payload.topology||!Array.isArray(payload.topology.nodes)||!Array.isArray(payload.topology.edges))throw new Error("Imported report did not produce a valid topology.");
  activeTopology=payload.topology;nodes=activeTopology.nodes;edges=activeTopology.edges;
@@ -37,11 +40,12 @@ function replaceWorkbenchData(payload){
  discoveryStatus=payload.discovery_status&&typeof payload.discovery_status==="object"?payload.discovery_status:{};
  DATA.topology=activeTopology;DATA.findings=findings;DATA.services=services;DATA.traffic_flows=trafficFlows;
  DATA.history=history;DATA.phase_reports=phaseReports;DATA.discovery_status=discoveryStatus;
- historySnapshots.splice(0,historySnapshots.length,{topology:activeTopology,diff:null});activeSnapshotIndex=0;
+ const retainedSnapshots=Array.isArray(payload.history_snapshots)?payload.history_snapshots.filter(item=>item&&item.topology&&Array.isArray(item.topology.nodes)&&Array.isArray(item.topology.edges)).slice(-49):[];historySnapshots.splice(0,historySnapshots.length,...retainedSnapshots,{topology:activeTopology,diff:null});DATA.history_snapshots=historySnapshots;activeSnapshotIndex=historySnapshots.length-1;
  selected=null;rebuildIndexes();points=makePositions();dispatchWorkbench("selection",null);dispatchWorkbench("snapshot",activeTopology.snapshot_id);
  for(const id of ["kindFilter","zoneFilter"]){const select=$(id);if(select)select.replaceChildren(new Option("All "+(id==="kindFilter"?"types":"zones"),"all"));}
  for(const kind of [...new Set(nodes.map(node=>node.kind))].sort()){$("kindFilter").add(new Option(kindName(kind),kind));}
  for(const zone of [...new Set(nodes.map(networkGroup))].sort()){$("zoneFilter").add(new Option(zone,zone));}
+ updateWorkbenchEmptyState();
  $("snapshot").textContent=activeTopology.snapshot_id+" · schema "+(activeTopology.topology_schema?.version||"unknown");
  $("stageSub").textContent=nodes.length+" entities · "+edges.length+" relationships · "+findings.length+" findings";
  $("findingTabCount").textContent=findings.length?"("+findings.length+")":"";

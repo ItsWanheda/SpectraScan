@@ -535,6 +535,110 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 @media(max-width:820px){.top-actions #investigationAssistantToggle{display:none}}
 @media(max-width:560px){.investigation-assistant-pane{padding:12px 9px}.investigation-assistant-form{display:grid;grid-template-columns:1fr}.investigation-assistant-form button{justify-self:start}}
 
+
+/* UI-01 — shared component, depth, status and motion tokens. */
+:root{
+ --ss-color-surface-hover:#1b2b3c;--ss-color-surface-active:#1c3548;
+ --ss-color-divider:var(--ss-color-border);--ss-color-overlay-scrim:rgba(2,7,13,.68);
+ --ss-color-state-loading:var(--ss-color-focus);--ss-color-state-error:var(--ss-color-risk-critical);
+ --ss-color-state-warning:var(--ss-color-risk-medium);--ss-color-state-success:var(--ss-color-risk-low);
+ --ss-shadow-control:0 2px 6px rgba(0,0,0,.18);
+ --ss-shadow-floating:0 12px 32px rgba(0,0,0,.28);
+ --ss-shadow-dialog:0 28px 90px rgba(0,0,0,.58);
+ --ss-motion-slow:240ms;--ss-ease-standard:cubic-bezier(.2,.7,.2,1);
+ --ss-ease-emphasized:cubic-bezier(.2,.8,.2,1);
+ --ss-header-height:58px;
+}
+button{min-height:32px;border-color:var(--ss-color-border-strong);background:var(--ss-color-surface-raised);box-shadow:0 1px 0 rgba(255,255,255,.025) inset;transition:background-color var(--ss-motion-fast) var(--ss-ease-standard),border-color var(--ss-motion-fast) var(--ss-ease-standard),color var(--ss-motion-fast) var(--ss-ease-standard),box-shadow var(--ss-motion-fast) var(--ss-ease-standard),transform var(--ss-motion-fast) var(--ss-ease-standard)}
+button:hover:not(:disabled){background:var(--ss-color-surface-hover);border-color:var(--ss-color-focus)}
+button:active:not(:disabled){background:var(--ss-color-surface-active);transform:translateY(1px)}
+button[aria-pressed="true"],button.active{border-color:var(--ss-color-focus);background:var(--ss-color-surface-active);color:var(--ss-color-text)}
+button:disabled{opacity:.48;box-shadow:none}
+input,select,textarea{accent-color:var(--ss-color-focus)}
+input::placeholder,textarea::placeholder{color:var(--ss-color-text-subtle);opacity:1}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:0;box-shadow:var(--ss-focus-ring)}
+:where(a){color:var(--ss-color-accent)}
+:where(dialog){box-shadow:var(--ss-shadow-dialog)}
+
+
+/* UI-02 — navigation hierarchy and constrained responsive shell. */
+.topbar{min-width:0;gap:clamp(7px,1vw,14px)}
+.primary-nav{display:flex;align-items:center;gap:5px;min-width:0;flex:none}
+.primary-nav>button,.nav-overflow>summary{min-height:34px;padding:6px 9px;font-size:10px;white-space:nowrap}
+.nav-overflow{position:relative}
+.nav-overflow>summary{display:flex;align-items:center;gap:7px;list-style:none;border:1px solid var(--ss-color-border-strong);border-radius:var(--ss-radius-control);background:var(--ss-color-surface-raised);cursor:pointer}
+.nav-overflow>summary::-webkit-details-marker{display:none}
+.nav-overflow[open]>summary{border-color:var(--ss-color-focus);background:var(--ss-color-surface-active)}
+.nav-overflow-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:30;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:210px;padding:8px;border:1px solid var(--ss-color-border-strong);border-radius:var(--ss-radius-panel);background:var(--ss-color-surface-overlay);box-shadow:var(--ss-shadow-floating)}
+.nav-overflow-menu button{text-align:left;min-height:34px;background:transparent;border-color:transparent}
+.nav-overflow-menu button:hover{background:var(--ss-color-surface-hover);border-color:var(--ss-color-border)}
+.nav-menu-divider{height:1px;margin:4px 2px;background:var(--ss-color-divider)}
+.top-actions{gap:5px}
+.top-actions button{min-height:34px;padding:6px 9px;font-size:10px}
+.workbench-empty-state{position:absolute;z-index:2;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;padding:clamp(20px,4vw,48px);text-align:center;background:radial-gradient(ellipse at 50% 42%,rgba(24,49,68,.72),rgba(8,13,21,.96) 68%)}
+.workbench-empty-state[hidden]{display:none}
+.workbench-empty-mark{width:50px;height:50px;display:grid;place-items:center;border:1px solid var(--ss-color-border-strong);border-radius:15px;background:var(--ss-color-surface-raised);color:var(--ss-color-focus);font-size:25px;box-shadow:var(--ss-shadow-control)}
+.workbench-empty-state h2{margin:4px 0 0;font-size:clamp(17px,2vw,22px)}
+.workbench-empty-state p{max-width:440px;margin:0;color:var(--ss-color-text-muted);font-size:11px;line-height:1.6}
+.workbench-empty-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.workbench-empty-actions .primary{border-color:var(--ss-color-focus);background:var(--ss-color-surface-active)}
+.investigation-status{display:flex;align-items:center;gap:8px;box-shadow:var(--ss-shadow-floating);pointer-events:none}
+.investigation-status[data-state="loading"]:before{content:"";width:11px;height:11px;flex:none;border:2px solid var(--ss-color-border-strong);border-top-color:var(--ss-color-state-loading);border-radius:50%;animation:ss-status-spin .8s linear infinite}
+.investigation-status[data-state="loading"]{border-color:var(--ss-color-focus);color:var(--ss-color-text)}
+.investigation-status[data-state="error"]{border-color:var(--ss-color-state-error);color:var(--ss-color-state-error)}
+@keyframes ss-status-spin{to{transform:rotate(360deg)}}
+@media(max-width:1100px){
+ .primary-nav{gap:3px}.primary-nav>button,.nav-overflow>summary{padding-inline:7px}
+ .snapshot{max-width:12vw}.top-actions button{padding-inline:7px}
+}
+@media(max-width:820px){
+ .topbar{gap:7px;padding-inline:8px}.brand{font-size:11px}.brand small{display:none}
+ .snapshot{display:none}.primary-nav{margin-left:auto}.primary-nav>button,.nav-overflow>summary{font-size:9px;padding:6px 7px}
+ .top-actions{gap:4px}.top-actions button{font-size:9px;padding:5px 7px}
+ .top-actions #inventoryToggle,.top-actions #inspectorToggle{display:inline-flex}
+}
+@media(max-width:560px){
+ .brand{gap:6px;font-size:10px;letter-spacing:0}.mark{width:25px;height:25px}
+ .primary-nav{gap:3px}.primary-nav>button,.nav-overflow>summary{min-height:31px;padding:5px 6px;font-size:9px}
+ #dashboardToggle,#topologyToggle{font-size:0;min-width:31px}
+ #dashboardToggle:after{content:"Home";font-size:9px}
+ #topologyToggle:after{content:"3D";font-size:9px}
+ .top-actions{gap:3px}.top-actions button{min-height:31px;padding:5px 6px;font-size:9px}
+ #commandOpen{font-size:0;min-width:31px}
+ #commandOpen:after{content:"⌕";font-size:17px}
+ #inventoryToggle,#inspectorToggle{font-size:0;min-width:31px}
+ #inventoryToggle:after{content:"Inv";font-size:9px}
+ #inspectorToggle:after{content:"Info";font-size:9px}
+ .nav-overflow-menu{position:fixed;top:54px;right:8px;max-height:calc(100dvh - 70px);overflow:auto}
+ .workbench-empty-state{padding:18px 12px}
+ .workbench-empty-actions{display:grid;width:min(100%,230px)}
+ .workbench-empty-actions button{width:100%;min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){.investigation-status[data-state="loading"]:before{animation:none;border-top-color:var(--ss-color-focus)}}
+
+
+/* UI-05 — deliberate report review, merge/replace confirmation. */
+.report-import-dialog{width:min(620px,calc(100vw - 24px));max-width:620px;max-height:min(88dvh,760px);padding:0;overflow:auto;border:1px solid var(--ss-color-border-strong);border-radius:14px;background:var(--ss-color-surface);color:var(--ss-color-text);box-shadow:var(--ss-shadow-dialog)}
+.report-import-dialog::backdrop{background:var(--ss-color-overlay-scrim);backdrop-filter:blur(4px)}
+.report-import-shell{display:grid;gap:15px;padding:clamp(16px,3vw,24px)}
+.report-import-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.report-import-head h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.report-import-head p,.report-import-file{margin:5px 0 0;color:var(--ss-color-text-muted);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.report-import-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.report-import-metric{display:grid;gap:4px;padding:12px;border:1px solid var(--ss-color-border);border-radius:9px;background:var(--ss-color-surface-raised)}
+.report-import-metric dt{color:var(--ss-color-text-muted);font-size:10px}
+.report-import-metric dd{margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.report-import-warnings{padding:10px 12px;border:1px solid color-mix(in srgb,var(--ss-color-state-warning) 42%,var(--ss-color-border));border-radius:9px;background:color-mix(in srgb,var(--ss-color-state-warning) 7%,var(--ss-color-surface))}
+.report-import-warnings[hidden]{display:none}
+.report-import-warnings strong{font-size:11px;color:var(--ss-color-state-warning)}
+.report-import-warnings ul{display:grid;gap:5px;margin:7px 0 0;padding-left:18px;color:var(--ss-color-text-muted);font-size:10px;line-height:1.5}
+.report-import-safety{margin:0;color:var(--ss-color-text-muted);font-size:10px;line-height:1.6}
+.report-import-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--ss-color-divider)}
+.report-import-actions button{min-height:38px;padding:8px 12px}
+.report-import-actions .primary{border-color:var(--ss-color-focus);background:var(--ss-color-surface-active);color:var(--ss-color-text)}
+@media(max-width:480px){.report-import-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.report-import-actions{display:grid;grid-template-columns:1fr}.report-import-actions button{width:100%}}
+@media(prefers-reduced-motion:reduce){.report-import-dialog::backdrop{backdrop-filter:none}}
+
 </style>
 </head>
 <body>
@@ -542,10 +646,48 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 <a class="skip-link" href="#scene">Skip to topology workspace</a>
 <header class="topbar">
   <div class="brand"><div class="mark">◈</div><div>SPECTRASCAN<small>Network investigation workbench</small></div></div>
-  <div class="snapshot" id="snapshot"></div>
-  <div class="top-actions"><button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button><button id="topologyToggle" type="button" data-tab="details">Topology</button><button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button><button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button><button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button><button id="securityGraphToggle" type="button" data-tab="security-graph">Security Graph</button><button id="investigationToggle" type="button" data-tab="investigation">Investigation</button><button id="investigationAssistantToggle" type="button" data-tab="investigation-assistant">Assistant</button><button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search · Ctrl K</button><button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button><button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button><button id="exportJson" title="Export topology JSON">Export JSON</button><button id="exportPng" title="Export current 3D view as PNG">Export PNG</button><button id="fullscreen" title="Toggle fullscreen">Fullscreen</button></div>
+  <div class="snapshot" id="snapshot" aria-live="polite"></div>
+  <nav class="primary-nav" aria-label="Primary workbench navigation">
+    <button id="dashboardToggle" type="button" data-tab="dashboard">Dashboard</button>
+    <button id="topologyToggle" type="button" data-tab="details">Topology</button>
+    <details class="nav-overflow" id="workbenchMore">
+      <summary aria-label="More workbench tools">More <span aria-hidden="true">⌄</span></summary>
+      <div class="nav-overflow-menu" role="group" aria-label="Additional workbench tools">
+        <button id="attackSurfaceToggle" type="button" data-tab="attack-surface">Attack Surface</button>
+        <button id="attackPathsToggle" type="button" data-tab="attack-paths">Attack Paths</button>
+        <button id="digitalTwinToggle" type="button" data-tab="digital-twin">Digital Twin</button>
+        <button id="securityGraphToggle" type="button" data-tab="security-graph">Security Graph</button>
+        <button id="investigationToggle" type="button" data-tab="investigation">Investigation</button>
+        <button id="investigationAssistantToggle" type="button" data-tab="investigation-assistant">Assistant</button>
+        <div class="nav-menu-divider"></div>
+        <button id="exportJson" type="button">Export topology JSON</button>
+        <button id="exportPng" type="button">Export view as PNG</button>
+        <button id="fullscreen" type="button">Toggle fullscreen</button>
+      </div>
+    </details>
+  </nav>
+  <div class="top-actions">
+    <button id="commandOpen" type="button" aria-haspopup="dialog" aria-controls="commandDialog" title="Search and commands (Ctrl+K)">Search</button>
+    <button id="inventoryToggle" type="button" aria-controls="left" aria-expanded="false">Inventory</button>
+    <button id="inspectorToggle" type="button" aria-controls="right" aria-expanded="false">Inspector</button>
+  </div>
 </header>
 <dialog id="commandDialog" class="command-dialog" aria-labelledby="commandTitle"><div class="command-shell"><div class="command-heading"><div><div class="eyebrow">SpectraScan navigation</div><h2 id="commandTitle">Search &amp; commands</h2></div><button id="commandClose" type="button" aria-label="Close command palette">Esc</button></div><input id="commandSearch" type="search" autocomplete="off" placeholder="Search hosts, IPs, services, ports, findings…" aria-label="Search workbench data"><div id="commandStatus" class="command-status" role="status" aria-live="polite"></div><div id="commandResults" class="command-results" role="listbox" aria-label="Search results"></div><div class="command-footer"><span>↑ ↓ Navigate</span><span>Enter Open</span><span>Esc Close</span><kbd>Ctrl K</kbd></div></div></dialog>
+<dialog id="reportImportDialog" class="report-import-dialog" aria-labelledby="reportImportTitle" aria-describedby="reportImportFileName">
+  <div class="report-import-shell">
+    <header class="report-import-head">
+      <div><h2 id="reportImportTitle">Review scan report</h2><p id="reportImportFileName">Validate the detected format and contents before applying this report.</p></div>
+    </header>
+    <dl id="reportImportMetrics" class="report-import-metrics" aria-label="Report contents"></dl>
+    <div id="reportImportWarnings" class="report-import-warnings" hidden></div>
+    <p class="report-import-safety">Merge keeps existing assets, relationships, findings and available history while combining matching evidence records. Replace loads this report as the current Workbench dataset. Neither option modifies the original report file.</p>
+    <form method="dialog" class="report-import-actions">
+      <button id="reportImportCancel" value="cancel" type="submit">Cancel import</button>
+      <button id="reportImportMerge" value="merge" type="submit">Merge with current data</button>
+      <button id="reportImportReplace" class="primary" value="replace" type="submit">Replace current data</button>
+    </form>
+  </div>
+</dialog>
 <div class="layout">
 <div class="layout-scrim" id="layoutScrim" hidden></div>
 <aside class="left" id="left" aria-label="Network inventory">
@@ -589,6 +731,12 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
   <section id="investigationPane" class="investigation-pane" aria-label="Investigation case workspace" hidden></section>
   <section id="investigationAssistantPane" class="investigation-assistant-pane" aria-label="Evidence-grounded investigation assistant" hidden></section>
   <canvas id="scene" aria-label="Interactive three-dimensional network topology. Drag to orbit, Shift-drag or middle-drag to pan, scroll or use +/- to zoom, double-click to focus, right-click for context selection, and use arrow keys to navigate." tabindex="0"></canvas>
+  <section class="workbench-empty-state" id="workbenchEmptyState" aria-labelledby="workbenchEmptyTitle" aria-describedby="workbenchEmptyDescription" hidden>
+    <div class="workbench-empty-mark" aria-hidden="true">◈</div>
+    <h2 id="workbenchEmptyTitle">No topology data loaded</h2>
+    <p id="workbenchEmptyDescription">The current snapshot contains no renderable network entities. Import a supported scan report to populate the inventory and investigation views.</p>
+    <div class="workbench-empty-actions"><button id="emptyImportReport" class="primary" type="button">Import scan report</button><button id="emptyInventory" type="button">Open inventory</button></div>
+  </section>
   <div class="stage-top"><div><div class="stage-title">3D TOPOLOGY / LIVE INSPECTION</div><div class="stage-sub" id="stageSub">Evidence-backed model · animated signals are illustrative, not live packet capture</div></div>
     <div class="stage-tools"><select id="relationshipFilter" aria-label="Relationship category"><option value="all">All relationships</option><option value="physical">Physical</option><option value="logical">Logical</option><option value="routing">Routing</option><option value="service">Service</option><option value="dependency">Dependency</option><option value="other">Other / unclassified</option></select><select id="layoutMode" aria-label="Topology layout"><option value="layered">Type layers</option><option value="hierarchical">Directed hierarchy</option><option value="radial">Radial layout</option><option value="concentric">Relationship degree rings</option><option value="subnet">Subnet layout</option><option value="clustered">Network clusters</option><option value="force">Force-directed layout</option></select><button id="fitView" title="Fit all visible entities">Fit</button><button id="signalToggle" aria-pressed="true" title="Animate observed relationships; this is a visual aid, not live traffic">Signals: on</button><button id="resetView" title="Reset camera (R)">Reset view</button><button id="toggleLabels">Labels: on</button></div></div>
   <canvas id="minimap" width="180" height="120" aria-label="Top-down topology minimap. Click to center the main view." title="Topology minimap · click to center"></canvas>
@@ -606,7 +754,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 </aside>
 </div>
 </div>
-<input id="investigationImportFile" type="file" accept="application/json,.json" hidden><input id="scanReportImportFile" type="file" accept="application/json,.json" hidden><div id="investigationStatus" class="investigation-status" role="status" aria-live="polite"></div>
+<input id="investigationImportFile" type="file" accept="application/json,.json" hidden><input id="scanReportImportFile" type="file" accept=".json,.xml,.csv,application/json,application/xml,text/xml,text/csv" hidden><div id="investigationStatus" class="investigation-status" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="sr-only" id="announcer" aria-live="polite"></div>
 <script>
 __FRONTEND_BUNDLE__

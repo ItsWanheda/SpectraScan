@@ -12,7 +12,7 @@ function investigationPersist(){try{const raw=JSON.stringify(investigationWorksp
 function investigationLoad(){try{const raw=localStorage.getItem(INVESTIGATION_STORAGE_KEY);if(!raw)return;const parsed=JSON.parse(raw);if(validateInvestigationWorkspace(parsed))investigationWorkspace=parsed;}catch{investigationWorkspace={schema:INVESTIGATION_WORKSPACE_SCHEMA,version:INVESTIGATION_WORKSPACE_VERSION,sessions:[]};}}
 function validateInvestigationWorkspace(value){if(!investigationRecord(value)||value.schema!==INVESTIGATION_WORKSPACE_SCHEMA||value.version!==INVESTIGATION_WORKSPACE_VERSION||!Array.isArray(value.sessions)||value.sessions.length>INVESTIGATION_MAX_SESSIONS)return false;const ids=new Set();for(const session of value.sessions){if(!investigationRecord(session)||typeof session.id!=="string"||ids.has(session.id)||typeof session.title!=="string"||!["open","closed"].includes(session.status)||!Array.isArray(session.notes)||session.notes.length>INVESTIGATION_MAX_NOTES||!Array.isArray(session.bookmarks)||session.bookmarks.length>INVESTIGATION_MAX_BOOKMARKS||!Array.isArray(session.pivots)||session.pivots.length>INVESTIGATION_MAX_PIVOTS||!Array.isArray(session.snapshot_ids)||session.snapshot_ids.length>100)return false;ids.add(session.id);for(const note of session.notes)if(!investigationRecord(note)||typeof note.text!=="string"||note.text.length>4000)return false;for(const item of [...session.bookmarks,...session.pivots])if(!investigationRecord(item)||typeof item.id!=="string"||item.id.length>200)return false;}return true;}
 function activeInvestigation(){return investigationWorkspace.sessions.find(item=>item.id===activeInvestigationId)||null;}
-function setInvestigationStatus(message,error=false){const el=$("investigationStatus");if(el){el.textContent=message;el.dataset.state=error?"error":"ok";}}
+function setInvestigationStatus(message,error=false,state){const el=$("investigationStatus");if(el){el.textContent=message;el.dataset.state=error?"error":(state||"ready");el.setAttribute("aria-live",error?"assertive":"polite");}}
 function investigationCaptureViewState(){return{snapshot_id:String(activeTopology.snapshot_id),selected_entity_id:selected?.id||null,layout:$("layoutMode")?.value||"layered",filters:{search:$("search")?.value||"",kind:$("kindFilter")?.value||"all",classification:$("classFilter")?.value||"all",layer:$("layerFilter")?.value||"all",zone:$("zoneFilter")?.value||"all",risk:$("riskFilter")?.value||"all",port:$("portFilter")?.value||"",protocol:$("protocolFilter")?.value||"all",relationship:$("relationshipFilter")?.value||"all"}};}
 function investigationTouch(session){session.updated_at=new Date().toISOString();session.context=session.context||{};session.context.latest_view=investigationCaptureViewState();if(!session.snapshot_ids.includes(String(activeTopology.snapshot_id)))session.snapshot_ids.push(String(activeTopology.snapshot_id));}
 function investigationMakeSession(title){if(investigationWorkspace.sessions.length>=INVESTIGATION_MAX_SESSIONS){setInvestigationStatus("Maximum of 50 local investigation sessions reached.",true);return null;}const now=new Date().toISOString(),session={id:investigationId(),title:investigationText(title,120)||"Untitled investigation",status:"open",created_at:now,updated_at:now,snapshot_ids:[String(activeTopology.snapshot_id)],notes:[],bookmarks:[],pivots:[],context:{topology_schema:activeTopology.topology_schema?.name||"spectrascan-network-topology",topology_version:activeTopology.topology_schema?.version||"1.0.0",initial_snapshot_id:String(activeTopology.snapshot_id),latest_view:investigationCaptureViewState()}};investigationWorkspace.sessions.unshift(session);activeInvestigationId=session.id;investigationPersist();return session;}
@@ -33,18 +33,104 @@ async function reportEntityId(kind,identity){
  let hash=2166136261;for(const char of kind+"\0"+normalized){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
  return kind+":"+Math.abs(hash>>>0).toString(16).padStart(8,"0").repeat(3).slice(0,24);
 }
-function reportIpv4InCidr(address,cidr){
- const parse=value=>{const parts=String(value).split(".");if(parts.length!==4||parts.some(part=>!/^\d{1,3}$/.test(part)||Number(part)>255))return null;return parts.reduce((result,part)=>(result<<8n)|BigInt(Number(part)),0n);};
- const [network,bitsText]=String(cidr||"").split("/"),ip=parse(address),base=parse(network),bits=Number(bitsText);
- if(ip===null||base===null||!Number.isInteger(bits)||bits<0||bits>32)return false;
- const shift=BigInt(32-bits);return bits===0||((ip>>shift)===(base>>shift));
+// Dual-stack CIDR parsing and format adapters are provided by report-importers.js.
+let reportImportInProgress=false;
+function reportImportEvidenceMerge(first,second){
+ const values=[...(Array.isArray(first)?first:[]),...(Array.isArray(second)?second:[])],seen=new Set(),merged=[];
+ for(const item of values){let key;try{key=JSON.stringify(item);}catch{continue;}if(seen.has(key))continue;seen.add(key);merged.push(item);}
+ return merged;
+}
+function reportImportMergeClassification(first,second){
+ if(first==="observed"||second==="observed")return "observed";
+ if(first==="inferred"||second==="inferred")return "inferred";
+ return second||first||"unidentified";
+}
+function reportImportMergeRows(existing,incoming,keyFor,merge){
+ const values=new Map();
+ for(const row of [...(Array.isArray(existing)?existing:[]),...(Array.isArray(incoming)?incoming:[])]){
+  if(!row||typeof row!=="object")continue;
+  const key=keyFor(row);if(!key)continue;
+  values.set(key,values.has(key)?merge(values.get(key),row):row);
+ }
+ return [...values.values()];
+}
+function mergeReportImport(current,incoming){
+ const previous=current.topology||{nodes:[],edges:[]},next=incoming.topology;
+ const mergeEntity=(first,second)=>({
+  ...first,...second,
+  classification:reportImportMergeClassification(first.classification,second.classification),
+  confidence:typeof first.confidence==="number"&&Number.isFinite(first.confidence)||typeof second.confidence==="number"&&Number.isFinite(second.confidence)?
+   Math.max(typeof first.confidence==="number"&&Number.isFinite(first.confidence)?first.confidence:0,typeof second.confidence==="number"&&Number.isFinite(second.confidence)?second.confidence:0):null,
+  evidence:reportImportEvidenceMerge(first.evidence,second.evidence),
+  attributes:{...(first.attributes||{}),...(second.attributes||{})}
+ });
+ const nodes=reportImportMergeRows(previous.nodes,next.nodes,item=>item.id,mergeEntity);
+ const edges=reportImportMergeRows(previous.edges,next.edges,item=>item.id,mergeEntity);
+ const services=reportImportMergeRows(current.services,incoming.services,
+  item=>[item.address||item.host||item.ip||"",item.protocol||item.transport||"tcp",item.port??""].join("|"),
+  (first,second)=>({...first,...second,evidence:reportImportEvidenceMerge(first.evidence,second.evidence)}));
+ const findings=reportImportMergeRows(current.findings,incoming.findings,
+  item=>item.id||[item.code||"",item.title||""].join("|"),
+  (first,second)=>({...first,...second,entities:[...new Set([...(first.entities||[]),...(second.entities||[])])],
+   evidence:reportImportEvidenceMerge(first.evidence,second.evidence)}));
+ const flowKey=item=>{const parts=[item.source||item.src||item.source_ip||"",item.destination||item.dst||item.destination_ip||"",
+  item.protocol||"",item.source_port??"",item.destination_port??"",item.started_at||item.timestamp||item.observed_at||"",
+  item.packets??"",item.bytes??""];return parts.slice(0,6).some(Boolean)?parts.join("|"):JSON.stringify(item);};
+ const trafficFlows=reportImportMergeRows(current.traffic_flows,incoming.traffic_flows,flowKey,
+  (first,second)=>({...first,...second,evidence:reportImportEvidenceMerge(first.evidence,second.evidence)}));
+ const priorSnapshots=Array.isArray(current.history_snapshots)?current.history_snapshots.slice(-49):[];
+ const mergedFrom=[...(Array.isArray(previous.metadata?.merged_from_snapshots)?previous.metadata.merged_from_snapshots:[]),
+  previous.snapshot_id,next.snapshot_id].filter(Boolean);
+ return{
+  ...incoming,
+  topology:{...next,snapshot_id:"merged-"+Date.now().toString(36),nodes,edges,
+   metadata:{...(previous.metadata||{}),...(next.metadata||{}),merged:true,merged_at:new Date().toISOString(),
+    merged_from_snapshots:[...new Set(mergedFrom)]}},
+  services,findings,traffic_flows:trafficFlows,history:{},history_snapshots:priorSnapshots,
+  phase_reports:[...(Array.isArray(current.phase_reports)?current.phase_reports:[]),...(incoming.phase_reports||[])],
+  discovery_status:incoming.discovery_status||current.discovery_status||{}
+ };
+}
+async function showReportImportPreview(imported,filename,topology,services,findings,trafficFlows){
+ const dialog=$("reportImportDialog");
+ if(!dialog||typeof dialog.showModal!=="function")throw new Error("This browser does not support the report review dialog.");
+ $("reportImportFileName").textContent=imported.format+" · "+String(filename||"selected report");
+ const metrics=[
+  ["Entities",topology.nodes.length],["Relationships",topology.edges.length],
+  ["Network segments",topology.nodes.filter(node=>node.kind==="subnet").length],
+  ["Services",services.length],["Findings",findings.length],["Traffic flows",trafficFlows.length]
+ ];
+ const list=$("reportImportMetrics");list.replaceChildren();
+ for(const [label,value] of metrics){
+  const term=document.createElement("dt"),detail=document.createElement("dd"),card=document.createElement("div");
+  term.textContent=label;detail.textContent=String(value);card.className="report-import-metric";
+  card.append(term,detail);list.append(card);
+ }
+ const warnings=$("reportImportWarnings");warnings.replaceChildren();warnings.hidden=imported.warnings.length===0;
+ if(imported.warnings.length){
+  const title=document.createElement("strong"),items=document.createElement("ul");
+  title.textContent="Import warnings — review before applying";
+  for(const warning of imported.warnings){const item=document.createElement("li");item.textContent=warning;items.append(item);}
+  warnings.append(title,items);
+ }
+ const current=window.SpectraScanWorkbench.getDataSummary();
+ $("reportImportMerge").disabled=!(current.nodes||current.edges||current.services||current.findings||current.traffic_flows);
+ if(dialog.open)throw new Error("Another report review is already active.");
+ dialog.returnValue="";
+ return await new Promise(resolve=>{
+  dialog.addEventListener("close",()=>resolve(dialog.returnValue||"cancel"),{once:true});
+  dialog.showModal();
+ });
 }
 async function importScanReport(file){
  if(!file)return;
+ if(reportImportInProgress){setInvestigationStatus("A report import is already being reviewed.",true);return;}
+ reportImportInProgress=true;
  try{
-  if(file.size>32*1024*1024)throw new Error("Report exceeds the 32 MiB import limit.");
-  const report=JSON.parse(await file.text());
-  if(!report||typeof report!=="object"||Array.isArray(report))throw new Error("The selected file is not a JSON report object.");
+  setInvestigationStatus("Reading and detecting "+(file.name||"report")+"…",false,"loading");
+  const imported=await parseReportImportFile(file),report=imported.report;
+  setInvestigationStatus("Validating "+imported.format+" data…",false,"loading");
+  if(!report||typeof report!=="object"||Array.isArray(report))throw new Error("The selected file is not a supported report object.");
   const schema=typeof report.schema==="string"?report.schema:
    report.report_schema&&typeof report.report_schema==="object"?
     String(report.report_schema.name||"")+"/"+String(report.report_schema.version||""):"";
@@ -56,51 +142,56 @@ async function importScanReport(file){
   const hostRows=[...reportRows(report.hosts),...reportRows(report.discovered_hosts),...reportRows(inventory.hosts)];
   const rawNodes=[...reportRows(inventory.nodes),...reportRows(topology.nodes)];
   const rawEdges=[...reportRows(inventory.edges),...reportRows(topology.edges),...reportRows(inventory.relationships),...reportRows(topology.relationships)];
-  const nodes=[],edges=[],nodeByIdentity=new Map(),aliases=new Map(),services=[],findings=[];
+  const nodes=[],edges=[],nodeByIdentity=new Map(),aliases=new Map(),edgeKeys=new Set(),services=[],findings=[];
   const addAlias=(value,id)=>{const key=reportText(value,500).toLowerCase();if(key&&!aliases.has(key))aliases.set(key,id);};
   const addNode=async(kind,identity,label,attributes={},classification="observed",confidence=.75)=>{
    const key=kind+"|"+String(identity).toLowerCase();if(nodeByIdentity.has(key))return nodeByIdentity.get(key);
+   if(nodes.length>=50000)throw new Error("Import exceeds the 50,000-entity Workbench limit.");
    const id=await reportEntityId(kind,identity),node={id,kind,label:reportText(label,300)||String(identity),identity:String(identity),
     classification:classification==="inferred"?"inferred":"observed",confidence:Number.isFinite(Number(confidence))?Math.max(0,Math.min(1,Number(confidence))):.75,
-    evidence:[{source:reportText(report.module||report.tool||"SpectraScan report",120),method:"native-report-import",observed_at:reportText(report.generated_at||report.timestamp,100),details:{schema,scan_id:reportText(report.scan_id,200)}}],
+    evidence:[{source:reportText(report.module||report.tool||"SpectraScan report",120),method:"report-import",observed_at:reportText(report.generated_at||report.timestamp,100),details:{schema,scan_id:reportText(report.scan_id,200)}}],
     attributes:{...attributes,report_imported:true}};
    nodes.push(node);nodeByIdentity.set(key,id);addAlias(id,id);addAlias(identity,id);addAlias(node.label,id);
    return id;
   };
-  const hostByAddress=new Map();
+  const hostByAddress=new Map();let skippedHostAddresses=0;
   for(const host of hostRows){
-   const address=reportText(host.ip||host.address||host.host||host.target,200);if(!address)continue;
+   const rawAddress=reportText(host.ip||host.address||host.host||host.target,200),address=reportNormalizeIpAddress(rawAddress);if(!address){skippedHostAddresses++;continue;}
    const hostname=reportText(host.hostname||host.host_name||host.name,300);
    const confidence=typeof host.confidence==="number"?host.confidence:.75;
-   const id=await addNode("host",address,hostname||address,{address,ip:address,hostname:hostname||null,os:host.os||host.os_fingerprint||null,report_host:true},"observed",confidence);
-   hostByAddress.set(address.toLowerCase(),id);addAlias(address,id);
+   const id=await addNode("host",address,hostname||address,{address,ip:address,hostname:hostname||null,os:host.os||host.os_fingerprint||null,mac_address:host.mac||host.mac_address||null,report_host:true},"observed",confidence);
+   hostByAddress.set(address.toLowerCase(),id);addAlias(address,id);addAlias(rawAddress,id);
    addAlias(host.id,id);addAlias(host.hostname,id);
   }
   for(const row of rawNodes){
    const kind=reportText(row.kind||row.type||"host",32).toLowerCase()||"host";
    const identity=reportText(row.identity||row.address||row.ip||row.id||row.label,300);if(!identity)continue;
-   const address=reportText(row.address||row.ip,200);
+   const rawAddress=reportText(row.address||row.ip,200);let address=rawAddress;
    let id;
    if(kind==="host"){
-    id=hostByAddress.get((address||identity).toLowerCase());
-    if(!id)id=await addNode("host",address||identity,row.label||identity,{address:address||identity,report_node:true});
+    address=reportNormalizeIpAddress(rawAddress||identity);if(!address)continue;
+    id=hostByAddress.get(address.toLowerCase());
+    if(!id){id=await addNode("host",address,row.label||address,{address,ip:address,report_node:true});hostByAddress.set(address.toLowerCase(),id);}
+    addAlias(address,id);
    }else{
     id=await addNode(/^(network|subnet|gateway|interface|device|domain|service)$/.test(kind)?kind:"unknown",identity,row.label||identity,{...row.attributes,report_node:true},row.classification,row.confidence);
    }
-   addAlias(row.id,id);addAlias(identity,id);addAlias(address,id);
+   addAlias(row.id,id);addAlias(identity,id);addAlias(address,id);addAlias(rawAddress,id);
   }
   const addEdge=async(sourceValue,targetValue,relationship,classification="observed",confidence=.75,attributes={})=>{
    const source=aliases.get(reportText(sourceValue,500).toLowerCase()),target=aliases.get(reportText(targetValue,500).toLowerCase());
    if(!source||!target||source===target)return;
    const key=[source,target,reportText(relationship,100)||"connects_to"].join("|");
-   if(edges.some(edge=>edge._key===key))return;
+   if(edgeKeys.has(key))return;
+   if(edges.length>=100000)throw new Error("Import exceeds the 100,000-relationship Workbench limit.");
+   edgeKeys.add(key);
    const id=await reportEntityId("legacyrel",key);
    edges.push({id,source,target,relationship:reportText(relationship,100)||"connects_to",
     classification:classification==="inferred"?"inferred":"observed",confidence:Number.isFinite(Number(confidence))?Math.max(0,Math.min(1,Number(confidence))):.75,
-    evidence:[{source:"SpectraScan report",method:"native-report-topology-import"}],attributes:attributes&&typeof attributes==="object"?attributes:{},_key:key});
+    evidence:[{source:"SpectraScan report",method:"report-topology-import"}],attributes:attributes&&typeof attributes==="object"?attributes:{},_key:key});
   };
   for(const host of hostRows){
-   const address=reportText(host.ip||host.address||host.host||host.target,200),hostId=hostByAddress.get(address.toLowerCase());if(!hostId)continue;
+   const address=reportNormalizeIpAddress(reportText(host.ip||host.address||host.host||host.target,200)),hostId=address?hostByAddress.get(address.toLowerCase()):null;if(!hostId)continue;
    const rows=[...reportRows(host.services),...reportRows(host.open_ports),...reportRows(host.ports)];
    for(const service of rows){
     const port=Number(service.port);if(!Number.isInteger(port)||port<1||port>65535)continue;
@@ -112,21 +203,23 @@ async function importScanReport(file){
    }
   }
   for(const service of reportRows(report.services)){
-   const address=reportText(service.address||service.ip||service.target||service.host,200),port=Number(service.port);
+   const address=reportNormalizeIpAddress(reportText(service.address||service.ip||service.target||service.host,200)),port=Number(service.port);
    if(!address||!Number.isInteger(port)||port<1||port>65535)continue;
    services.push({...service,address,port});
   }
   const segmentRows=[...reportRows(report.segments),...reportRows(inventory.segments),...reportRows(topology.segments)];
   for(const segment of segmentRows){
    const cidr=reportText(segment.cidr||segment.network||segment.subnet,100);if(!cidr)continue;
+   if(!reportIsValidCidr(cidr)){imported.warnings.push("Skipped invalid network segment CIDR: "+cidr+".");continue;}
    const id=await addNode("subnet",cidr,reportText(segment.name||segment.label,200)||cidr,{cidr,vlan:segment.vlan??segment.vlan_id??null,gateway:segment.gateway||null});
    addAlias(cidr,id);
-   const slash=cidr.indexOf("/");if(slash>0){for(const [address,hostId] of hostByAddress){if(reportIpv4InCidr(address,cidr))await addEdge(id,hostId,"contains","observed",.9,{cidr});}}
+   const slash=cidr.indexOf("/");if(slash>0){for(const [address,hostId] of hostByAddress){if(reportIpInCidr(address,cidr))await addEdge(id,hostId,"contains","observed",.9,{cidr});}}
   }
   for(const edge of rawEdges){
    await addEdge(edge.source||edge.from||edge.src,edge.target||edge.to||edge.dst,
     edge.relationship||edge.type||"connects_to",edge.classification,edge.confidence,edge.attributes||edge.metadata||{});
   }
+  if(skippedHostAddresses)imported.warnings.push(skippedHostAddresses+" host record(s) without a valid IP address were skipped.");
   const findingRows=[...reportRows(report.findings),...reportRows(report.risk_findings),...reportRows(report.vulnerabilities)];
   for(let index=0;index<findingRows.length;index++){
    const item=findingRows[index],rawEntities=item.entities||item.entity_ids||item.asset_ids||[];
@@ -142,12 +235,17 @@ async function importScanReport(file){
   const trafficFlows=[...reportRows(report.traffic_flows),...reportRows(report.flows),...reportRows(report.communications)];
   const snapshotId=reportText(report.scan_id||report.snapshot_id,200)||"report-import-"+Date.now().toString(36);
   const importedTopology={snapshot_id:snapshotId,topology_schema:{name:"spectrascan-network-topology",version:"1.0.0"},
-   nodes,edges:edges.map(({_key,...edge})=>edge),metadata:{import_source:"native-report-v1",report_schema:schema,generated_at:report.generated_at||null}};
-  const result=window.SpectraScanWorkbench.replaceData({topology:importedTopology,findings,services,traffic_flows:trafficFlows,
-   history:{},phase_reports:[{source:file.name,schema,data:{report_schema:report.report_schema||schema}}],discovery_status:{source:file.name,schema,status:report.status||"imported",hosts:hostRows.length}});
-  setInvestigationStatus("Scan report imported: "+result.nodes+" entities, "+result.edges+" relationships, "+result.services+" services, "+result.findings+" findings and "+result.traffic_flows+" traffic flows.");
+   nodes,edges:edges.map(({_key,...edge})=>edge),metadata:{import_source:imported.format,report_schema:schema,generated_at:report.generated_at||null}};
+  const payload={topology:importedTopology,findings,services,traffic_flows:trafficFlows,
+   history:{},phase_reports:[{source:file.name,schema,data:{report_schema:report.report_schema||schema}}],discovery_status:{source:file.name,schema,status:report.status||"imported",hosts:hostRows.length}};
+  setInvestigationStatus("Reviewing detected format and "+nodes.length+" entities…",false,"loading");
+  const choice=await showReportImportPreview(imported,file.name,importedTopology,services,findings,trafficFlows);
+  if(choice!=="replace"&&choice!=="merge"){setInvestigationStatus("Import cancelled; the current Workbench data was preserved.");return;}
+  const applied=choice==="merge"?mergeReportImport(window.SpectraScanWorkbench.getSnapshotData(),payload):payload;
+  const result=window.SpectraScanWorkbench.replaceData(applied);
+  setInvestigationStatus(imported.format+" "+(choice==="merge"?"merged":"imported")+": "+result.nodes+" entities, "+result.edges+" relationships, "+result.services+" services, "+result.findings+" findings and "+result.traffic_flows+" traffic flows."+(imported.warnings.length?" "+imported.warnings.join(" "):""));
  }catch(error){setInvestigationStatus("Scan report import rejected: "+(error?.message||"invalid report"),true);}
- finally{$("scanReportImportFile").value="";}
+ finally{$("scanReportImportFile").value="";reportImportInProgress=false;}
 }
 function renderInvestigationWorkspace(){const root=$("investigationPane");if(!root)return;const make=(tag,cls,value)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(value!==undefined)el.textContent=String(value);return el;};const session=activeInvestigation();root.replaceChildren();const head=make("header","investigation-head"),intro=make("div","");intro.append(make("div","eyebrow","K30 · CASE MANAGEMENT"),make("h1","investigation-title","Investigation workspace"),make("p","investigation-subtitle","Organize analyst notes, evidence bookmarks, pivots and snapshot references without altering collected network facts."));const actions=make("div","investigation-actions");const create=make("button","","New investigation");create.type="button";create.addEventListener("click",()=>{const next=investigationMakeSession("Investigation "+(investigationWorkspace.sessions.length+1));renderInvestigationWorkspace();setInvestigationStatus(next?"New investigation created and saved locally.":"Could not create investigation.",!next);});const exportButton=make("button","","Export case");exportButton.type="button";exportButton.disabled=!session;exportButton.addEventListener("click",()=>session&&investigationExport(session));const importButton=make("button","","Import case");importButton.type="button";importButton.addEventListener("click",()=>$("investigationImportFile").click());const reportButton=make("button","investigation-primary","Import scan report");reportButton.type="button";reportButton.addEventListener("click",()=>$("scanReportImportFile").click());actions.append(create,exportButton,importButton,reportButton);head.append(intro,actions);root.append(head);
 const controls=make("section","investigation-controls"),selectorWrap=make("label","investigation-field","Active investigation");const selector=document.createElement("select");selector.id="investigationSessionSelect";for(const item of investigationWorkspace.sessions){const option=document.createElement("option");option.value=item.id;option.textContent=item.title+" · "+item.status;selector.append(option);}if(session)selector.value=session.id;selector.addEventListener("change",()=>{activeInvestigationId=selector.value||null;renderInvestigationWorkspace();});selectorWrap.append(selector);controls.append(selectorWrap);if(session){const titleWrap=make("label","investigation-field","Case title"),titleInput=document.createElement("input");titleInput.id="investigationCaseTitle";titleInput.value=session.title;titleInput.maxLength=120;titleWrap.append(titleInput);const rename=make("button","investigation-primary","Rename case");rename.type="button";rename.addEventListener("click",()=>{const title=investigationText(titleInput.value,120);if(!title){setInvestigationStatus("Case title cannot be empty.",true);return;}session.title=title;investigationTouch(session);investigationPersist();renderInvestigationWorkspace();setInvestigationStatus("Case title updated.");});titleWrap.append(rename);controls.append(titleWrap);const statusWrap=make("label","investigation-field","Case status"),statusSelect=document.createElement("select");for(const value of ["open","closed"]){const option=document.createElement("option");option.value=value;option.textContent=value==="open"?"Open":"Closed";statusSelect.append(option);}statusSelect.value=session.status;statusSelect.addEventListener("change",()=>{session.status=statusSelect.value;investigationTouch(session);investigationPersist();renderInvestigationWorkspace();});statusWrap.append(statusSelect);controls.append(statusWrap);const deleteCase=make("button","investigation-primary","Delete case");deleteCase.type="button";deleteCase.addEventListener("click",()=>{investigationWorkspace.sessions=investigationWorkspace.sessions.filter(item=>item.id!==session.id);activeInvestigationId=investigationWorkspace.sessions[0]?.id||null;investigationPersist();renderInvestigationWorkspace();setInvestigationStatus("Investigation case deleted from this browser.");});controls.append(deleteCase);const snapshot=make("div","investigation-field","Snapshot references");snapshot.append(make("strong","",session.snapshot_ids.length+" referenced snapshot(s)"),make("small","",session.snapshot_ids.join(" · ")));controls.append(snapshot);}else controls.append(make("p","investigation-empty","Create an investigation to begin recording case context."));root.append(controls);

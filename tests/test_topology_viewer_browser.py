@@ -68,6 +68,12 @@ def _html():
 
 
 
+def _click_workbench_more(page, selector):
+    """Open the secondary navigation group before activating a workspace route."""
+    page.locator("#workbenchMore > summary").click()
+    page.locator(selector).click()
+
+
 def _attack_paths_html():
     evidence = ObservationEvidence("k26-browser-fixture", "synthetic-path-observation")
     origin = NetworkNode(stable_entity_id("host", "192.0.2.40"), "host", "Origin Host",
@@ -843,7 +849,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#attackSurfaceToggle").click()
+                _click_workbench_more(page, "#attackSurfaceToggle")
                 page.wait_for_function("document.querySelector('.attack-surface-metrics') !== null")
                 body = page.locator("#attackSurfacePane").inner_text()
                 self.assertIn("Attack surface", body)
@@ -890,7 +896,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.locator("#dashboardToggle").click()
                         page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Attack surface").click()
                     else:
-                        page.locator("#attackSurfaceToggle").click()
+                        _click_workbench_more(page, "#attackSurfaceToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#attack-surface")
                     self.assertTrue(page.locator("#attackSurfacePane").is_visible())
                     dimensions = page.locator("#attackSurfacePane").evaluate(
@@ -939,7 +945,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_attack_paths_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#attackPathsToggle").click()
+                _click_workbench_more(page, "#attackPathsToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#attack-paths")
                 page.locator("#attackPathSource").select_option(label="Origin Host · Host · observed")
                 page.locator("#attackPathTarget").select_option(label="Destination Host · Host · observed")
@@ -1094,7 +1100,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_history_timeline_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#digitalTwinToggle").click()
+                _click_workbench_more(page, "#digitalTwinToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#digital-twin")
                 self.assertTrue(page.locator("#digitalTwinPane").is_visible())
                 summary = page.evaluate("window.SpectraScanWorkbench.getTemporalTwinSummary()")
@@ -1145,7 +1151,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.locator("#dashboardPane .dashboard-actions button").filter(
                             has_text="Digital twin").click()
                     else:
-                        page.locator("#digitalTwinToggle").click()
+                        _click_workbench_more(page, "#digitalTwinToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#digital-twin")
                     self.assertTrue(page.locator("#digitalTwinPane").is_visible())
                     dimensions = page.locator("#digitalTwinPane").evaluate(
@@ -1209,7 +1215,7 @@ class K29SecurityRelationshipBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_k29_security_graph_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#securityGraphToggle").click()
+                _click_workbench_more(page, "#securityGraphToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#security-graph")
                 self.assertTrue(page.locator("#securityGraphPane").is_visible())
                 self.assertGreaterEqual(page.locator(".security-graph-node").count(), 5)
@@ -1242,7 +1248,7 @@ class K29SecurityRelationshipBrowserTests(unittest.TestCase):
                         page.locator("#dashboardPane .dashboard-actions button").filter(
                             has_text="Security graph").click()
                     else:
-                        page.locator("#securityGraphToggle").click()
+                        _click_workbench_more(page, "#securityGraphToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#security-graph")
                     self.assertTrue(page.locator("#securityGraphPane").is_visible())
                     dimensions = page.locator("#securityGraphPane").evaluate(
@@ -1267,7 +1273,7 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#investigationToggle").click()
+                _click_workbench_more(page, "#investigationToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#investigation")
                 self.assertTrue(page.locator("#investigationPane").is_visible())
                 page.locator("#investigationPane button").filter(has_text="New investigation").click()
@@ -1275,7 +1281,7 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                 page.locator("#investigationPane button").filter(has_text="Add note").click()
                 self.assertIn("Verify the exposed service", page.locator("#investigationPane").inner_text())
                 page.locator("#inventory .item").first.click()
-                page.locator("#investigationToggle").click()
+                _click_workbench_more(page, "#investigationToggle")
                 page.locator("#investigationPane button").filter(has_text="Bookmark current selection").click()
                 self.assertIn("Evidence register", page.locator("#investigationPane").inner_text())
                 page.locator("#investigationPivotReason").fill("Follow the explicitly observed service relationship.")
@@ -1306,7 +1312,7 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                         page.locator("#dashboardPane .dashboard-actions button").filter(
                             has_text="Investigation workspace").click()
                     else:
-                        page.locator("#investigationToggle").click()
+                        _click_workbench_more(page, "#investigationToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#investigation")
                     self.assertTrue(page.locator("#investigationPane").is_visible())
                     dimensions = page.locator("#investigationPane").evaluate(
@@ -1346,7 +1352,7 @@ class K30InvestigationWorkspaceBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#investigationToggle").click()
+                _click_workbench_more(page, "#investigationToggle")
                 page.locator("#investigationPane button").filter(has_text="Import case").click()
                 page.locator("#investigationImportFile").set_input_files({
                     "name": "case.json",
@@ -1383,7 +1389,7 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#investigationAssistantToggle").click()
+                _click_workbench_more(page, "#investigationAssistantToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#investigation-assistant")
                 self.assertTrue(page.locator("#investigationAssistantPane").is_visible())
                 page.locator("#investigationAssistantQuestion").fill("mobile-lab-host")
@@ -1414,7 +1420,7 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                         page.locator("#dashboardPane .dashboard-actions button").filter(
                             has_text="Investigation assistant").click()
                     else:
-                        page.locator("#investigationAssistantToggle").click()
+                        _click_workbench_more(page, "#investigationAssistantToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#investigation-assistant")
                     page.locator("#investigationAssistantQuestion").fill("unrelated-unknown-record-zzxq")
                     page.locator("#investigationAssistantPane button").filter(has_text="Analyze loaded evidence").click()
@@ -1424,5 +1430,204 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                     self.assertLessEqual(dimensions["scroll"], dimensions["width"])
                     self.assertFalse(errors, errors)
                     page.close()
+            finally:
+                browser.close()
+
+
+    def test_ui03_empty_workbench_explains_empty_data_and_offers_import(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                empty = render_topology_html(NetworkGraph("ui-empty-state-fixture"))
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(empty, wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#topologyToggle").click()
+                self.assertTrue(page.locator("#workbenchEmptyState").is_visible())
+                self.assertIn("no renderable entities", page.locator("#workbenchEmptyDescription").inner_text().replace("network entities","entities"))
+                self.assertTrue(page.locator("#emptyImportReport").is_visible())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_ui04_ipv6_and_ipv4_segment_membership_import(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        report = {
+            "report_schema": {"name": "spectrascan-report", "version": "1.0.0"},
+            "scan_id": "ui04-dual-stack-segments",
+            "network_inventory": {"hosts": [
+                {"ip": "2001:0db8:0042:0000:0000:0000:0000:0010", "hostname": "expanded-v6"},
+                {"ip": "2001:db8:42::10", "hostname": "same-address-compressed-alias"},
+                {"ip": "2001:db8:42::20", "hostname": "compressed-v6"},
+                {"ip": "2001:db8:42::11", "hostname": "adjacent-v6"},
+                {"ip": "2001:db8:43::20", "hostname": "outside-v6"},
+                {"ip": "192.0.2.10", "hostname": "inside-v4"},
+                {"ip": "192.0.3.10", "hostname": "outside-v4"},
+                {"ip": "::ffff:192.0.2.11", "hostname": "mapped-v4-v6"},
+                {"ip": "fe80::1%eth0", "hostname": "scoped-link-local"}
+            ]},
+            "network_topology": {"segments": [
+                {"id": "v6-segment", "cidr": "2001:db8:42::/64"},
+                {"id": "v6-single", "cidr": "2001:db8:42::10/128"},
+                {"id": "v6-pair", "cidr": "2001:db8:42::10/127"},
+                {"id": "v4-segment", "cidr": "192.0.2.0/24"},
+                {"id": "mapped-segment", "cidr": "::ffff:c000:20b/128"},
+                {"id": "link-local-segment", "cidr": "fe80::/64"},
+                {"id": "invalid-v6", "cidr": "2001:db8:42::/129"}
+            ]}
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(render_topology_html(NetworkGraph("ui04-empty")), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "dual-stack-report.json", "mimeType": "application/json",
+                    "buffer": json.dumps(report).encode("utf-8")
+                })
+                page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                self.assertIn("Network segments", page.locator("#reportImportMetrics").inner_text())
+                page.locator("#reportImportReplace").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getDataSummary().nodes === 14")
+                summary = page.evaluate("window.SpectraScanWorkbench.getDataSummary()")
+                self.assertEqual(summary["segment_memberships"], 9)
+                self.assertIn("Skipped invalid network segment CIDR", page.locator("#investigationStatus").inner_text())
+                self.assertEqual(summary["services"], 0)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_ui05_nmap_xml_masscan_json_and_structured_csv_importers(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        cases = [
+            ("nmap.xml", "application/xml",
+             b'<?xml version="1.0"?><nmaprun><host><status state="up"/><address addr="2001:db8::11" addrtype="ipv6"/><hostnames><hostname name="nmap-v6"/></hostnames><ports><port protocol="tcp" portid="443"><state state="open"/><service name="https" product="Example"/></port></ports></host></nmaprun>',
+             "Nmap XML", 2, 1),
+            ("masscan.json", "application/json",
+             b'[{"ip":"198.51.100.10","ports":[{"port":8443,"proto":"tcp","status":"open","service":{"name":"https-alt"}}]}]',
+             "Masscan JSON", 2, 1),
+            ("inventory.csv", "text/csv",
+             b'ip,hostname,port,protocol,service,state\n203.0.113.5,csv-host,22,tcp,ssh,open\n203.0.113.5,csv-host,443,tcp,https,open\n',
+             "Structured CSV", 3, 2)
+        ]
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                for filename, mime, content, label, expected_nodes, expected_services in cases:
+                    with self.subTest(filename=filename):
+                        page = browser.new_page(viewport={"width": 1280, "height": 800})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.set_content(render_topology_html(NetworkGraph("ui05-" + filename)), wait_until="domcontentloaded")
+                        page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                        page.locator("#scanReportImportFile").set_input_files({
+                            "name": filename, "mimeType": mime, "buffer": content
+                        })
+                        page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                        page.locator("#reportImportReplace").click()
+                        page.wait_for_function(
+                            f"window.SpectraScanWorkbench.getDataSummary().nodes === {expected_nodes}"
+                        )
+                        summary = page.evaluate("window.SpectraScanWorkbench.getDataSummary()")
+                        self.assertEqual(summary["services"], expected_services)
+                        self.assertIn(label, page.locator("#investigationStatus").inner_text())
+                        self.assertFalse(errors, errors)
+                        page.close()
+            finally:
+                browser.close()
+
+
+    def test_ui05_rejects_unsupported_json_and_xml_entities_without_replacing_data(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        malicious = b'<!DOCTYPE nmaprun [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><nmaprun></nmaprun>'
+        unsupported = b'{"hosts":[{"ip":"192.0.2.99"}]}'
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page.set_content(render_topology_html(NetworkGraph("ui05-reject-fixture")), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                for filename, mime, content, expected in [
+                    ("external-entity.xml", "application/xml", malicious, "document type or entity declarations"),
+                    ("unsupported.json", "application/json", unsupported, "Unsupported JSON report schema")
+                ]:
+                    page.locator("#scanReportImportFile").set_input_files({
+                        "name": filename, "mimeType": mime, "buffer": content
+                    })
+                    page.wait_for_function(
+                        "document.querySelector('#investigationStatus').dataset.state === 'error'"
+                    )
+                    self.assertIn(expected, page.locator("#investigationStatus").inner_text())
+                    self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getDataSummary().nodes"), 0)
+                self.assertEqual(page.evaluate("document.documentElement.dataset.dataState"), "empty")
+            finally:
+                browser.close()
+
+
+    def test_ui05_import_review_cancel_and_merge_preserve_active_data(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        first = {
+            "report_schema": {"name": "spectrascan-report", "version": "1.0.0"},
+            "scan_id": "ui05-first",
+            "hosts": [{"ip": "198.51.100.10", "hostname": "existing-asset"}]
+        }
+        second = [{
+            "ip": "198.51.100.10",
+            "ports": [{"port": 443, "proto": "tcp", "status": "open", "service": {"name": "https"}}]
+        }, {
+            "ip": "198.51.100.20",
+            "ports": [{"port": 80, "proto": "tcp", "status": "open", "service": {"name": "http"}}]
+        }]
+        cancelled = {
+            "report_schema": {"name": "spectrascan-report", "version": "1.0.0"},
+            "scan_id": "ui05-cancelled",
+            "hosts": [{"ip": "203.0.113.99", "hostname": "must-not-appear"}]
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page.set_content(render_topology_html(NetworkGraph("ui05-merge-fixture")), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "first.json", "mimeType": "application/json",
+                    "buffer": json.dumps(first).encode("utf-8")
+                })
+                page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                page.locator("#reportImportReplace").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getDataSummary().nodes === 1")
+
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "second-masscan.json", "mimeType": "application/json",
+                    "buffer": json.dumps(second).encode("utf-8")
+                })
+                page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                self.assertFalse(page.locator("#reportImportMerge").is_disabled())
+                page.locator("#reportImportMerge").click()
+                page.wait_for_function("window.SpectraScanWorkbench.getDataSummary().nodes === 4")
+                merged = page.evaluate("window.SpectraScanWorkbench.getDataSummary()")
+                self.assertEqual(merged["services"], 2)
+                self.assertEqual(merged["edges"], 2)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
+
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "cancelled.json", "mimeType": "application/json",
+                    "buffer": json.dumps(cancelled).encode("utf-8")
+                })
+                page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                page.locator("#reportImportCancel").click()
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getDataSummary().nodes"), 4)
+                self.assertIn("Import cancelled", page.locator("#investigationStatus").inner_text())
             finally:
                 browser.close()

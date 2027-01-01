@@ -189,13 +189,19 @@
       ]
     },
     {
+      "id": "report-importers",
+      "path": "report-importers.js",
+      "depends_on": []
+    },
+    {
       "id": "investigation-workspace",
       "path": "investigation-workspace.js",
       "depends_on": [
         "bootstrap",
         "topology",
         "panels",
-        "security-graph"
+        "security-graph",
+        "report-importers"
       ]
     },
     {

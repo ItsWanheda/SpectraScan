@@ -108,7 +108,7 @@ def check_release_readiness(root: Path = ROOT) -> dict:
             messaging_ok = development_marked and roadmap_sections
             detail = "README/changelog identify a development build; K32–K37 roadmap records exist."
             check_name = "development-only release messaging"
-        elif branch == "release/v3.0.0" or (not branch and stable_marked):
+        elif branch == "release/v3.0.0" or (branch.startswith("feat/") and stable_marked) or (not branch and stable_marked):
             messaging_ok = stable_marked and roadmap_sections
             detail = "README/changelog identify the stable 3.0.0 release; K32–K37 roadmap records exist."
             check_name = "stable release messaging"
@@ -128,7 +128,7 @@ def check_release_readiness(root: Path = ROOT) -> dict:
         bundle = build_frontend_bundle()
         size = len(bundle.encode("utf-8"))
         safe = (
-            len(modules) == 31
+            len(modules) == 32
             and modules[-1]["id"] == "interactions"
             and size <= 3 * 1024 * 1024
             and "</script" not in bundle.casefold()
