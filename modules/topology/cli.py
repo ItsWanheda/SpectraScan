@@ -209,7 +209,19 @@ def _workbench(args):
         findings.append({"id":str(item.get("id",source+":"+str(index))),"code":code,"severity":severity,"title":title,"description":description,"entities":[x for x in entities if isinstance(x,str)],"evidence":evidence,"confidence":confidence,"classification":classification,"reasons":reasons,"risk_score":item.get("risk_score",item.get("priority_score",0))})
     for path in args.reports:
         data=_json_file(path,32*1024*1024)
-        schema=str(data.get("schema","unknown"))
+        schema_value=data.get("schema")
+        if isinstance(schema_value,str) and schema_value.strip():
+            schema=schema_value.strip()
+        else:
+            report_schema=data.get("report_schema")
+            if isinstance(report_schema,dict):
+                schema_name=report_schema.get("name")
+                schema_version=report_schema.get("version")
+                schema=(str(schema_name)+"/"+str(schema_version)
+                        if isinstance(schema_name,str) and isinstance(schema_version,str)
+                        else "unknown")
+            else:
+                schema="unknown"
         reports.append({"source":str(path),"schema":schema,"data":data})
         report_data.append(data)
         for flow_key in ("traffic_flows","flows","communications","connections"):
@@ -222,7 +234,10 @@ def _workbench(args):
             rows=data.get(history_key)
             if isinstance(rows,list): history[history_key]=list(history.get(history_key,[]))+rows
         if any(key in data for key in ("status","started_at","completed_at","hosts","errors","progress")):
-            discovery_status={"source":str(path),"schema":schema,"status":data.get("status",data.get("scan_status","completed")),"started_at":data.get("started_at"),"completed_at":data.get("completed_at"),"hosts":data.get("hosts",data.get("discovered_hosts",[])),"errors":data.get("errors",[]),"progress":data.get("progress")}
+            inventory=data.get("network_inventory") if isinstance(data.get("network_inventory"),dict) else {}
+            discovered_hosts=(data.get("hosts") or data.get("discovered_hosts")
+                              or inventory.get("hosts") or [])
+            discovery_status={"source":str(path),"schema":schema,"status":data.get("status",data.get("scan_status","completed")),"started_at":data.get("started_at"),"completed_at":data.get("completed_at"),"hosts":discovered_hosts,"errors":data.get("errors",[]),"progress":data.get("progress")}
         candidates=[]
         for key in ("findings","risk_findings","risks","events","recommendations","vulnerabilities","attack_paths","paths","containment_plans","remediation_tasks"):
             rows=data.get(key,[])
