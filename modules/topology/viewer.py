@@ -606,7 +606,7 @@ body{min-width:320px;min-height:100dvh;overflow:hidden}
 </aside>
 </div>
 </div>
-<input id="investigationImportFile" type="file" accept="application/json,.json" hidden><div id="investigationStatus" class="investigation-status" role="status" aria-live="polite"></div>
+<input id="investigationImportFile" type="file" accept="application/json,.json" hidden><input id="scanReportImportFile" type="file" accept="application/json,.json" hidden><div id="investigationStatus" class="investigation-status" role="status" aria-live="polite"></div>
 <div class="sr-only" id="announcer" aria-live="polite"></div>
 <script>
 __FRONTEND_BUNDLE__
