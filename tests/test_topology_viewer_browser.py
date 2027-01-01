@@ -157,7 +157,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             self.skipTest("Playwright is not installed in this test environment")
 
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = p.chromium.launch(
+                args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"]
+            )
             try:
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
                 errors = []
