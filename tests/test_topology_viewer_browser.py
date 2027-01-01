@@ -1736,7 +1736,7 @@ class UI06DashboardRedesignBrowserTests(unittest.TestCase):
                 }""")
                 self.assertTrue(page.locator("#right").is_visible())
                 self.assertFalse(page.locator("#findingsPane").evaluate("(el) => el.hidden"))
-                self.assertIn("Evidence-backed review queue", page.locator("#findingsPane").inner_text())
+                self.assertIn("EVIDENCE-BACKED REVIEW QUEUE", page.locator("#findingsPane").inner_text().upper())
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
