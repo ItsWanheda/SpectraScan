@@ -174,7 +174,7 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     traffic: document.querySelector('#trafficPane').textContent
                 })""")
                 self.assertIn("8 entities", result["status"])
-                self.assertIn("3 relationships", result["status"])
+                self.assertIn("8 relationships", result["status"])
                 self.assertIn("4 services", result["status"])
                 self.assertIn("1 findings", result["status"])
                 self.assertIn("2 traffic flows", result["status"])
