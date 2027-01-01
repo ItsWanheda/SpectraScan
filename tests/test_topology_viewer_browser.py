@@ -356,6 +356,117 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_ui10_scene_hover_context_inspector_finding_focus_and_layers(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        evidence = ObservationEvidence("ui10-browser", "interaction-regression")
+        host = NetworkNode(stable_entity_id("host", "192.0.2.50"), "host", "ui10-host",
+                           "observed", 0.99, "192.0.2.50", (evidence,),
+                           {"address": "192.0.2.50", "hostname": "ui10-host"})
+        peer = NetworkNode(stable_entity_id("device", "192.0.2.51"), "device", "ui10-switch",
+                           "observed", 0.98, "192.0.2.51", (evidence,),
+                           {"address": "192.0.2.51", "device_type": "switch"})
+        subnet = NetworkNode(stable_entity_id("subnet", "192.0.2.0/24"), "subnet", "ui10-segment",
+                             "observed", 0.97, "192.0.2.0/24", (evidence,),
+                             {"cidr": "192.0.2.0/24"})
+        edge = NetworkEdge(stable_entity_id("link", "ui10-host-switch"), host.id, peer.id,
+                           "connects_to", "observed", 0.95, (evidence,), {"directed": True})
+        graph = NetworkGraph("ui10-interaction-snapshot", (host, peer, subnet), (edge,), {})
+        payload = {
+            "topology": graph.to_dict(),
+            "findings": [{
+                "id": "ui10-finding", "title": "UI-10 linked finding",
+                "description": "Finding references both observed devices.",
+                "severity": "high", "confidence": 0.94, "classification": "observed",
+                "entities": [host.id, peer.id], "evidence": [evidence.to_dict()],
+            }],
+            "services": [{
+                "address": "192.0.2.50", "port": 443, "transport": "tcp",
+                "service": "https", "state": "open", "exposure": "network-reachable",
+            }],
+            "traffic_flows": [{
+                "source": "192.0.2.50", "destination": "192.0.2.51",
+                "protocol": "tcp", "packets": 5, "bytes": 256,
+            }],
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.evaluate("payload => window.SpectraScanWorkbench.replaceData(payload)", payload)
+                page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().nodes === 3")
+                coordinates = page.evaluate("""() => {
+                    const positions = window.SpectraScanWorkbench.getRenderedNodePositions();
+                    const camera = window.SpectraScanWorkbench.getCameraState();
+                    const rect = document.querySelector('#scene').getBoundingClientRect();
+                    const project = p => {
+                        const cy=Math.cos(camera.rotationY),sy=Math.sin(camera.rotationY);
+                        const cx=Math.cos(camera.rotationX),sx=Math.sin(camera.rotationX);
+                        const x=p.x*cy-p.z*sy,z0=p.x*sy+p.z*cy;
+                        const y=p.y*cx-z0*sx,z=p.y*sx+z0*cx;
+                        const scale=Math.min(rect.width,rect.height)*.82*camera.zoom/Math.max(3,12+z);
+                        return {x:rect.left+rect.width/2+camera.panX+x*scale,
+                                y:rect.top+rect.height/2+camera.panY-y*scale};
+                    };
+                    const ids=Object.keys(positions);
+                    return {host:project(positions[ids[0]]),peer:project(positions[ids[1]]),
+                            camera:camera,rect:{left:rect.left,top:rect.top}};
+                }""")
+                page.mouse.move(coordinates["host"]["x"], coordinates["host"]["y"])
+                self.assertTrue(page.locator("#sceneHoverCard").is_visible())
+                self.assertIn("ui10-host", page.locator("#sceneHoverCard").inner_text())
+
+                page.mouse.click(coordinates["host"]["x"], coordinates["host"]["y"], button="right")
+                self.assertTrue(page.locator("#sceneContextMenu").is_visible())
+                page.get_by_role("menuitem", name="Inspect details").click()
+                self.assertIn("ui10-host", page.locator("#detailsPane").inner_text())
+
+                before_zoom = page.evaluate("window.SpectraScanWorkbench.getCameraState().zoom")
+                page.mouse.dblclick(coordinates["host"]["x"], coordinates["host"]["y"])
+                page.wait_for_function(
+                    "(before) => window.SpectraScanWorkbench.getCameraState().zoom > before",
+                    arg=before_zoom,
+                )
+
+                midpoint = {
+                    "x": (coordinates["host"]["x"] + coordinates["peer"]["x"]) / 2,
+                    "y": (coordinates["host"]["y"] + coordinates["peer"]["y"]) / 2,
+                }
+                page.mouse.click(midpoint["x"], midpoint["y"])
+                self.assertIn("Relationship", page.locator("#detailsPane").inner_text())
+
+                page.locator('[data-tab="findings"]').click()
+                page.locator('[data-finding="ui10-finding"]').click()
+                self.assertEqual(
+                    page.evaluate("window.SpectraScanWorkbench.getState().selectedEntityId"),
+                    host.id,
+                )
+                self.assertIn("Device inspector", page.locator("#detailsPane").inner_text())
+                self.assertIn("ui10-host", page.locator("#detailsPane").inner_text())
+
+                page.locator("#layerDevices").uncheck()
+                self.assertNotIn("ui10-host", page.locator("#inventory").inner_text())
+                self.assertIn("ui10-segment", page.locator("#inventory").inner_text())
+                page.locator("#layerSubnets").uncheck()
+                self.assertNotIn("ui10-segment", page.locator("#inventory").inner_text())
+                page.locator("#layerTraffic").uncheck()
+                self.assertFalse(page.locator("#layerTraffic").is_checked())
+
+                page.locator("#layerDevices").check()
+                page.locator("#layerSubnets").check()
+                page.locator("#search").fill("ui10-host")
+                page.locator("#search").press("Enter")
+                self.assertEqual(
+                    page.evaluate("window.SpectraScanWorkbench.getState().selectedEntityId"),
+                    host.id,
+                )
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_traffic_aliases_prefer_host_when_service_shares_address(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
