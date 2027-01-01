@@ -219,10 +219,41 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                     status: document.querySelector('#investigationStatus').textContent,
                     inventory: document.querySelector('#inventory').textContent
                 })""")
-                self.assertIn("10 entities", result["status"])
-                self.assertIn("9 relationships", result["status"])
+                self.assertIn("11 entities", result["status"])
+                self.assertIn("10 relationships", result["status"])
                 self.assertIn("2001:db8:20::10", result["inventory"])
                 self.assertIn("IPv6 lab segment", result["inventory"])
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_empty_scene_guides_import_and_recovers_after_report_load(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        fixture = Path(__file__).resolve().parents[1] / "examples" / "workbench-report-v1-fixture.json"
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.evaluate("""() => window.SpectraScanWorkbench.replaceData({
+                    topology: {snapshot_id:"ui09-empty",topology_schema:{name:"spectrascan-network-topology",version:"1.0.0"},nodes:[],edges:[]},
+                    findings:[],services:[],traffic_flows:[]
+                })""")
+                self.assertTrue(page.locator("#sceneEmptyState").is_visible())
+                self.assertIn("No topology loaded", page.locator("#hud").inner_text())
+                self.assertIn("Import a SpectraScan report", page.locator("#sceneEmptyState").inner_text())
+                with page.expect_file_chooser() as chooser_info:
+                    page.locator("#sceneImportReport").click()
+                chooser_info.value.set_files(str(fixture))
+                page.wait_for_function(
+                    "document.querySelector('#investigationStatus').textContent.includes('Scan report imported:')"
+                )
+                self.assertTrue(page.locator("#sceneEmptyState").is_hidden())
+                self.assertIn("8 entities", page.locator("#hud").inner_text())
+                self.assertIn("3D ready", page.locator("#hud").inner_text())
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
