@@ -85,6 +85,18 @@ python -m pytest -q tests/test_go_engine_bridge.py tests/test_topology_discovery
 
 The real process integration test runs only when `SPECTRASCAN_GO_ENGINE` points to a built executable. It opens a loopback listener and authorizes only that loopback target.
 
+### Integration boundary
+
+The Go executable is currently selected by the topology discovery command:
+
+```sh
+python -m modules.topology.cli discover --engine go --authorization approval.json --scope 192.0.2.0/24
+```
+
+It is **not** a drop-in replacement for the root `SpectraScan.py` port-scanning path, which continues to use `modules.async_scanner.AsyncPortScanner` and the existing Python scanner modules. The Go profile currently performs bounded TCP-connect discovery and optional service/TLS identification for at most eight TCP ports per run. It does not implement the full Python scanner feature set, UDP scanning, raw SYN scanning, or every legacy scan mode. The Python bridge converts Go observations into the topology discovery and intelligence models; it does not currently route Go results through the legacy `VulnScanner` execution path.
+
+This boundary is intentional and must remain explicit: do not claim that selecting the Go topology engine changes the engine used by the root CLI. A future unified scanner adapter must preserve the existing authorization, result, reporting and backward-compatibility contracts before it can replace or supplement the legacy scanner.
+
 ## Package boundaries
 
 - `cmd/spectrascan-engine`: diagnostics, authorized discovery, exposure, reachability and segmentation analysis

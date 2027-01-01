@@ -226,3 +226,7 @@ Linux with Python 3.10 and 3.12. A feature is not considered complete until
 all four matrix jobs pass. Real deployment additionally requires certificates
 from the operator's trusted CA and separate authorization records on the
 coordinator and each worker.
+
+## Go topology discovery integration boundary
+
+The optional Go discovery runtime is selected with `python -m modules.topology.cli discover --engine go`. It is adapted into the canonical Python topology discovery and intelligence models through the versioned process bridge. This does not change the root `SpectraScan.py` port-scanning runtime: that path continues to use `modules.async_scanner.AsyncPortScanner` and the existing Python scanner modules. The Go runtime is bounded to TCP-connect discovery with at most eight TCP ports per run and does not provide UDP or raw SYN scanning. Go discovery results are not currently passed through the legacy `modules.vuln_scanner.VulnScanner` execution path. Use the root CLI for its existing full scanner workflow; use the topology CLI when explicitly selecting the Go discovery runtime.
