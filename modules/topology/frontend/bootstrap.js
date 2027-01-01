@@ -1,7 +1,7 @@
 const DATA=__TOPOLOGY_DATA__;
 FRONTEND_CONTRACTS.assertBootstrap(DATA);
 const DOM=createDOMAdapter(document);
-DOM.assertRequired(["scene","minimap","snapshot","stageSub","search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter","showEdges","showZones","inventory","inventoryCount","detailsPane","findingsPane","trafficPane","historyPane","phasesPane","overviewPane","dashboardPane","attackSurfacePane","attackPathsPane","digitalTwinPane","securityGraphPane","investigationPane","investigationAssistantPane","investigationImportFile","investigationStatus","dashboardToggle","attackSurfaceToggle","attackPathsToggle","digitalTwinToggle","securityGraphToggle","topologyToggle","commandOpen","commandClose","commandDialog","commandSearch","commandResults","commandStatus","advancedFilterField","advancedFilterOperator","advancedFilterValue","advancedFilterLogic","advancedPresetSelect","advancedFilterAdd","advancedFilterClear","advancedPresetSave","advancedPresetApply","advancedPresetRename","advancedPresetDelete","advancedFilterChips","advancedFilterSummary","advancedFilterStatus","findingTabCount","announcer","left","right","layoutScrim","inventoryToggle","inspectorToggle","layoutMode","relationshipFilter","fitView","signalToggle","resetView","toggleLabels","exportJson","exportPng","fullscreen","toast"]);
+DOM.assertRequired(["scene","minimap","snapshot","stageSub","search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter","showEdges","showZones","inventory","inventoryCount","detailsPane","findingsPane","trafficPane","historyPane","phasesPane","overviewPane","dashboardPane","attackSurfacePane","attackPathsPane","digitalTwinPane","securityGraphPane","investigationPane","investigationAssistantPane","investigationImportFile","scanReportImportFile","investigationStatus","dashboardToggle","attackSurfaceToggle","attackPathsToggle","digitalTwinToggle","securityGraphToggle","topologyToggle","commandOpen","commandClose","commandDialog","commandSearch","commandResults","commandStatus","advancedFilterField","advancedFilterOperator","advancedFilterValue","advancedFilterLogic","advancedPresetSelect","advancedFilterAdd","advancedFilterClear","advancedPresetSave","advancedPresetApply","advancedPresetRename","advancedPresetDelete","advancedFilterChips","advancedFilterSummary","advancedFilterStatus","findingTabCount","announcer","left","right","layoutScrim","inventoryToggle","inspectorToggle","layoutMode","relationshipFilter","fitView","signalToggle","resetView","toggleLabels","exportJson","exportPng","fullscreen","toast"]);
 const $=DOM.get;
 const esc=DOM.escapeHTML;
 const UI_COLORS=(()=>{const style=getComputedStyle(document.documentElement),read=name=>style.getPropertyValue(name).trim();return{host:read("--ss-color-host"),network:read("--ss-color-network"),gateway:read("--ss-color-gateway"),interface:read("--ss-color-interface"),device:read("--ss-color-device"),service:read("--ss-color-service"),domain:read("--ss-color-domain"),finding:read("--ss-color-finding"),unknown:read("--ss-color-unknown"),observed:read("--ss-evidence-observed"),validated:read("--ss-evidence-validated"),inferred:read("--ss-evidence-inferred"),historical:read("--ss-evidence-historical"),focus:read("--ss-color-focus"),grid:read("--ss-color-grid"),edgeObserved:read("--ss-color-edge-observed"),inferredRgb:read("--ss-evidence-inferred-rgb")};})();
@@ -22,10 +22,31 @@ window.SpectraScanWorkbench=Object.freeze({
  getCameraState:()=>({rotationX,rotationY,zoom,panX,panY}),
  getLayoutPositions:mode=>makePositions(mode),
  getRenderedNodePositions:()=>threeEngine?threeEngine.getRenderedNodePositions():{},
+ replaceData:payload=>replaceWorkbenchData(payload),
  getState:()=>workbenchStore.getState(),
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
 lifecycle.defer(()=>panelRouter.dispose());
+function replaceWorkbenchData(payload){
+ if(!payload||typeof payload!=="object"||!payload.topology||!Array.isArray(payload.topology.nodes)||!Array.isArray(payload.topology.edges))throw new Error("Imported report did not produce a valid topology.");
+ activeTopology=payload.topology;nodes=activeTopology.nodes;edges=activeTopology.edges;
+ findings=Array.isArray(payload.findings)?payload.findings:[];services=Array.isArray(payload.services)?payload.services:[];
+ trafficFlows=Array.isArray(payload.traffic_flows)?payload.traffic_flows:[];history=payload.history&&typeof payload.history==="object"?payload.history:{};
+ phaseReports=Array.isArray(payload.phase_reports)?payload.phase_reports:[];
+ discoveryStatus=payload.discovery_status&&typeof payload.discovery_status==="object"?payload.discovery_status:{};
+ DATA.topology=activeTopology;DATA.findings=findings;DATA.services=services;DATA.traffic_flows=trafficFlows;
+ DATA.history=history;DATA.phase_reports=phaseReports;DATA.discovery_status=discoveryStatus;
+ historySnapshots.splice(0,historySnapshots.length,{topology:activeTopology,diff:null});activeSnapshotIndex=0;
+ selected=null;rebuildIndexes();points=makePositions();dispatchWorkbench("selection",null);dispatchWorkbench("snapshot",activeTopology.snapshot_id);
+ for(const id of ["kindFilter","zoneFilter"]){const select=$(id);if(select)select.replaceChildren(new Option("All "+(id==="kindFilter"?"types":"zones"),"all"));}
+ for(const kind of [...new Set(nodes.map(node=>node.kind))].sort()){$("kindFilter").add(new Option(kindName(kind),kind));}
+ for(const zone of [...new Set(nodes.map(networkGroup))].sort()){$("zoneFilter").add(new Option(zone,zone));}
+ $("snapshot").textContent=activeTopology.snapshot_id+" · schema "+(activeTopology.topology_schema?.version||"unknown");
+ $("stageSub").textContent=nodes.length+" entities · "+edges.length+" relationships · "+findings.length+" findings";
+ $("findingTabCount").textContent=findings.length?"("+findings.length+")":"";
+ renderInventory();renderFindings();renderTraffic();renderHistory();renderPhases();renderOverview();renderDashboard();
+ resize();fitView();draw();return{nodes:nodes.length,edges:edges.length,findings:findings.length,services:services.length,traffic_flows:trafficFlows.length};
+}
 function dispatchWorkbench(type,value){return workbenchStore.dispatch({type,value});}
 workbenchStore.subscribe(state=>{
  const root=document.documentElement;
