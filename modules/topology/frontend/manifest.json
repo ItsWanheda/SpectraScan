@@ -268,6 +268,17 @@
       ]
     },
     {
+      "id": "visual-enhancements",
+      "path": "visual-enhancements.js",
+      "depends_on": [
+        "bootstrap",
+        "topology",
+        "renderer",
+        "panels",
+        "lifecycle"
+      ]
+    },
+    {
       "id": "interactions",
       "path": "interactions.js",
       "depends_on": [
@@ -292,7 +303,8 @@
         "remediation-workspace",
         "collaboration",
         "ui-advanced",
-        "performance"
+        "performance",
+        "visual-enhancements"
       ]
     }
   ]
