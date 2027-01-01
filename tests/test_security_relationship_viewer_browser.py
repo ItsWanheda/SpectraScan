@@ -43,6 +43,12 @@ def _security_graph_html():
     return render_topology_html({"topology": graph.to_dict(), "security_intelligence": report})
 
 
+def _click_workbench_more(page, selector):
+    """Open the secondary navigation group before activating an advanced route."""
+    page.locator("#workbenchMore > summary").click()
+    page.locator(selector).click()
+
+
 class SecurityRelationshipViewerBrowserTests(unittest.TestCase):
     def test_k29_graph_navigation_search_and_provenance(self):
         if sync_playwright is None:
@@ -55,7 +61,7 @@ class SecurityRelationshipViewerBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_security_graph_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
-                page.locator("#securityGraphToggle").click()
+                _click_workbench_more(page, "#securityGraphToggle")
                 self.assertEqual(page.evaluate("location.hash"), "#security-graph")
                 self.assertTrue(page.locator("#securityGraphPane").is_visible())
                 self.assertGreaterEqual(page.locator(".security-graph-node").count(), 5)
@@ -87,7 +93,7 @@ class SecurityRelationshipViewerBrowserTests(unittest.TestCase):
                         page.locator("#dashboardToggle").click()
                         page.locator("#dashboardPane .dashboard-actions button").filter(has_text="Security graph").click()
                     else:
-                        page.locator("#securityGraphToggle").click()
+                        _click_workbench_more(page, "#securityGraphToggle")
                     self.assertEqual(page.evaluate("location.hash"), "#security-graph")
                     self.assertTrue(page.locator("#securityGraphPane").is_visible())
                     dimensions = page.locator("#securityGraphPane").evaluate(

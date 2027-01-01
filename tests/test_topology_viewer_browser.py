@@ -171,7 +171,9 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.locator("#scanReportImportFile").set_input_files(str(fixture))
-                page.wait_for_function("document.querySelector('#investigationStatus').textContent.includes('Scan report imported:')")
+                page.wait_for_function("document.querySelector('#reportImportDialog').open")
+                page.locator("#reportImportReplace").click()
+                page.wait_for_function("document.querySelector('#investigationStatus').textContent.includes('SpectraScan report-v1 imported:')")
                 result = page.evaluate("""() => ({
                     nodes: window.SpectraScanWorkbench.getRendererStatus().nodes,
                     status: document.querySelector('#investigationStatus').textContent,
@@ -530,6 +532,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 self.assertLessEqual(page.locator("#commandResults .command-result").count(), 47)
                 page.keyboard.press("Enter")
                 self.assertFalse(page.locator("#commandDialog").evaluate("(el) => el.open"))
+                page.locator("#inspectorToggle").click()
+                page.wait_for_function("document.querySelector('#detailsPane').textContent.includes('mobile-lab-host')")
                 self.assertIn("mobile-lab-host", page.locator("#detailsPane").inner_text())
                 page.keyboard.press("Control+k")
                 page.locator("#commandSearch").fill("Synthetic high-risk fixture")
