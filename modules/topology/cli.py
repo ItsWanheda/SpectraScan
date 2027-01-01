@@ -284,23 +284,37 @@ def _workbench(args):
         # to graph IDs so risk overlays and entity inspectors can correlate them.
         aliases = {}
         ambiguous = set()
+        alias_priority = {}
         for node in graph["nodes"]:
             if not isinstance(node, dict):
                 continue
+            node_id = node.get("id")
+            if not isinstance(node_id, str) or not node_id:
+                continue
             attrs = node.get("attributes") if isinstance(node.get("attributes"), dict) else {}
-            values = [node.get("id"), node.get("identity"), attrs.get("address"), attrs.get("ip")]
-            addresses = attrs.get("addresses")
-            if isinstance(addresses, list):
-                values.extend(addresses)
-            for value in values:
+            kind = str(node.get("kind") or node.get("type") or "").strip().lower()
+            # Addresses identify hosts, not every service/device attached to a
+            # host. Mapping an IP from a service node made otherwise valid
+            # finding references ambiguous and silently left them unresolved.
+            values = [(node_id, 3), (node.get("identity"), 3)]
+            if kind == "host":
+                values.extend((value, 2) for value in
+                              (node.get("label"), attrs.get("address"), attrs.get("ip")))
+                addresses = attrs.get("addresses")
+                if isinstance(addresses, list):
+                    values.extend((value, 2) for value in addresses)
+            for value, priority in values:
                 if not isinstance(value, str) or not value.strip():
                     continue
                 key = value.strip().casefold()
+                previous_priority = alias_priority.get(key, -1)
                 previous = aliases.get(key)
-                if previous is not None and previous != node.get("id"):
+                if priority > previous_priority:
+                    aliases[key] = node_id
+                    alias_priority[key] = priority
+                    ambiguous.discard(key)
+                elif priority == previous_priority and previous is not None and previous != node_id:
                     ambiguous.add(key)
-                else:
-                    aliases[key] = node.get("id")
         for key in ambiguous:
             aliases.pop(key, None)
         for finding in findings:
