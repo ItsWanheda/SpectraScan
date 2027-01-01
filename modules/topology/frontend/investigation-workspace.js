@@ -54,6 +54,23 @@ function reportImportMergeRows(existing,incoming,keyFor,merge){
  }
  return [...values.values()];
 }
+function mergeReportImportHistory(first,second){
+ const previous=first&&typeof first==="object"&&!Array.isArray(first)?first:{};
+ const next=second&&typeof second==="object"&&!Array.isArray(second)?second:{};
+ const merged={...previous,...next};
+ for(const key of new Set([...Object.keys(previous),...Object.keys(next)])){
+  const left=previous[key],right=next[key];
+  if(Array.isArray(left)||Array.isArray(right)){
+   merged[key]=reportImportMergeRows(left,right,item=>{
+    if(item&&typeof item==="object")return item.id||item.event_id||item.snapshot_id||JSON.stringify(item);
+    return String(item);
+   },(older,newer)=>older&&typeof older==="object"&&newer&&typeof newer==="object"?{...older,...newer}:newer);
+  }else if(left&&typeof left==="object"&&!Array.isArray(left)||right&&typeof right==="object"&&!Array.isArray(right)){
+   merged[key]={...(left&&typeof left==="object"?left:{}),...(right&&typeof right==="object"?right:{})};
+  }else if(right===undefined)merged[key]=left;
+ }
+ return merged;
+}
 function mergeReportImport(current,incoming){
  const previous=current.topology||{nodes:[],edges:[]},next=incoming.topology;
  const mergeEntity=(first,second)=>({
@@ -70,8 +87,8 @@ function mergeReportImport(current,incoming){
   item=>[item.address||item.host||item.ip||"",item.protocol||item.transport||"tcp",item.port??""].join("|"),
   (first,second)=>({...first,...second,evidence:reportImportEvidenceMerge(first.evidence,second.evidence)}));
  const findings=reportImportMergeRows(current.findings,incoming.findings,
-  item=>item.id||[item.code||"",item.title||""].join("|"),
-  (first,second)=>({...first,...second,entities:[...new Set([...(first.entities||[]),...(second.entities||[])])],
+  item=>item.id||item.uuid||item.finding_id||item.fingerprint||([item.code||"",item.title||""].some(Boolean)?[item.code||"",item.title||""].join("|"):JSON.stringify(item)),
+  (first,second)=>({...first,...second,entities:[...new Set([...(Array.isArray(first.entities)?first.entities:first.entities?[first.entities]:[]),...(Array.isArray(second.entities)?second.entities:second.entities?[second.entities]:[])])],
    evidence:reportImportEvidenceMerge(first.evidence,second.evidence)}));
  const flowKey=item=>{const parts=[item.source||item.src||item.source_ip||"",item.destination||item.dst||item.destination_ip||"",
   item.protocol||"",item.source_port??"",item.destination_port??"",item.started_at||item.timestamp||item.observed_at||"",
@@ -86,7 +103,7 @@ function mergeReportImport(current,incoming){
   topology:{...next,snapshot_id:"merged-"+Date.now().toString(36),nodes,edges,
    metadata:{...(previous.metadata||{}),...(next.metadata||{}),merged:true,merged_at:new Date().toISOString(),
     merged_from_snapshots:[...new Set(mergedFrom)]}},
-  services,findings,traffic_flows:trafficFlows,history:{},history_snapshots:priorSnapshots,
+  history:mergeReportImportHistory(current.history,incoming.history),services,findings,traffic_flows:trafficFlows,history_snapshots:[...priorSnapshots,...(Array.isArray(incoming.history_snapshots)?incoming.history_snapshots.slice(-49):[])].slice(-49),
   phase_reports:[...(Array.isArray(current.phase_reports)?current.phase_reports:[]),...(incoming.phase_reports||[])],
   discovery_status:incoming.discovery_status||current.discovery_status||{}
  };
@@ -237,7 +254,9 @@ async function importScanReport(file){
   const importedTopology={snapshot_id:snapshotId,topology_schema:{name:"spectrascan-network-topology",version:"1.0.0"},
    nodes,edges:edges.map(({_key,...edge})=>edge),metadata:{import_source:imported.format,report_schema:schema,generated_at:report.generated_at||null}};
   const payload={topology:importedTopology,findings,services,traffic_flows:trafficFlows,
-   history:{},phase_reports:[{source:file.name,schema,data:{report_schema:report.report_schema||schema}}],discovery_status:{source:file.name,schema,status:report.status||"imported",hosts:hostRows.length}};
+   history:report.history&&typeof report.history==="object"&&!Array.isArray(report.history)?report.history:{},
+   history_snapshots:Array.isArray(report.history_snapshots)?report.history_snapshots.slice(-49):[],
+   phase_reports:[{source:file.name,schema,data:{report_schema:report.report_schema||schema}}],discovery_status:{source:file.name,schema,status:report.status||"imported",hosts:hostRows.length}};
   setInvestigationStatus("Reviewing detected format and "+nodes.length+" entities…",false,"loading");
   const choice=await showReportImportPreview(imported,file.name,importedTopology,services,findings,trafficFlows);
   if(choice!=="replace"&&choice!=="merge"){setInvestigationStatus("Import cancelled; the current Workbench data was preserved.");return;}

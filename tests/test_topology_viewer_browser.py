@@ -284,7 +284,8 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         page.set_content(_html(), wait_until="domcontentloaded")
                         page.locator("#topologyToggle").click()
-                        self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
+                        self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 3)
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSnapshotData().history.events[0].id"), "existing-history-event")
                         self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getHistorySnapshotCount()"), 2)
                         page.wait_for_function("document.querySelector('#scene').getBoundingClientRect().width > 0")
                         self.assertFalse(errors, errors)
@@ -1607,6 +1608,11 @@ class K31InvestigationAssistantBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#reportImportDialog').open")
                 page.locator("#reportImportReplace").click()
                 page.wait_for_function("window.SpectraScanWorkbench.getDataSummary().nodes === 1")
+                page.evaluate("""() => {
+                    const snapshot = window.SpectraScanWorkbench.getSnapshotData();
+                    snapshot.history = {events: [{id: "existing-history-event", type: "host-added"}]};
+                    window.SpectraScanWorkbench.replaceData(snapshot);
+                }""")
 
                 page.locator("#scanReportImportFile").set_input_files({
                     "name": "second-masscan.json", "mimeType": "application/json",
