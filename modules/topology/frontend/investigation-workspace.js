@@ -80,10 +80,10 @@ function importNativeTopologyReport(file,report){
  const ids=new Set();
  for(const node of topology.nodes){
   if(!record(node)||typeof node.id!=="string"||!node.id||ids.has(node.id)||
-     typeof node.kind!=="string"||typeof node.identity!=="string"||
+     typeof node.kind!=="string"||(node.identity!==null&&node.identity!==undefined&&typeof node.identity!=="string")||
      !["observed","inferred","unidentified"].includes(node.classification)||
      !record(node.attributes)||!Array.isArray(node.evidence)||
-     (node.confidence!==undefined&&(!Number.isFinite(node.confidence)||node.confidence<0||node.confidence>1)))
+     (node.confidence!==undefined&&node.confidence!==null&&(!Number.isFinite(node.confidence)||node.confidence<0||node.confidence>1)))
    throw new Error("Topology snapshot contains an invalid or duplicate node record.");
   ids.add(node.id);
  }
@@ -92,7 +92,7 @@ function importNativeTopologyReport(file,report){
   if(!record(edge)||typeof edge.id!=="string"||!edge.id||edgeIds.has(edge.id)||
      !ids.has(edge.source)||!ids.has(edge.target)||typeof edge.relationship!=="string"||
      !["observed","inferred"].includes(edge.classification)||!Array.isArray(edge.evidence)||
-     (edge.confidence!==undefined&&(!Number.isFinite(edge.confidence)||edge.confidence<0||edge.confidence>1)))
+     (edge.confidence!==undefined&&edge.confidence!==null&&(!Number.isFinite(edge.confidence)||edge.confidence<0||edge.confidence>1)))
    throw new Error("Topology snapshot contains an invalid relationship or dangling endpoint.");
   edgeIds.add(edge.id);
  }
