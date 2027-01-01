@@ -134,3 +134,115 @@ function showTab(tab,options={}){
  if(route==="performance"){renderPerformanceDashboard();performanceStartMonitor();}else if(typeof performanceStopMonitor==="function")performanceStopMonitor();
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+
+
+// UI-07 — evidence-grounded asset inventory and finding review interfaces.
+let ui07AssetQuery="",ui07AssetSort="name",ui07FindingQuery="",ui07FindingSeverity="all",ui07FindingSort="severity";
+const UI07_SEVERITY_ORDER={critical:0,high:1,medium:2,low:3,info:4,informational:4};
+function ui07Text(value){return value===null||value===undefined||value===""?"Not supplied":typeof value==="object"?JSON.stringify(value):String(value);}
+function ui07Confidence(value){return typeof value==="number"&&Number.isFinite(value)?value:null;}
+function ui07AssetMatches(item){
+ const haystack=[item.label,item.identity,item.id,item.kind,item.classification,JSON.stringify(item.attributes||{})].join(" ").toLowerCase();
+ return haystack.includes(ui07AssetQuery.trim().toLowerCase());
+}
+function ui07FindingMatches(item){
+ const severity=String(item.severity||"unclassified").toLowerCase();
+ return (ui07FindingSeverity==="all"||severity===ui07FindingSeverity)&&
+  [item.title,item.description,item.id,item.classification,item.severity,...(item.reasons||[])].join(" ").toLowerCase().includes(ui07FindingQuery.trim().toLowerCase());
+}
+function ui07SortAssets(items){
+ return items.sort((a,b)=>{
+  if(ui07AssetSort==="kind")return String(a.kind).localeCompare(String(b.kind))||String(a.label).localeCompare(String(b.label));
+  if(ui07AssetSort==="evidence")return (b.evidence||[]).length-(a.evidence||[]).length||String(a.label).localeCompare(String(b.label));
+  if(ui07AssetSort==="confidence"){const av=ui07Confidence(a.confidence),bv=ui07Confidence(b.confidence);return (bv??-1)-(av??-1)||String(a.label).localeCompare(String(b.label));}
+  return String(a.label).localeCompare(String(b.label),undefined,{numeric:true,sensitivity:"base"});
+ });
+}
+function renderInventory(){
+ const list=$("inventory");if(!list)return;list.replaceChildren();
+ const visible=ui07SortAssets(nodes.filter(visibleNode).filter(ui07AssetMatches));
+ const toolbar=document.createElement("div");toolbar.className="ui07-inventory-toolbar";
+ const search=document.createElement("input");search.type="search";search.className="ui07-search";search.placeholder="Search assets, addresses, attributes…";search.setAttribute("aria-label","Search asset inventory");search.value=ui07AssetQuery;
+ search.addEventListener("input",()=>{const start=search.selectionStart,end=search.selectionEnd;ui07AssetQuery=search.value;renderInventory();const next=list.querySelector(".ui07-search");next?.focus();next?.setSelectionRange(start,end);});
+ const sort=document.createElement("select");sort.className="ui07-sort";sort.setAttribute("aria-label","Sort asset inventory");
+ for(const [value,label] of [["name","Name"],["kind","Entity type"],["evidence","Evidence count"],["confidence","Confidence"]])sort.add(new Option("Sort: "+label,value));
+ sort.value=ui07AssetSort;sort.addEventListener("change",()=>{ui07AssetSort=sort.value;renderInventory();});
+ toolbar.append(search,sort);list.append(toolbar);
+ const summary=document.createElement("div");summary.className="ui07-list-summary";summary.textContent=visible.length+" visible · "+nodes.length+" total assets";list.append(summary);
+ const groups=new Map();
+ for(const item of visible){const group=["host","device","interface","gateway"].includes(item.kind)?networkGroup(item):kindName(item.kind)+" inventory";if(!groups.has(group))groups.set(group,[]);groups.get(group).push(item);}
+ for(const [group,items] of groups){
+  const section=document.createElement("details");section.className="inventory-group ui07-inventory-group";section.open=true;
+  const heading=document.createElement("summary");heading.className="tree-group";heading.textContent=group+" · "+items.length;section.append(heading);
+  for(const item of items){
+   const button=document.createElement("button");button.type="button";button.className="item ui07-asset-row"+(selected?.id===item.id?" active":"")+(investigationPath.includes(item.id)?" path-active":"");
+   button.setAttribute("aria-label",item.label+", "+kindName(item.kind)+", "+item.classification);
+   const glyph=document.createElement("span");glyph.className="device-shape";glyph.setAttribute("aria-hidden","true");glyph.textContent=DEVICE_GLYPHS[deviceType(item)]||GLYPHS[item.kind]||"?";
+   const main=document.createElement("span");main.className="item-main";
+   const title=document.createElement("span");title.className="item-name";title.textContent=item.label;
+   const meta=document.createElement("span");meta.className="item-sub";meta.textContent=kindName(item.kind)+" · "+deviceType(item)+" · "+networkGroup(item);
+   const identity=document.createElement("span");identity.className="item-sub";identity.textContent=item.identity||item.id;
+   main.append(title,meta,identity);
+   const state=document.createElement("span");state.className="pill "+String(item.classification||"unidentified");state.textContent=item.classification||"unclassified";
+   button.append(glyph,main,state);button.addEventListener("click",()=>select(item));section.append(button);
+  }
+  list.append(section);
+ }
+ if(!visible.length){const empty=document.createElement("div");empty.className="empty-state ui07-empty";empty.textContent=nodes.length?"No assets match this inventory search and the active filters.":"No assets were supplied with this snapshot.";list.append(empty);}
+ $("inventoryCount").textContent=visible.length+" of "+nodes.length+" assets · "+edges.filter(advancedRelationshipMatches).length+" of "+edges.length+" relationships · "+groups.size+" groups";
+}
+function ui07OpenFinding(finding){
+ const pane=$("detailsPane");pane.replaceChildren();
+ const head=document.createElement("div");head.className="ui07-finding-detail-head";
+ const eyebrow=document.createElement("div");eyebrow.className="eyebrow";eyebrow.textContent="Finding record · evidence review";
+ const title=document.createElement("h2");title.className="panel-title";title.textContent=finding.title||"Untitled finding";
+ const description=document.createElement("p");description.className="muted";description.textContent=finding.description||"No description supplied.";
+ const meta=document.createElement("div");meta.className="ui07-finding-meta";
+ for(const [label,value] of [["Severity",finding.severity||"Unclassified"],["Classification",finding.classification||"Not supplied"],["Confidence",confidence(finding.confidence)],["Evidence records",(finding.evidence||[]).length]]){const cell=document.createElement("div");cell.className="ui07-meta-cell";const strong=document.createElement("strong");strong.textContent=ui07Text(value);const small=document.createElement("span");small.textContent=label;cell.append(strong,small);meta.append(cell);}
+ head.append(eyebrow,title,description,meta);pane.append(head);
+ const addSection=(heading,content)=>{const section=document.createElement("section");section.className="section";const h=document.createElement("h3");h.textContent=heading;section.append(h);if(typeof content==="string"){const body=document.createElement("div");body.textContent=content;section.append(body);}else section.append(content);pane.append(section);};
+ const reasons=document.createElement("div");const reasonRows=Array.isArray(finding.reasons)?finding.reasons:[];if(reasonRows.length){for(const reason of reasonRows){const row=document.createElement("p");row.textContent=String(reason);reasons.append(row);}}else{const empty=document.createElement("p");empty.className="muted";empty.textContent="No additional reasoning was supplied.";reasons.append(empty);}addSection("Supplied reasoning",reasons);
+ const linked=document.createElement("div");const ids=Array.isArray(finding.entities)?finding.entities:[];const linkedNodes=ids.map(id=>nodeById.get(id)).filter(Boolean);
+ if(linkedNodes.length){for(const node of linkedNodes){const button=document.createElement("button");button.type="button";button.className="item ui07-linked-asset";button.textContent=node.label+" · "+kindName(node.kind)+" · "+node.classification;button.addEventListener("click",()=>select(node));linked.append(button);}}
+ else{const empty=document.createElement("p");empty.className="muted";empty.textContent=ids.length?"Referenced asset records are not present in this snapshot.":"No affected asset IDs were supplied.";linked.append(empty);}
+ addSection("Referenced assets",linked);
+ const provenance=document.createElement("div");provenance.innerHTML=evidenceHtml(finding.evidence);addSection("Evidence provenance",provenance);
+ const caution=document.createElement("p");caution.className="muted ui07-integrity-note";caution.textContent="This view presents the supplied finding record. Severity, classification and confidence are not independently validated here; missing evidence is not treated as confirmation.";pane.append(caution);
+ showTab("details");
+ if(window.matchMedia("(max-width: 820px)").matches){$("right").classList.add("mobile-open");$("left").classList.remove("mobile-open");}
+}
+function renderFindings(){
+ const pane=$("findingsPane");if(!pane)return;pane.replaceChildren();
+ const all=findings.filter(advancedFindingMatches),visible=all.filter(ui07FindingMatches);
+ const toolbar=document.createElement("div");toolbar.className="ui07-findings-toolbar";
+ const search=document.createElement("input");search.type="search";search.className="ui07-search";search.placeholder="Search findings and reasoning…";search.setAttribute("aria-label","Search findings");search.value=ui07FindingQuery;
+ search.addEventListener("input",()=>{const start=search.selectionStart,end=search.selectionEnd;ui07FindingQuery=search.value;renderFindings();const next=pane.querySelector(".ui07-search");next?.focus();next?.setSelectionRange(start,end);});
+ const severity=document.createElement("select");severity.className="ui07-sort";severity.setAttribute("aria-label","Filter findings by severity");
+ for(const [value,label] of [["all","All severities"],["critical","Critical"],["high","High"],["medium","Medium"],["low","Low"],["info","Info"]])severity.add(new Option(label,value));
+ severity.value=ui07FindingSeverity;severity.addEventListener("change",()=>{ui07FindingSeverity=severity.value;renderFindings();});
+ const sort=document.createElement("select");sort.className="ui07-sort";sort.setAttribute("aria-label","Sort findings");
+ for(const [value,label] of [["severity","Severity"],["confidence","Confidence"],["title","Title"],["evidence","Evidence count"]])sort.add(new Option("Sort: "+label,value));
+ sort.value=ui07FindingSort;sort.addEventListener("change",()=>{ui07FindingSort=sort.value;renderFindings();});
+ toolbar.append(search,severity,sort);pane.append(toolbar);
+ const counts=document.createElement("div");counts.className="ui07-finding-summary";counts.textContent=visible.length+" visible · "+all.length+" matching active filters · "+findings.length+" total findings";pane.append(counts);
+ visible.sort((a,b)=>{
+  if(ui07FindingSort==="confidence")return (ui07Confidence(b.confidence)??-1)-(ui07Confidence(a.confidence)??-1);
+  if(ui07FindingSort==="title")return String(a.title||"").localeCompare(String(b.title||""));
+  if(ui07FindingSort==="evidence")return (b.evidence||[]).length-(a.evidence||[]).length;
+  return (UI07_SEVERITY_ORDER[String(a.severity||"").toLowerCase()]??9)-(UI07_SEVERITY_ORDER[String(b.severity||"").toLowerCase()]??9)||String(a.title||"").localeCompare(String(b.title||""));
+ });
+ if(!findings.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="No intelligence findings were supplied with this snapshot.";pane.append(empty);return;}
+ if(!visible.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="No findings match the current search, severity and investigation filters.";pane.append(empty);return;}
+ for(const finding of visible){
+  const card=document.createElement("button");card.type="button";card.className="finding ui07-finding-card";card.dataset.finding=finding.id;
+  const top=document.createElement("span");top.className="ui07-finding-card-top";
+  const severityBadge=document.createElement("span");severityBadge.className="severity "+String(finding.severity||"").toLowerCase();severityBadge.textContent=finding.severity||"Unclassified";
+  const classification=document.createElement("span");classification.className="muted";classification.textContent=finding.classification||"Classification not supplied";
+  const evidence=document.createElement("span");evidence.className="muted";evidence.textContent=(finding.evidence||[]).length+" evidence record(s)";
+  top.append(severityBadge,classification,evidence);
+  const title=document.createElement("strong");title.className="finding-title";title.textContent=finding.title||"Untitled finding";
+  const description=document.createElement("span");description.className="finding-desc";description.textContent=finding.description||"No description supplied.";
+  const footer=document.createElement("span");footer.className="ui07-finding-footer";footer.textContent=confidence(finding.confidence)+" confidence · "+(Array.isArray(finding.entities)?finding.entities.length:0)+" referenced asset(s)";
+  card.append(top,title,description,footer);card.addEventListener("click",()=>ui07OpenFinding(finding));pane.append(card);
+ }
+}

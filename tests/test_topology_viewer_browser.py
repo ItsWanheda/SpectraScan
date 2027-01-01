@@ -1740,3 +1740,31 @@ class UI06DashboardRedesignBrowserTests(unittest.TestCase):
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
+
+
+class UI07AssetFindingInterfaceBrowserTests(unittest.TestCase):
+    def test_asset_search_and_finding_review_are_interactive_and_evidence_qualified(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#inventory .ui07-search").fill("peer-lab-host")
+                self.assertIn("peer-lab-host", page.locator("#inventory").inner_text())
+                self.assertNotIn("mobile-lab-host", page.locator("#inventory").inner_text())
+                page.locator("#inventory .ui07-search").fill("")
+                page.locator("#findings").click()
+                self.assertEqual(page.locator("#findingsPane .ui07-finding-card").count(), 2)
+                page.locator("#findingsPane [aria-label='Filter findings by severity']").select_option("high")
+                self.assertEqual(page.locator("#findingsPane .ui07-finding-card").count(), 1)
+                page.locator("#findingsPane .ui07-finding-card").click()
+                self.assertIn("Synthetic high-risk fixture", page.locator("#detailsPane").inner_text())
+                self.assertIn("Evidence provenance", page.locator("#detailsPane").inner_text())
+                self.assertIn("not independently validated", page.locator("#detailsPane").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
