@@ -1869,6 +1869,9 @@ class UI09ToUI11SceneInteractionBrowserTests(unittest.TestCase):
                 summary = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
                 self.assertEqual(summary["findingId"], "finding:browser-risk")
                 self.assertIn("host:" + "a" * 24, summary["findingEntityIds"])
+                renderer = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                if renderer["state"] == "ready":
+                    self.assertGreaterEqual(renderer["highlightedNodes"], 1)
                 page.emulate_media(reduced_motion="reduce")
                 page.wait_for_function("window.SpectraScanWorkbench.getMotionState().reduced === true")
                 state = page.evaluate("window.SpectraScanWorkbench.getMotionState()")
