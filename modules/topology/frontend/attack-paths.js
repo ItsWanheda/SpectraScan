@@ -177,7 +177,7 @@ function renderAttackPathResults(){
   path.nodeIds.forEach((id,nodeIndex)=>{
    const node=nodeById.get(id);if(!node)return;
    const entry=make("div","attack-path-node");
-   const nodeButton=button(node.label||node.id,"attack-path-node-link",()=>{const item=nodeById.get(id);if(item)select(item);});
+   const nodeButton=button(node.label||node.id,"attack-path-node-link",()=>{const item=nodeById.get(id);if(item)select(item,{focus:true});});
    entry.append(make("span","attack-path-step-index",String(nodeIndex+1)),nodeButton,
     make("small","attack-path-node-kind",kindName(node.kind)+" · "+String(node.classification||"unclassified")));
    const nodeFindings=findingsByNode.get(id)||[],contexts=[...(exposureByNode.get(id)||[])];
