@@ -31,11 +31,23 @@ REQUIRED_FILES = (
     ".github/workflows/release-candidate.yml",
 )
 REQUIRED_DOCS = (
-    "docs/remediation-workspace-k32.md", "docs/collaboration-k33.md",
-    "docs/ui-advanced-k34.md", "docs/performance-optimization-k35.md",
-    "docs/security-regression-k36.md", "docs/release-preparation-k37.md", "docs/ui-01-ui-17-roadmap.md",
-    "docs/ui-12-to-ui-15-implementation.md", "docs/ui-16-security-performance.md",
-    "docs/ui-17-release-readiness.md",
+    "docs/README.md",
+    "docs/active-network-validation.md",
+    "docs/attack-surface-investigation.md",
+    "docs/attack-surface-security-intelligence.md",
+    "docs/controlled-discovery-engine.md",
+    "docs/defensive-response-planning.md",
+    "docs/module-interface.md",
+    "docs/network-discovery.md",
+    "docs/network-intelligence.md",
+    "docs/network-topology-data-model.md",
+    "docs/reporting.md",
+    "docs/scan-engine.md",
+    "docs/security-operations.md",
+    "docs/threat-intelligence.md",
+    "docs/topology-history.md",
+    "docs/topology-live-telemetry.md",
+    "docs/topology-visualization.md",
 )
 
 
@@ -70,7 +82,7 @@ def check_release_readiness(root: Path = ROOT) -> dict:
     branch = _git_branch(root)
     missing = [name for name in REQUIRED_FILES + REQUIRED_DOCS if not (root / name).is_file()]
     record(
-        "required release files and milestone documentation",
+        "required release files and user documentation",
         not missing,
         "All required files present." if not missing else "Missing: " + ", ".join(missing),
     )
@@ -87,10 +99,8 @@ def check_release_readiness(root: Path = ROOT) -> dict:
     try:
         changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         readme = (root / "README.md").read_text(encoding="utf-8")
-        roadmap = (root / "docs" / "ROADMAP-K1-K38.md").read_text(encoding="utf-8")
         changelog_head = changelog[:5000].casefold()
         readme_head = readme[:5000].casefold()
-        roadmap_sections = all(f"## K{phase} " in roadmap for phase in range(32, 38))
 
         development_marked = (
             "development" in changelog_head
@@ -107,12 +117,12 @@ def check_release_readiness(root: Path = ROOT) -> dict:
         )
 
         if branch == "feat/network-intelligence-3.0.0":
-            messaging_ok = development_marked and roadmap_sections
-            detail = "README/changelog identify a development build; K32–K37 roadmap records exist."
+            messaging_ok = development_marked
+            detail = "README/changelog identify a development build."
             check_name = "development-only release messaging"
         elif branch == "release/v3.0.0" or (branch.startswith("feat/") and stable_marked) or (not branch and stable_marked):
-            messaging_ok = stable_marked and roadmap_sections
-            detail = "README/changelog identify the stable 3.0.0 release; K32–K37 roadmap records exist."
+            messaging_ok = stable_marked
+            detail = "README/changelog identify the stable 3.0.0 release."
             check_name = "stable release messaging"
         else:
             messaging_ok = False

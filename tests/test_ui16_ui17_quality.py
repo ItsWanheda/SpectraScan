@@ -21,13 +21,13 @@ class UI16UI17QualityTests(unittest.TestCase):
         self.assertIn("External gate required", source)
         self.assertIn("Not performed", source)
 
-    def test_full_ui_roadmap_has_all_milestones_and_three_os_gate(self):
-        roadmap = (ROOT / "docs/ui-01-ui-17-roadmap.md").read_text(encoding="utf-8")
-        for milestone in range(1, 18):
-            self.assertIn(f"UI-{milestone:02d}", roadmap)
-        for os_name in ("Ubuntu", "Windows", "macOS"):
-            self.assertIn(os_name, roadmap)
-        self.assertIn("same commit", roadmap)
+    def test_public_documentation_describes_usage_without_internal_roadmaps(self):
+        docs = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        for heading in ("What it is for", "Installation", "Usage", "Authorization and responsible use", "License"):
+            self.assertIn(heading, docs)
+        for path in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "docs/README.md"):
+            content = path.read_text(encoding="utf-8")
+            self.assertNotRegex(content, r"(?i)\\broadmap\\b|\\bphase [A-J]\\b|\\bUI-\\d{2}\\b|\\bK\\d{1,2}\\b")
 
 if __name__ == "__main__":
     unittest.main()
