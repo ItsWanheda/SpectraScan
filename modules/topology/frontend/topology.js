@@ -30,7 +30,7 @@ let currentLayout="layered";
 function makePositions(mode=currentLayout){return calculateTopologyLayout({nodes,edges,mode,networkGroup,hash});}
 function rotate(p){let cy=Math.cos(rotationY),sy=Math.sin(rotationY),cx=Math.cos(rotationX),sx=Math.sin(rotationX);let x=p.x*cy-p.z*sy,z=p.x*sy+p.z*cy,y=p.y*cx-z*sx;z=p.y*sx+z*cx;return{x,y,z};}
 function project(p,w,h){const q=rotate(p),f= Math.min(w,h)*.82*zoom,depth=12+q.z;const scale=f/Math.max(3,depth);return{x:w/2+panX+q.x*scale,y:h/2+panY-q.y*scale,scale,z:q.z};}
-function resize(){const rect=canvas.getBoundingClientRect(),dpr=Math.min(2,4096/Math.max(1,rect.width,rect.height)),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.setTransform(dpr,0,0,dpr,0,0);}lastSize=[rect.width,rect.height];threeEngine.resize(rect.width,rect.height);draw();drawMinimap();}
+function resize(){const rect=canvas.getBoundingClientRect(),deviceRatio=Number(window.devicePixelRatio)||1,dpr=Math.min(2,Math.max(1,deviceRatio),4096/Math.max(1,rect.width,rect.height)),w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.setTransform(dpr,0,0,dpr,0,0);}lastSize=[rect.width,rect.height];threeEngine.resize(rect.width,rect.height);draw();drawMinimap();}
 // Observe the actual canvas, not only its parent: a hidden pane can reveal
 // the canvas without changing the parent's own dimensions.
 if(typeof ResizeObserver!=="undefined"){
