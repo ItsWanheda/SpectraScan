@@ -844,6 +844,19 @@ input::placeholder,textarea::placeholder{color:var(--ss-color-text-subtle);opaci
  .dashboard-chart-fill{background:Highlight}
 }
 
+
+/* Mobile inspector open-state contract: the route and drawer state must agree. */
+@media(max-width:820px){
+ .right.mobile-open{
+  display:flex!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+  z-index:12!important;
+  transform:translate(0,0)!important;
+ }
+}
+
 </style>
 </head>
 <body>
