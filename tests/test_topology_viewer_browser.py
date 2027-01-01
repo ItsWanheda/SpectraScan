@@ -1880,3 +1880,98 @@ class UI09ToUI11SceneInteractionBrowserTests(unittest.TestCase):
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
+
+
+class UI12ToUI15AdvancedWorkbenchBrowserTests(unittest.TestCase):
+    def test_ui12_scene_presets_and_ui13_topology_intelligence(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.evaluate("location.hash = 'ui-advanced'")
+                page.wait_for_function("!document.querySelector('#uiAdvancedPane').hidden")
+                pane = page.locator("#uiAdvancedPane")
+                self.assertTrue(pane.get_by_role("heading", name="UI-12 · 3D scene intelligence").is_visible())
+                self.assertTrue(pane.get_by_role("heading", name="UI-13 · Topology intelligence").is_visible())
+                before = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                pane.get_by_role("button", name="Set 3D camera to Top").click()
+                page.wait_for_function("Math.abs(window.SpectraScanWorkbench.getCameraState().rotationX - (-1.35)) < 0.001")
+                after = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
+                self.assertNotEqual(before["rotationX"], after["rotationX"])
+                self.assertIn("Structural grouping only; not reachability", pane.inner_text())
+                self.assertIn("Observed / inferred", pane.inner_text())
+                self.assertIn("Not an FPS benchmark", pane.inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_ui14_evidence_ledger_discloses_missing_provenance(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.evaluate("location.hash = 'ui-advanced'")
+                page.wait_for_function("!document.querySelector('#uiAdvancedPane').hidden")
+                pane = page.locator("#uiAdvancedPane")
+                self.assertTrue(pane.get_by_role("heading", name="UI-14 · Evidence ledger").is_visible())
+                self.assertIn("Missing source / method", pane.inner_text())
+                self.assertIn("Missing timestamp", pane.inner_text())
+                self.assertIn("Missing provenance is reported as missing, never inferred", pane.inner_text())
+                self.assertTrue(pane.get_by_role("button", name="Export active case").is_disabled())
+                dimensions = pane.evaluate("(el) => ({width:el.clientWidth,scroll:el.scrollWidth})")
+                self.assertLessEqual(dimensions["scroll"], dimensions["width"] + 1)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+    def test_ui15_accessibility_preferences_and_mobile_drawer_focus_trap(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.evaluate("location.hash = 'ui-advanced'")
+                page.wait_for_function("!document.querySelector('#uiAdvancedPane').hidden")
+                contrast = page.locator("#uiAdvancedPane button").filter(has_text="High contrast:")
+                contrast.click()
+                self.assertEqual(page.locator("html").get_attribute("data-uiContrast"), "high")
+                self.assertEqual(contrast.get_attribute("aria-pressed"), "true")
+                contrast.click()
+                self.assertEqual(page.locator("html").get_attribute("data-uiContrast"), "standard")
+                page.evaluate("location.hash = 'details'")
+                page.wait_for_function("!document.querySelector('#detailsPane').hidden")
+                toggle = page.locator("#inspectorToggle")
+                toggle.click()
+                panel = page.locator("#right")
+                self.assertEqual(panel.get_attribute("aria-modal"), "true")
+                self.assertTrue(panel.evaluate("(el) => el.contains(document.activeElement)"))
+                focusables = panel.locator('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')
+                count = focusables.count()
+                self.assertGreater(count, 0)
+                focusables.nth(count - 1).focus()
+                page.keyboard.press("Tab")
+                self.assertTrue(panel.evaluate("(el) => el.contains(document.activeElement)"))
+                page.keyboard.press("Escape")
+                self.assertNotIn("mobile-open", panel.get_attribute("class"))
+                self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+                self.assertEqual(page.evaluate("document.activeElement.id"), "inspectorToggle")
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()

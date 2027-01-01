@@ -12,19 +12,19 @@ function createWorkbenchLayout({document,window,lifecycle,inventory,inspector,sc
   scrim.hidden=!(active&&mobile());
   document.documentElement.dataset.openPanel=active||"";
  }
- function close({restoreFocus=false}={}){
-  const previous=active;active=null;reflect();
-  if(restoreFocus&&previous&&mobile())toggles[previous].focus({preventScroll:true});
- }
- function open(key){if(!mobile())return;const alreadyOpen=active===key||panels[key].classList.contains("mobile-open");active=alreadyOpen?null:key;reflect();}
- function syncViewport(){if(!mobile())active=null;reflect();}
+ function focusable(panel){return [...panel.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>!el.hidden&&el.getAttribute("aria-hidden")!=="true"&&el.getClientRects().length);}
+ function close({restoreFocus=false}={}){const previous=active;active=null;reflect();if(previous){panels[previous].removeAttribute("aria-modal");if(restoreFocus&&mobile())toggles[previous].focus({preventScroll:true});}}
+ function open(key){if(!mobile()||!panels[key])return;const alreadyOpen=active===key||panels[key].classList.contains("mobile-open");active=alreadyOpen?null:key;reflect();if(active){panels[active].setAttribute("aria-modal","true");const first=focusable(panels[active])[0];(first||panels[active]).focus({preventScroll:true});}else{panels[key].removeAttribute("aria-modal");toggles[key].focus({preventScroll:true});}}
+ function syncViewport(){if(!mobile()&&active){panels[active].removeAttribute("aria-modal");active=null;}reflect();}
+ function trapFocus(event){if(!active||!mobile()||event.key!=="Tab")return;const panel=panels[active],items=focusable(panel);if(!items.length){event.preventDefault();panel.focus({preventScroll:true});return;}const first=items[0],last=items[items.length-1];if(event.shiftKey&&(document.activeElement===first||!panel.contains(document.activeElement))){event.preventDefault();last.focus();}else if(!event.shiftKey&&(document.activeElement===last||!panel.contains(document.activeElement))){event.preventDefault();first.focus();}}
  function init(){
   if(initialized)return;initialized=true;
+  for(const panel of Object.values(panels))if(!panel.hasAttribute("tabindex"))panel.tabIndex=-1;
   inventoryToggle.addEventListener("click",()=>open("inventory"));
   inspectorToggle.addEventListener("click",()=>open("inspector"));
-  scrim.addEventListener("click",()=>close());
+  scrim.addEventListener("click",()=>close({restoreFocus:true}));
   lifecycle.listen(document,"keydown",event=>{
-   if(event.key==="Escape"&&active){event.preventDefault();close({restoreFocus:true});}
+   if(event.key==="Escape"&&active){event.preventDefault();close({restoreFocus:true});return;}trapFocus(event);
   });
   lifecycle.listen(window,"resize",syncViewport);
   reflect();
