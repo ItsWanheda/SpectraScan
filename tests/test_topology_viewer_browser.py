@@ -1766,7 +1766,7 @@ class UI07AssetFindingInterfaceBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator("#findingsPane .ui07-finding-card").count(), 1)
                 page.locator("#findingsPane .ui07-finding-card").click()
                 self.assertIn("Synthetic high-risk fixture", page.locator("#detailsPane").inner_text())
-                self.assertIn("Evidence provenance", page.locator("#detailsPane").inner_text())
+                self.assertIn("EVIDENCE PROVENANCE", page.locator("#detailsPane").inner_text().upper())
                 self.assertIn("not independently validated", page.locator("#detailsPane").inner_text())
                 self.assertFalse(errors, errors)
             finally:
@@ -1790,7 +1790,7 @@ class UI08ServiceFlowExplorerBrowserTests(unittest.TestCase):
                 self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 4)
                 page.locator("#ui08ServiceSearch").fill("https-alt")
                 self.assertEqual(page.locator("#trafficPane .ui08-record-card:not(.ui08-flow-card)").count(), 1)
-                page.locator("#trafficPane .ui08-record-card").click()
+                page.locator("#trafficPane .ui08-record-card:not(.ui08-flow-card)").click()
                 self.assertIn("https-alt", page.locator("#detailsPane").inner_text())
                 self.assertIn("Exposure label", page.locator("#detailsPane").inner_text())
                 self.assertIn("does not independently verify service reachability", page.locator("#detailsPane").inner_text())
