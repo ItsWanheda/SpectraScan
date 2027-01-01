@@ -152,6 +152,44 @@ def _history_timeline_html():
 
 
 class TopologyViewerBrowserTests(unittest.TestCase):
+    def test_webgl_renderer_tracks_layout_changes_and_renders_traffic(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function(
+                    "window.SpectraScanWorkbench && "
+                    "window.SpectraScanWorkbench.getRendererStatus().state === 'ready' && "
+                    "window.SpectraScanWorkbench.getRendererStatus().packetInstances > 0"
+                )
+                status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
+                self.assertEqual(status["nodes"], 2)
+                self.assertEqual(status["devices"], 2)
+                self.assertEqual(status["trafficRenderedFlows"], 1)
+                self.assertGreater(status["drawCalls"], 0)
+                self.assertGreater(status["resolution"]["width"], 0)
+                self.assertGreater(status["resolution"]["height"], 0)
+
+                before = page.evaluate("window.SpectraScanWorkbench.getRenderedNodePositions()")
+                page.locator("#layoutMode").select_option("radial")
+                page.wait_for_function(
+                    "(before) => { const after = window.SpectraScanWorkbench.getRenderedNodePositions(); "
+                    "return Object.keys(before).every(id => after[id] && "
+                    "(before[id].x !== after[id].x || before[id].y !== after[id].y || before[id].z !== after[id].z)); }",
+                    arg=before,
+                )
+                after = page.evaluate("window.SpectraScanWorkbench.getRenderedNodePositions()")
+                self.assertNotEqual(before, after)
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_workbench_layout_and_controls_at_real_viewports(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
