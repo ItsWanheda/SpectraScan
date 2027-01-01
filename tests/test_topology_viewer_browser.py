@@ -1784,6 +1784,7 @@ class UI08ServiceFlowExplorerBrowserTests(unittest.TestCase):
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
                 page.locator("#inspectorToggle").click()
                 page.locator("[data-tab='traffic']").click()
                 self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 4)
