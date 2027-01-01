@@ -886,6 +886,11 @@ input::placeholder,textarea::placeholder{color:var(--ss-color-text-subtle);opaci
 @media(max-width:820px){.scene-layer-panel{top:94px;left:7px;right:7px;max-width:none;gap:4px;padding:5px}.scene-layer-panel button{min-height:26px;padding:4px 6px;font-size:8px}.scene-hover-card{max-width:min(270px,calc(100% - 12px))}}
 @media(max-width:560px){.scene-layer-panel{top:93px;left:5px;right:5px;justify-content:flex-start}.scene-layer-panel button{min-height:25px;padding:3px 5px}}
 @media(prefers-reduced-motion:reduce){.scene-layer-panel button,.scene-context-menu button{transition:none!important;scroll-behavior:auto!important}}
+
+/* Keep scene-only hit targets out of every non-topology investigation surface. */
+html[data-active-panel]:not([data-active-panel="details"]) .scene-layer-panel,
+html[data-active-panel]:not([data-active-panel="details"]) .scene-hover-card,
+html[data-active-panel]:not([data-active-panel="details"]) .scene-context-menu{display:none!important}
 </style>
 </head>
 <body>

@@ -731,6 +731,11 @@ class TopologyViewerBrowserTests(unittest.TestCase):
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.locator("#topologyToggle").click()
                 page.wait_for_function("window.SpectraScanWorkbench.getRendererStatus().state !== 'initializing'")
+                page.wait_for_function("""() => {
+                    const status = window.SpectraScanWorkbench.getRendererStatus();
+                    return status.state === "fallback" ||
+                           Object.keys(status.relationshipCategories || {}).length > 0;
+                }""")
                 self.assertTrue(page.locator("#relationshipFilter").is_visible())
                 self.assertEqual(page.locator("#relationshipFilter option").count(), 7)
                 status = page.evaluate("window.SpectraScanWorkbench.getRendererStatus()")
@@ -1823,14 +1828,17 @@ class UI09ToUI11SceneInteractionBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#topologyToggle").click()
                 self.assertEqual(page.locator("#sceneLayers [data-scene-layer]").count(), 9)
                 self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSceneLayers()"), {
                     "devices": True, "segments": True, "subnets": True,
                     "relationships": True, "traffic": True, "findings": True,
                     "attackPaths": True, "history": True, "boundaries": True
                 })
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSceneLayerSummary().layerCounts.devices"), 2)
                 page.locator('[data-scene-layer="devices"]').click()
                 self.assertFalse(page.evaluate("window.SpectraScanWorkbench.getSceneLayers().devices"))
+                self.assertEqual(page.evaluate("window.SpectraScanWorkbench.getSceneLayerSummary().visibleEntityCount"), 0)
                 self.assertEqual(page.locator("#inventory .item").count(), 0)
                 self.assertEqual(page.locator('[data-scene-layer="devices"]').get_attribute("aria-pressed"), "false")
                 page.locator('[data-scene-layer="devices"]').click()

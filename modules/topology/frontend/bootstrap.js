@@ -26,6 +26,7 @@ window.SpectraScanWorkbench=Object.freeze({
  getSecurityRelationshipGraphSummary:()=>({...securityRelationshipGraph.summary}),
  getCameraState:()=>({rotationX,rotationY,zoom,panX,panY}),
  getSceneLayers:()=>({...ui09Layers}),
+ getSceneLayerSummary:()=>{const counts={devices:0,segments:0,subnets:0,findings:0};for(const node of nodes)counts[ui09NodeLayer(node)]++;return Object.freeze({layerCounts:Object.freeze(counts),visibleEntityCount:nodes.filter(visibleNode).length});},
  getSelectionSummary:()=>Object.freeze({selectionId:selected?.id||null,selectionType:selected?.type==="edge"?"relationship":selected?"entity":"none",endpointIds:selected?.type==="edge"?[selected.source,selected.target]:[],findingId:activeFinding?.id||null,findingEntityIds:activeFinding&&Array.isArray(activeFinding.entities)?[...activeFinding.entities]:[]}),
  getMotionState:()=>motion.getState(),
  getLayoutPositions:mode=>makePositions(mode),
