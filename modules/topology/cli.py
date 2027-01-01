@@ -265,6 +265,36 @@ def _workbench(args):
         for item in imported_data["nodes"]: existing_nodes.setdefault(item["id"], item)
         for item in imported_data["edges"]: existing_edges.setdefault(item["id"], item)
         graph["nodes"], graph["edges"] = list(existing_nodes.values()), list(existing_edges.values())
+        # Resolve report finding asset aliases (IP addresses and canonical IDs)
+        # to graph IDs so risk overlays and entity inspectors can correlate them.
+        aliases = {}
+        ambiguous = set()
+        for node in graph["nodes"]:
+            if not isinstance(node, dict):
+                continue
+            attrs = node.get("attributes") if isinstance(node.get("attributes"), dict) else {}
+            values = [node.get("id"), node.get("identity"), attrs.get("address"), attrs.get("ip")]
+            addresses = attrs.get("addresses")
+            if isinstance(addresses, list):
+                values.extend(addresses)
+            for value in values:
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                key = value.strip().casefold()
+                previous = aliases.get(key)
+                if previous is not None and previous != node.get("id"):
+                    ambiguous.add(key)
+                else:
+                    aliases[key] = node.get("id")
+        for key in ambiguous:
+            aliases.pop(key, None)
+        for finding in findings:
+            if not isinstance(finding, dict):
+                continue
+            entities = finding.get("entities")
+            if isinstance(entities, list):
+                finding["entities"] = [aliases.get(value.strip().casefold(), value)
+                                       if isinstance(value, str) else value for value in entities]
         graph.setdefault("metadata", {})["legacy_report_import_count"] = len(report_data)
         topology["topology"] = graph
     from .telemetry import normalize_flows
