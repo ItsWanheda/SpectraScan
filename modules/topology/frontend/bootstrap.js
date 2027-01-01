@@ -23,6 +23,7 @@ window.SpectraScanWorkbench=Object.freeze({
  getLayoutPositions:mode=>makePositions(mode),
  getRenderedNodePositions:()=>threeEngine?threeEngine.getRenderedNodePositions():{},
  replaceData:payload=>replaceWorkbenchData(payload),
+ importReport:file=>importScanReport(file),
  getState:()=>workbenchStore.getState(),
  getRendererStatus:()=>threeEngine?threeEngine.getStatus():{state:"initializing",backend:"three.js-webgl"}
 });
