@@ -4,6 +4,7 @@ function renderInventory(){const list=$("inventory");list.replaceChildren();cons
  dispatchWorkbench("selection",item?.id||null);
  renderInventory();
  draw();
+ if(typeof animateSelectionPulse==="function")animateSelectionPulse();
  if(options.focus&&typeof focusSelection==="function")focusSelection(item);
  showTab("details");
  if(window.matchMedia("(max-width: 820px)").matches){
