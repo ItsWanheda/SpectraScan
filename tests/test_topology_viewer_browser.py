@@ -1859,6 +1859,7 @@ class UI09ToUI11SceneInteractionBrowserTests(unittest.TestCase):
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.locator("#inventoryToggle").click()
                 page.locator("#search").fill("peer-lab-host")
                 page.locator("#search").press("Enter")
                 summary = page.evaluate("window.SpectraScanWorkbench.getSelectionSummary()")
@@ -1904,7 +1905,7 @@ class UI12ToUI15AdvancedWorkbenchBrowserTests(unittest.TestCase):
                 page.wait_for_function("Math.abs(window.SpectraScanWorkbench.getCameraState().rotationX - (-1.35)) < 0.001")
                 after = page.evaluate("window.SpectraScanWorkbench.getCameraState()")
                 self.assertNotEqual(before["rotationX"], after["rotationX"])
-                self.assertIn("Structural grouping only; not reachability", pane.inner_text())
+                self.assertIn("do not establish reachability", pane.inner_text())
                 self.assertIn("Observed / inferred", pane.inner_text())
                 self.assertIn("Not an FPS benchmark", pane.inner_text())
                 self.assertFalse(errors, errors)
@@ -1953,13 +1954,13 @@ class UI12ToUI15AdvancedWorkbenchBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
                 page.evaluate("location.hash = 'ui-advanced'")
                 page.wait_for_function("!document.querySelector('#uiAdvancedPane').hidden")
-                contrast = page.locator("#uiAdvancedPane button").filter(has_text="High contrast:")
+                contrast = page.locator("#ui15Preference-contrast")
                 contrast.click()
-                self.assertEqual(page.locator("html").get_attribute("data-uiContrast"), "high")
+                self.assertEqual(page.locator("html").get_attribute("data-ui-contrast"), "high")
                 self.assertEqual(contrast.get_attribute("aria-pressed"), "true")
                 contrast.click()
                 self.assertEqual(page.locator("html").get_attribute("data-uiContrast"), "standard")
-                reduced = page.locator("#uiAdvancedPane button").filter(has_text="Reduced motion:")
+                reduced = page.locator("#ui15Preference-reducedMotion")
                 reduced.click()
                 self.assertTrue(page.evaluate("window.SpectraScanWorkbench.getMotionState().reduced"))
                 self.assertTrue(all(value == 0 for value in page.evaluate("window.SpectraScanWorkbench.getMotionState().durations").values()))
@@ -1983,6 +1984,33 @@ class UI12ToUI15AdvancedWorkbenchBrowserTests(unittest.TestCase):
                 self.assertNotIn("mobile-open", panel.get_attribute("class"))
                 self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
                 self.assertEqual(page.evaluate("document.activeElement.id"), "inspectorToggle")
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+
+class UI16UI17AdvancedWorkbenchBrowserTests(unittest.TestCase):
+    def test_ui16_hardening_and_ui17_release_acceptance_panel(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.wait_for_function("document.documentElement.dataset.workbenchState === 'ready'")
+                page.evaluate("location.hash = 'ui-advanced'")
+                page.wait_for_function("!document.querySelector('#uiAdvancedPane').hidden")
+                pane = page.locator("#uiAdvancedPane")
+                self.assertTrue(pane.get_by_role("heading", name="UI-16 · Performance & security hardening").is_visible())
+                self.assertTrue(pane.get_by_role("heading", name="UI-17 · Release acceptance").is_visible())
+                self.assertIn("512 KiB", pane.inner_text())
+                self.assertIn("Active animations", pane.inner_text())
+                self.assertIn("Ubuntu · Windows · macOS", pane.inner_text())
+                self.assertIn("External gate required", pane.inner_text())
+                self.assertIn("Not performed", pane.inner_text())
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()

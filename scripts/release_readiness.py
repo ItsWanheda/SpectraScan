@@ -33,7 +33,9 @@ REQUIRED_FILES = (
 REQUIRED_DOCS = (
     "docs/remediation-workspace-k32.md", "docs/collaboration-k33.md",
     "docs/ui-advanced-k34.md", "docs/performance-optimization-k35.md",
-    "docs/security-regression-k36.md", "docs/release-preparation-k37.md",
+    "docs/security-regression-k36.md", "docs/release-preparation-k37.md", "docs/ui-01-ui-17-roadmap.md",
+    "docs/ui-12-to-ui-15-implementation.md", "docs/ui-16-security-performance.md",
+    "docs/ui-17-release-readiness.md",
 )
 
 
@@ -140,6 +142,14 @@ def check_release_readiness(root: Path = ROOT) -> dict:
         )
     except Exception as exc:
         record("offline frontend assembly and size budget", False, f"{type(exc).__name__}: {exc}")
+
+    try:
+        from scripts.check_workbench_quality import check_workbench_quality
+
+        quality = check_workbench_quality(root)
+        record("UI-16 frontend security and performance preflight", quality["ready"], quality["summary"])
+    except Exception as exc:
+        record("UI-16 frontend security and performance preflight", False, f"{type(exc).__name__}: {exc}")
 
     try:
         candidate = (root / ".github" / "workflows" / "release-candidate.yml").read_text(encoding="utf-8")

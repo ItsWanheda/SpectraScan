@@ -1,38 +1,42 @@
-# K37 — Release Preparation
+# K37 / UI-17 — Release preparation and final acceptance
 
 ## Purpose
 
-K37 prepares a reviewable SpectraScan 3.0.0 release candidate. It does not create a version tag, publish a GitHub Release, or grant the candidate workflow write permissions.
+Prepare a reviewable SpectraScan 3.0.0 candidate without publishing it or creating a version tag.
 
-## Readiness checker
+## Deterministic preflight
 
 Run from the repository root:
 
-    python scripts/release_readiness.py
-    python scripts/release_readiness.py --json
-    python scripts/release_readiness.py --run-tests
+```bash
+python scripts/check_workbench_quality.py
+python scripts/release_readiness.py
+python scripts/release_readiness.py --json
+python scripts/release_readiness.py --run-tests
+```
 
-Optional local finalization check:
+The preflight checks required UI/K milestones, SemVer agreement, stable/development messaging, the offline frontend manifest and bundle, local-workspace security constraints, the 512 KiB saved-view storage bound, and the non-publishing candidate / tag-gated release separation.
 
-    python scripts/release_readiness.py --strict-git
+## Required exact-commit CI
 
-The checker verifies SemVer agreement between VERSION and pyproject.toml, mandatory project files and K32–K37 docs, frontend manifest/bundle safety and the 3 MiB budget, branch-appropriate README/changelog status, the tag-gated release workflow and the non-publishing candidate workflow. It expects development wording on feat/network-intelligence-3.0.0 and stable release wording on release/v3.0.0. --run-tests adds the full unittest discovery run; --strict-git accepts either canonical branch and requires a clean worktree.
+- Python full regression and smoke tests: Ubuntu, Windows and macOS; Python 3.10, 3.11 and 3.12.
+- Chromium browser regression: desktop, tablet and narrow mobile.
+- Bandit and pip-audit.
+- Go module verification, unit tests and vet on Ubuntu, Windows and macOS; race detector on Ubuntu.
+- Frontend deterministic bundle and security regression.
+- CLI version, topology command help, report schema and backward-compatibility checks.
 
-## Candidate workflow
+A green result from another commit does not satisfy this gate. A workflow still running, cancelled, skipped or partially successful is not green.
 
-The release-candidate workflow runs on the development branch or by manual dispatch. It validates Python 3.10/3.12 on Ubuntu/Windows, runs the full Python suite and CLI/report compatibility checks, then creates six reproducible Go engine packages (Linux, Windows and macOS; amd64 and arm64) with SHA-256 sidecars. A source archive and checksum manifest are also uploaded as short-lived workflow artifacts. The separate release workflow validates release/v3.0.0 and rebuilds all release assets; actual publication remains tag-triggered.
+## Release boundaries
 
-These artifacts are CI review outputs, not a public release or signed attestation. The existing .github/workflows/release.yml remains the separate v* tag-triggered publication workflow.
+The candidate workflow is branch/manual, read-only and non-publishing. It may create review artifacts only. The official workflow remains separately gated by a `v*` tag and validates the stable `release/v3.0.0` branch. UI-17 does not create the tag, open/merge the release PR, or publish a GitHub Release.
 
-## Acceptance checklist
+## Final checklist
 
-- K32–K36 gates all pass for the exact release-candidate commit.
-- Python package metadata and VERSION match the intended release.
-- The development branch keeps development status; the stable release branch has versioned release notes and is validated before tagging.
-- Frontend bundle assembly and offline browser tests pass.
-- Python 3.10/3.12 and Go cross-platform regression jobs pass.
-- All six Go package artifacts and checksums are available and reproducible.
-- Source archive and checksum manifest match the validated commit.
-- Human review of compatibility, security boundaries, support policy and release notes is complete.
-
-K37 prepares the V3.0.0 candidate and release assets. K38 and the expanded platform roadmap are reserved for V4, after V3.0.0 is published.
+- UI-01 through UI-17 documentation and regression coverage are present.
+- Python 3.10/3.11/3.12 pass on Ubuntu, Windows and macOS.
+- Browser, Go, security and dependency gates pass on the exact candidate.
+- Release readiness reports every check PASS.
+- Human review confirms the 3.0.x stable / 2.6.x legacy-supported policy and release notes.
+- Final PR is opened from `feat/ui-01-ui-05-workbench-foundation` to `release/v3.0.0` only after all gates pass.

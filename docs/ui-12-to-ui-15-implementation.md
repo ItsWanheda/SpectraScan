@@ -24,3 +24,9 @@
 
 ## Verification
 Browser tests cover scene presets, topology evidence semantics, missing provenance disclosure, case-action disabled states, responsive overflow, preference toggles, mobile drawer focus trapping and focus restoration. GitHub Actions results for the implementation commit are the authoritative CI record.
+
+## UI-16 / UI-17 — hardening and final release acceptance
+- Added a 512 KiB serialized saved-view storage ceiling on both load and persistence paths; oversized or unavailable storage is reported without crashing the workbench.
+- Added live topology, finding, saved-view storage and active-animation diagnostics, with explicit thresholds and no FPS claims.
+- Added a release acceptance panel that distinguishes local preflight from external CI and publication; it explicitly requires Ubuntu, Windows and macOS results for the exact commit.
+- Expanded the K36 and release-candidate Python/Go host matrices to include macOS. The standard CI matrix already includes all three operating systems and Python 3.10, 3.11 and 3.12.
