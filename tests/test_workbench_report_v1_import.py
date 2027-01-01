@@ -9,7 +9,7 @@ from pathlib import Path
 
 from modules.topology.legacy_import import import_legacy_reports
 from modules.topology.cli import _workbench
-from modules.topology.models import NetworkGraph
+from modules.topology.models import NetworkGraph, stable_entity_id
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "examples" / "workbench-report-v1-fixture.json"
@@ -61,6 +61,8 @@ class WorkbenchReportV1ImportTests(unittest.TestCase):
             self.assertIn("SSH service exposed on lab server", html)
             self.assertIn('"packets":42', html)
             self.assertIn('"destination_port":443', html)
+            expected_host_id = stable_entity_id("host", "192.0.2.20")
+            self.assertIn('"entities":["' + expected_host_id + '"]', html)
 
 
 if __name__ == "__main__":
