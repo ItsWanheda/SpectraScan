@@ -33,11 +33,41 @@ async function reportEntityId(kind,identity){
  let hash=2166136261;for(const char of kind+"\0"+normalized){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
  return kind+":"+Math.abs(hash>>>0).toString(16).padStart(8,"0").repeat(3).slice(0,24);
 }
-function reportIpv4InCidr(address,cidr){
- const parse=value=>{const parts=String(value).split(".");if(parts.length!==4||parts.some(part=>!/^\d{1,3}$/.test(part)||Number(part)>255))return null;return parts.reduce((result,part)=>(result<<8n)|BigInt(Number(part)),0n);};
- const [network,bitsText]=String(cidr||"").split("/"),ip=parse(address),base=parse(network),bits=Number(bitsText);
- if(ip===null||base===null||!Number.isInteger(bits)||bits<0||bits>32)return false;
- const shift=BigInt(32-bits);return bits===0||((ip>>shift)===(base>>shift));
+function reportIpValue(value){
+ const text=String(value||"").trim().toLowerCase();
+ const ipv4=raw=>{
+  const parts=raw.split(".");
+  if(parts.length!==4||parts.some(part=>! /^\d{1,3}$/.test(part)||Number(part)>255))return null;
+  return parts.reduce((result,part)=>(result<<8n)|BigInt(Number(part)),0n);
+ };
+ if(text.includes("%"))return null;
+ if(!text.includes(":")){
+  const value=ipv4(text);return value===null?null:{version:4,value,bits:32};
+ }
+ let address=text;
+ if(address.includes(".")){
+  const split=address.lastIndexOf(":");
+  if(split<0)return null;
+  const tail=ipv4(address.slice(split+1));if(tail===null)return null;
+  address=address.slice(0,split+1)+Number((tail>>16n)&0xffffn).toString(16)+":"+Number(tail&0xffffn).toString(16);
+ }
+ if((address.match(/::/g)||[]).length>1)return null;
+ const compressed=address.includes("::"),parts=address.split("::");
+ const left=parts[0]?parts[0].split(":"):[],right=compressed&&parts[1]?parts[1].split(":"):[];
+ if([...left,...right].some(part=>! /^[0-9a-f]{1,4}$/.test(part)))return null;
+ const missing=8-left.length-right.length;
+ if(compressed?missing<1:missing!==0)return null;
+ const groups=[...left,...Array(missing).fill("0"),...right];
+ if(groups.length!==8)return null;
+ const parsed=groups.reduce((result,part)=>(result<<16n)|BigInt(parseInt(part,16)),0n);
+ return {version:6,value:parsed,bits:128};
+}
+function reportAddressInCidr(address,cidr){
+ const parts=String(cidr||"").trim().split("/");
+ if(parts.length!==2||! /^\d+$/.test(parts[1]))return false;
+ const ip=reportIpValue(address),base=reportIpValue(parts[0]),bits=Number(parts[1]);
+ if(!ip||!base||ip.version!==base.version||!Number.isInteger(bits)||bits<0||bits>ip.bits)return false;
+ const shift=BigInt(ip.bits-bits);return bits===0||(ip.value>>shift)===(base.value>>shift);
 }
 async function importScanReport(file){
  if(!file)return;
@@ -121,7 +151,7 @@ async function importScanReport(file){
    const cidr=reportText(segment.cidr||segment.network||segment.subnet,100);if(!cidr)continue;
    const id=await addNode("subnet",cidr,reportText(segment.name||segment.label,200)||cidr,{cidr,vlan:segment.vlan??segment.vlan_id??null,gateway:segment.gateway||null});
    addAlias(cidr,id);
-   const slash=cidr.indexOf("/");if(slash>0){for(const [address,hostId] of hostByAddress){if(reportIpv4InCidr(address,cidr))await addEdge(id,hostId,"contains","observed",.9,{cidr});}}
+   const slash=cidr.indexOf("/");if(slash>0){for(const [address,hostId] of hostByAddress){if(reportAddressInCidr(address,cidr))await addEdge(id,hostId,"contains","observed",.9,{cidr});}}
   }
   for(const edge of rawEdges){
    await addEdge(edge.source||edge.from||edge.src,edge.target||edge.to||edge.dst,
