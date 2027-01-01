@@ -1753,6 +1753,7 @@ class UI07AssetFindingInterfaceBrowserTests(unittest.TestCase):
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#inventoryToggle").click()
                 page.locator("#inventory .ui07-search").fill("peer-lab-host")
                 self.assertIn("peer-lab-host", page.locator("#inventory").inner_text())
                 self.assertNotIn("mobile-lab-host", page.locator("#inventory").inner_text())
@@ -1766,6 +1767,43 @@ class UI07AssetFindingInterfaceBrowserTests(unittest.TestCase):
                 self.assertIn("Synthetic high-risk fixture", page.locator("#detailsPane").inner_text())
                 self.assertIn("Evidence provenance", page.locator("#detailsPane").inner_text())
                 self.assertIn("not independently validated", page.locator("#detailsPane").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
+
+class UI08ServiceFlowExplorerBrowserTests(unittest.TestCase):
+    def test_service_and_flow_explorers_search_filter_and_disclose_evidence(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.locator("#inspectorToggle").click()
+                page.locator("[data-tab='traffic']").click()
+                self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 4)
+                page.locator("#ui08ServiceSearch").fill("https-alt")
+                self.assertEqual(page.locator("#trafficPane .ui08-record-card").count(), 1)
+                page.locator("#trafficPane .ui08-record-card").click()
+                self.assertIn("https-alt", page.locator("#detailsPane").inner_text())
+                self.assertIn("Exposure label", page.locator("#detailsPane").inner_text())
+                self.assertIn("does not independently verify service reachability", page.locator("#detailsPane").inner_text())
+                page.locator("[data-tab='traffic']").click()
+                page.locator("#ui08ServiceSearch").fill("")
+                page.locator("#ui08FlowSearch").fill("192.0.2.20")
+                self.assertEqual(page.locator("#trafficPane .ui08-flow-card").count(), 1)
+                page.locator("#trafficPane .ui08-flow-card").click()
+                details = page.locator("#detailsPane").inner_text()
+                self.assertIn("192.0.2.20", details)
+                self.assertIn("Bytes", details)
+                self.assertIn("Not supplied", details)
+                self.assertIn("not a live packet feed", details)
+                dimensions = page.locator("#trafficPane").evaluate("(el) => ({width:el.clientWidth,scroll:el.scrollWidth})")
+                self.assertLessEqual(dimensions["scroll"], dimensions["width"] + 1)
                 self.assertFalse(errors, errors)
             finally:
                 browser.close()
