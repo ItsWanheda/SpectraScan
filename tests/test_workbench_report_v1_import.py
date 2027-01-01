@@ -32,6 +32,8 @@ class WorkbenchReportV1ImportTests(unittest.TestCase):
         self.assertTrue(any(node.attributes.get("port") == 443 for node in services))
         self.assertTrue(any(node.attributes.get("port") == 5432 for node in services))
         self.assertTrue(any(edge.relationship == "provides_service" for edge in graph.edges))
+        self.assertTrue(any(edge.relationship == "communicates_with" for edge in graph.edges))
+        self.assertTrue(any(edge.relationship == "contains" for edge in graph.edges))
         self.assertTrue(all(node.evidence for node in hosts + services))
 
     def test_cli_workbench_embeds_report_v1_inventory_and_traffic(self):
