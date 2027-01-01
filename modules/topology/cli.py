@@ -392,11 +392,15 @@ def _discover(args):
     max_targets_arg = getattr(args, "max_targets", None)
     scope_limit = profile.max_targets if max_targets_arg is None else max_targets_arg
     normalized_scope = normalize_scope(args.scope, max_targets=scope_limit)
+    target_count = 0
     for scope_value in normalized_scope:
         network = ipaddress.ip_network(scope_value)
         addresses = (network.network_address,) if network.prefixlen == network.max_prefixlen else network.hosts()
         for address in addresses:
             authorization.check(str(address))
+            target_count += 1
+    if engine == "go" and target_count > 4096:
+        raise ValueError("the Go discovery engine supports at most 4096 expanded targets per run")
     ports = _ports(args.ports) if getattr(args, "ports", None) else profile.ports
     timeout_arg = getattr(args, "timeout", None)
     concurrency_arg = getattr(args, "concurrency", None)
@@ -442,15 +446,24 @@ def _discover(args):
             if min_concurrency_arg is not None:
                 raise ValueError("--min-concurrency is only supported by the Python adaptive discovery engine")
             from .go_engine import GoEngineAdapter, GoEngineConfig
+            # The Go runtime has stricter resource ceilings than the Python
+            # runner. Apply these explicitly rather than letting a valid Python
+            # profile fail later during adapter construction.
+            go_max_targets = min(max_targets, 4096)
+            go_burst = min(profile.burst, 100)
+            if go_max_targets != max_targets:
+                print("Go engine limit: maximum configured targets reduced to 4096; requested scope is checked separately.")
+            if go_burst != profile.burst:
+                print("Go engine limit: probe burst reduced to 100 for this profile.")
             try:
                 go_config = GoEngineConfig(
                     ports=tuple(ports),
                     timeout=timeout,
                     scan_timeout=scan_timeout,
                     workers=concurrency,
-                    max_targets=max_targets,
+                    max_targets=go_max_targets,
                     rate_per_second=rate_per_second,
-                    burst=profile.burst,
+                    burst=go_burst,
                     enable_arp=False,
                     enable_icmp=False,
                     enable_neighbor_cache=True,

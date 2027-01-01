@@ -212,6 +212,54 @@ class TopologyCliTests(unittest.TestCase):
         self.assertEqual(archived.snapshot_id, "go-cli-snapshot")
         self.assertTrue(any(node.kind == "host" for node in archived.nodes))
 
+    def test_go_fast_profile_is_mapped_to_documented_engine_resource_ceilings(self):
+        from modules.topology.discovery import DiscoveryObservation, DiscoveryResult
+        from modules.topology.go_engine import GoEngineResult
+        discovery = DiscoveryResult(
+            observations=(DiscoveryObservation(
+                "192.0.2.7", "responsive", "go-engine-discovery", 0.98,
+                evidence=(ObservationEvidence("go-cli-test", "authorized TCP connection"),),
+                open_ports=(443,),
+            ),),
+            networks=("192.0.2.7/32",), started_at=10.0, completed_at=11.0,
+        )
+        result = GoEngineResult(
+            discovery, (), "go-fast-snapshot", "0.1.0-dev", "completed",
+            report={"targets": [{"status": "responsive"}]},
+        )
+        captured = {}
+
+        class FakeServer:
+            def __init__(self, hub, **_kwargs): pass
+            def start(self): return "http://127.0.0.1:8765/events"
+            def close(self): pass
+
+        class FakeAdapter:
+            def __init__(self, *, config): captured["config"] = config
+            async def discover(self, scope, authorization, *, event_hub=None): return result
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorization = root / "authorization.json"
+            authorization.write_text(json.dumps({
+                "authorized": True, "authorized_by": "test", "ticket": "GO-FAST-1",
+                "purpose": "bounded adapter contract test",
+                "expires_at": "2099-01-01T00:00:00Z", "networks": ["192.0.2.0/24"],
+            }), encoding="utf-8")
+            output = root / "topology.json"
+            args = build_parser().parse_args([
+                "discover", "--engine", "go", "--scope", "192.0.2.7/32",
+                "--authorization", str(authorization), "--profile", "fast",
+                "-o", str(output),
+            ])
+            with (
+                patch("modules.topology.event_stream.DiscoveryEventServer", FakeServer),
+                patch("modules.topology.go_engine.GoEngineAdapter", FakeAdapter),
+            ):
+                self.assertEqual(_discover(args), 0)
+        self.assertEqual(captured["config"].max_targets, 4096)
+        self.assertEqual(captured["config"].burst, 100)
+
     def test_capture_cli_exposes_live_flow_workbench_options(self):
         args=build_parser().parse_args([
             "capture","--interface","Ethernet","--scope","192.0.2.0/24",
