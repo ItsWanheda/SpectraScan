@@ -258,6 +258,51 @@ class TopologyViewerBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_native_topology_snapshot_import_populates_scene_and_evidence_panels(self):
+        if sync_playwright is None:
+            self.skipTest("Playwright is not installed in this test environment")
+        evidence = ObservationEvidence("ui09-native-topology", "native-topology-export")
+        host = NetworkNode(stable_entity_id("host", "192.0.2.90"), "host", "ui09-native-host",
+                           "observed", 0.99, "192.0.2.90", (evidence,),
+                           {"address": "192.0.2.90", "hostname": "ui09-native-host"})
+        peer = NetworkNode(stable_entity_id("device", "192.0.2.91"), "device", "ui09-native-switch",
+                           "observed", 0.98, "192.0.2.91", (evidence,),
+                           {"address": "192.0.2.91", "device_type": "switch"})
+        edge = NetworkEdge(stable_entity_id("link", "ui09-native-link"), host.id, peer.id,
+                           "connects_to", "observed", 0.95, (evidence,), {"directed": True})
+        graph = NetworkGraph("ui09-native-snapshot", (host, peer), (edge,), {})
+        payload = {"topology": graph.to_dict(), "findings": [], "services": [],
+                   "traffic_flows": [{"source": "192.0.2.90", "destination": "192.0.2.91",
+                                      "protocol": "tcp", "packets": 7, "bytes": 512}]}
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_content(_html(), wait_until="domcontentloaded")
+                page.evaluate("""() => window.SpectraScanWorkbench.replaceData({
+                    topology: {snapshot_id:"ui09-empty-native",topology_schema:{name:"spectrascan-network-topology",version:"1.0.0"},nodes:[],edges:[]},
+                    findings:[],services:[],traffic_flows:[]
+                })""")
+                page.locator("#scanReportImportFile").set_input_files({
+                    "name": "native-topology-export.json",
+                    "mimeType": "application/json",
+                    "buffer": json.dumps(payload).encode("utf-8"),
+                })
+                page.wait_for_function(
+                    "document.querySelector('#investigationStatus').textContent.includes('Topology snapshot imported:')"
+                )
+                status = page.locator("#investigationStatus").inner_text()
+                self.assertIn("2 entities", status)
+                self.assertIn("1 relationships", status)
+                self.assertIn("1 traffic flows", status)
+                self.assertIn("ui09-native-host", page.locator("#inventory").inner_text())
+                self.assertTrue(page.locator("#sceneEmptyState").is_hidden())
+                self.assertFalse(errors, errors)
+            finally:
+                browser.close()
+
     def test_webgl_renderer_tracks_layout_changes_and_renders_traffic(self):
         if sync_playwright is None:
             self.skipTest("Playwright is not installed in this test environment")
