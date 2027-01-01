@@ -1967,6 +1967,7 @@ class UI12ToUI15AdvancedWorkbenchBrowserTests(unittest.TestCase):
                 toggle.click()
                 panel = page.locator("#right")
                 self.assertEqual(panel.get_attribute("aria-modal"), "true")
+                self.assertEqual(panel.get_attribute("role"), "dialog")
                 self.assertTrue(panel.evaluate("(el) => el.contains(document.activeElement)"))
                 focusables = panel.locator('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')
                 count = focusables.count()
