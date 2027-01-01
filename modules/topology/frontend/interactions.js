@@ -63,8 +63,8 @@ function reset(){animateCameraTo({rotationX:-.28,rotationY:.48,zoom:1,panX:0,pan
 let signalFrame=0;
 function animateSignals(){if(signalFrame)return;const tick=()=>{signalFrame=0;if(!signalsEnabled||(!showEdges&&!trafficFlows.length)||(!hasObservedSignals&&!trafficFlows.length))return;draw();signalFrame=lifecycle.requestAnimationFrame(tick);};signalFrame=lifecycle.requestAnimationFrame(tick);}
 $("resetView").addEventListener("click",reset);$("toggleLabels").addEventListener("click",()=>{showLabels=!showLabels;$("toggleLabels").textContent="Labels: "+(showLabels?"on":"off");draw();});
-$("showEdges").addEventListener("change",e=>{showEdges=e.target.checked;if(showEdges&&signalsEnabled&&hasObservedSignals)animateSignals();draw();});
-for(const id of ["search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter"])$(id).addEventListener(id==="search"||id==="portFilter"?"input":"change",()=>{renderInventory();draw();drawMinimap();});$("showZones").addEventListener("change",e=>{showZones=e.target.checked;draw();});
+$("showEdges").addEventListener("change",e=>{showEdges=e.target.checked;ui10Layers.relationships=showEdges;$("layerRelationships").checked=showEdges;if(showEdges&&signalsEnabled&&hasObservedSignals)animateSignals();draw();});
+for(const id of ["search","kindFilter","classFilter","layerFilter","zoneFilter","riskFilter","portFilter","protocolFilter"])$(id).addEventListener(id==="search"||id==="portFilter"?"input":"change",()=>{renderInventory();draw();drawMinimap();});$("showZones").addEventListener("change",e=>{showZones=e.target.checked;ui10Layers.boundaries=showZones;$("layerBoundaries").checked=showZones;draw();});
 $("relationshipFilter").addEventListener("change",()=>{draw();});
 const layerControls={layerDevices:"devices",layerSegments:"segments",layerSubnets:"subnets",layerRelationships:"relationships",layerTraffic:"traffic",layerFindings:"findings",layerAttackPaths:"attackPaths",layerHistory:"history",layerBoundaries:"boundaries"};
 for(const [id,key] of Object.entries(layerControls)){
