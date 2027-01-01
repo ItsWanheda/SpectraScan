@@ -23,6 +23,7 @@ UI-06 makes the dashboard a readable investigation landing page rather than a co
 - Finding rows use a severity-specific label plus text classification and confidence, rather than relying on color alone.
 - Intelligence panels use bounded horizontal count bars with accessible meter names and values.
 - Desktop uses a multi-column dashboard grid; tablet reduces the chart density; mobile stacks panels and preserves two-column KPI cards without horizontal scrolling.
+- Mobile dashboard links to inspector destinations (details, findings, traffic, history, reports and overview) open the Inspector drawer automatically; canvas/workspace destinations remain in the main surface.
 - Reduced-motion and forced-colors preferences are respected.
 - Dynamic report values are inserted as text nodes. The module does not use HTML injection, remote requests, or external assets.
 

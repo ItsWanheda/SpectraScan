@@ -105,6 +105,8 @@ function renderOverview(){const visibleNodes=nodes.filter(n=>advancedMatches("as
 function showTab(tab,options={}){
  const route=PANEL_ROUTES.includes(tab)?tab:"dashboard";
  if(!options.fromRouter&&panelRouter.current()!==route){panelRouter.navigate(route);return;}
+ const inspectorRoutes=["details","findings","traffic","history","phases","overview"];
+ if(inspectorRoutes.includes(route)&&window.matchMedia("(max-width: 820px)").matches&&!$("right").classList.contains("mobile-open"))$("inspectorToggle").click();
  activeTab=route;dispatchWorkbench("panel",route);
  for(const button of document.querySelectorAll("[data-tab]"))button.classList.toggle("active",button.dataset.tab===route);
  for(const [id,pane] of [["details","detailsPane"],["findings","findingsPane"],["traffic","trafficPane"],["history","historyPane"],["phases","phasesPane"],["overview","overviewPane"],["dashboard","dashboardPane"],["attack-surface","attackSurfacePane"],["attack-paths","attackPathsPane"],["digital-twin","digitalTwinPane"],["security-graph","securityGraphPane"],["investigation","investigationPane"],["investigation-assistant","investigationAssistantPane"],["remediation","remediationPane"],["collaboration","collaborationPane"],["ui-advanced","uiAdvancedPane"],["performance","performancePane"]])$(pane).hidden=id!==route;

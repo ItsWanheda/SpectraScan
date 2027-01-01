@@ -1726,8 +1726,7 @@ class UI06DashboardRedesignBrowserTests(unittest.TestCase):
                     page.locator("#dashboardToggle").click()
                 page.locator("#dashboardPane .dashboard-card[data-action='findings']").click()
                 self.assertEqual(page.evaluate("location.hash"), "#findings")
-                page.locator("#inspectorToggle").click()
-                page.wait_for_function("document.querySelector('#findingsPane').getClientRects().length > 0")
+                page.wait_for_function("document.querySelector('#right').classList.contains('mobile-open') && !document.querySelector('#findingsPane').hidden")
                 self.assertTrue(page.locator("#findingsPane").is_visible())
                 self.assertFalse(errors, errors)
             finally:
