@@ -35,6 +35,13 @@
       "depends_on": []
     },
     {
+      "id": "motion",
+      "path": "motion.js",
+      "depends_on": [
+        "lifecycle"
+      ]
+    },
+    {
       "id": "dom",
       "path": "dom.js",
       "depends_on": []
@@ -47,7 +54,8 @@
         "state",
         "router",
         "lifecycle",
-        "dom"
+        "dom",
+        "motion"
       ]
     },
     {
